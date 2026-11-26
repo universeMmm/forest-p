@@ -1,0 +1,36 @@
+[package]
+name = "forest-p"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+metal = ["dep:wgpu", "dep:libc", "dep:objc2-metal", "dep:dispatch2", "dep:block2"]
+
+[[example]]
+name = "metal_matmul"
+required-features = ["metal"]
+
+[dependencies]
+bytemuck = "1"
+wgpu = { version = "30", default-features = false, features = ["std", "metal", "wgsl"], optional = true }
+getrandom = "0.2"
+hmac = "0.12"
+petgraph = "0.8"
+serde = { version = "1", features = ["derive"] }
+rayon = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
+num-bigint = "0.4"
+num-traits = "0.2"
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+libc = { version = "0.2", optional = true }
+dispatch2 = { version = "0.3", default-features = false, features = ["std","block2"], optional = true }
+block2 = { version = "0.6", optional = true }
+objc2-metal = { version = "0.3", optional = true, default-features = false, features = ["MTLDevice"] }
+
+[dev-dependencies]
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

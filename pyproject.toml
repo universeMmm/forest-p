@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forest-p"
+dynamic = ["version", "optional-dependencies"]
+dependencies = []
+description = "Hardware discovery and optional training operators for CPU, Apple Silicon and NVIDIA GPU"
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+]
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+packages = ["forest_p"]
+include-package-data = false

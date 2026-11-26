@@ -1,0 +1,607 @@
+use std::sync::Arc;
+
+use hmac::Mac;
+
+use super::dispatch::{OutputLayout, Plan, RowBlock};
+use crate::{ComputeResult, VectorOp, VectorResult};
+use crate::{
+    auth::{self, Hash, Identity, Signer},
+    model::*,
+};
+
+pub(crate) struct Grant {
+    pub ticket: Option<Arc<super::attempts::Ticket>>,
+    pub execution: std::sync::OnceLock<crate::BlockExecution>,
+    pub job: Arc<str>,
+    pub backend: crate::executor::Backend,
+    pub task: usize,
+    pub generation: u64,
+    pub executor: &'static str,
+    pub block: RowBlock,
+    pub operator: &'static str,
+}
+
+impl Grant {
+    pub(crate) fn record_execution(
+        &self,
+        scope: crate::ExecutionScope,
+        compute: Option<std::time::Duration>,
+        service: std::time::Duration,
+    ) {
+        // Timing belongs to the locally issued attempt, independent of untrusted return bytes.
+        let _ = self.execution.set(crate::BlockExecution {
+            scope,
+            compute: compute.filter(|d| !d.is_zero() && *d <= service),
+            service,
+        });
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Report {
+    pub task: usize,
+    pub generation: u64,
+    pub executor: &'static str,
+    pub values: Vec<i32>,
+    pub digest: Hash,
+    pub tag: Hash,
+}
+
+impl Report {
+    fn mac(&self, grant: &Grant, signer: &Signer) -> hmac::Hmac<sha2::Sha256> {
+        signer.message(
+            Identity {
+                job: &grant.job,
+                task: &format!("T{}", self.task),
+                generation: self.generation,
+                executor: self.executor,
+                operator: grant.operator,
+            },
+            &grant.block.inputs,
+            &self.digest,
+        )
+    }
+
+    pub(crate) fn seal(grant: &Grant, values: Vec<i32>, signer: &Signer) -> Self {
+        let digest = auth::words(&values);
+        let mut report = Self {
+            task: grant.task,
+            generation: grant.generation,
+            executor: grant.executor,
+            values,
+            digest,
+            tag: [0; 32],
+        };
+        report.tag = report.mac(grant, signer).finalize().into_bytes().into();
+        report
+    }
+}
+
+pub(super) struct Verified {
+    grant: Arc<Grant>,
+    report: Report,
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+impl Verified {
+    pub(super) fn execution_sample(
+        &self,
+    ) -> Option<(u64, crate::BlockDevice, usize, crate::BlockExecution)> {
+        Some((
+            self.grant.generation,
+            self.grant.backend.block_device(),
+            self.grant.block.rows.len(),
+            *self.grant.execution.get()?,
+        ))
+    }
+    pub(super) fn generation(&self) -> u64 {
+        self.grant.generation
+    }
+    pub(super) fn task(&self) -> usize {
+        self.grant.task
+    }
+}
+
+pub(super) fn verify(
+    grant: Arc<Grant>,
+    report: Report,
+    signer: &Signer,
+) -> Result<Verified, JobError> {
+    let invalid = |reason| JobError::InvalidResult {
+        task: report.task,
+        reason,
+    };
+    if report.task != grant.task
+        || report.generation != grant.generation
+        || report.executor != grant.executor
+    {
+        return Err(invalid("attempt or executor does not match grant"));
+    }
+    if report.values.len() != grant.block.output_len || auth::words(&report.values) != report.digest
+    {
+        return Err(invalid("output length or SHA-256 mismatch"));
+    }
+    report
+        .mac(&grant, signer)
+        .verify_slice(&report.tag)
+        .map_err(|_| invalid("HMAC mismatch"))?;
+    Ok(Verified { grant, report })
+}
+
+#[derive(Clone)]
+enum State {
+    Ready,
+    Issued {
+        grant: Arc<Grant>,
+        committed: Option<usize>,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Committed,
+    AlreadyCommitted,
+    StaleAttempt,
+}
+
+pub(super) struct Ledger {
+    pub(super) monitor: Option<super::block_time::Monitor>,
+    retired: std::collections::HashMap<(usize, u64), Arc<Grant>>,
+    dual: bool,
+    plan: Plan,
+    states: Vec<State>,
+    entries: Vec<CommitRecord>,
+    pub completed_units: usize,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub in_flight: [usize; 2],
+    output: Vec<i32>,
+}
+
+impl Ledger {
+    pub fn new(plan: Plan) -> Result<Self, JobError> {
+        let words = plan.output.storage_words();
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(words)
+            .map_err(|_| JobError::Allocation)?;
+        output.resize(words, 0);
+        Ok(Self {
+            monitor: None,
+            retired: Default::default(),
+            dual: false,
+            states: vec![State::Ready; plan.blocks.len()],
+            output,
+            completed_units: 0,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+            in_flight: [0; 2],
+            entries: Vec::new(),
+            plan,
+        })
+    }
+    pub async fn await_block(&mut self, task: usize) -> Result<(), JobError> {
+        while self
+            .plan
+            .blocks
+            .get(task)
+            .ok_or(JobError::Incomplete)?
+            .is_none()
+        {
+            let batch = self
+                .plan
+                .incoming
+                .as_mut()
+                .ok_or(JobError::Incomplete)?
+                .recv()
+                .await
+                .ok_or(JobError::Incomplete)?;
+            self.store_batch(batch)?;
+        }
+        Ok(())
+    }
+    fn store_batch(&mut self, batch: super::dispatch::BlockBatch) -> Result<(), JobError> {
+        for (id, block) in batch {
+            let dst = self.plan.blocks.get_mut(id).ok_or(JobError::Incomplete)?;
+            if dst.is_some() {
+                return Err(JobError::Incomplete);
+            }
+            *dst = Some(block);
+        }
+        Ok(())
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn collect_available(&mut self) -> Result<(), JobError> {
+        while let Some(batch) = self
+            .plan
+            .incoming
+            .as_mut()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.store_batch(batch)?;
+        }
+        Ok(())
+    }
+
+    pub fn allow_alternate(&mut self, dual: bool) {
+        self.dual = dual;
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub async fn await_candidates(
+        &mut self,
+        from: usize,
+        backend: crate::executor::Backend,
+    ) -> Result<usize, JobError> {
+        self.collect_available()?;
+        let mut eligible = self.eligible(from, backend);
+        while eligible < super::automatic::MIN_READY
+            && self.task_count() - from >= super::automatic::MIN_READY
+        {
+            let Some(rx) = self.plan.incoming.as_mut() else {
+                break;
+            };
+            let Some(batch) = rx.recv().await else { break };
+            self.store_batch(batch)?;
+            eligible = self.eligible(from, backend);
+        }
+        Ok(eligible)
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub async fn await_probe_prefix(
+        &mut self,
+        task: usize,
+        stride: usize,
+        end: usize,
+    ) -> Result<usize, JobError> {
+        self.collect_available()?;
+        let remaining = (end - task).div_ceil(stride);
+        let mut ready = self.ready_prefix(task, stride, end);
+        while remaining >= super::automatic::MIN_READY && ready < super::automatic::MIN_READY {
+            let Some(rx) = self.plan.incoming.as_mut() else {
+                break;
+            };
+            let Some(batch) = rx.recv().await else {
+                break;
+            };
+            self.store_batch(batch)?;
+            ready = self.ready_prefix(task, stride, end);
+        }
+        Ok(ready)
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn ready_prefix(&self, task: usize, stride: usize, end: usize) -> usize {
+        // Non-streamed lanes own the entire untouched suffix. A streaming lane only owns published input hashes.
+        if self.plan.incoming.is_none() {
+            return end.saturating_sub(task).div_ceil(stride);
+        }
+        (task..end)
+            .step_by(stride)
+            .take_while(|&t| self.ready_route(t).is_ok())
+            .count()
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn eligible(&self, from: usize, backend: crate::executor::Backend) -> usize {
+        (from..self.task_count())
+            .filter(|&t| self.ready_route(t) == Ok(backend))
+            .count()
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn outstanding(&self) -> std::collections::HashSet<(usize, u64)> {
+        let retired = self
+            .retired
+            .values()
+            .filter(|g| g.ticket.as_ref().is_some_and(|t| !t.is_released()))
+            .map(|g| (g.task, g.generation));
+        self.states
+            .iter()
+            .filter_map(|s| match s {
+                State::Issued {
+                    grant,
+                    committed: None,
+                } => Some((grant.task, grant.generation)),
+                _ => None,
+            })
+            .chain(retired)
+            .collect()
+    }
+    pub fn preferred(&self, t: usize) -> crate::executor::Backend {
+        self.plan.routes.for_task(t)
+    }
+
+    pub fn task_count(&self) -> usize {
+        self.plan.blocks.len()
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn rows(&self, task: usize) -> Result<std::ops::Range<usize>, JobError> {
+        Ok(self
+            .plan
+            .blocks
+            .get(task)
+            .and_then(Option::as_ref)
+            .ok_or(JobError::Incomplete)?
+            .rows
+            .clone())
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub fn mixed(&self) -> bool {
+        self.plan.routes.for_task(0) != self.plan.routes.for_task(1)
+    }
+    pub fn ready_route(&self, task: usize) -> Result<crate::executor::Backend, JobError> {
+        if !matches!(self.states.get(task), Some(State::Ready))
+            || !matches!(self.plan.blocks.get(task), Some(Some(_)))
+        {
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "task already dispatched or unknown",
+            });
+        }
+        Ok(self.plan.routes.for_task(task))
+    }
+    pub fn grant_on(
+        &mut self,
+        task: usize,
+        backend: crate::executor::Backend,
+    ) -> Result<Arc<Grant>, JobError> {
+        self.ready_route(task)?;
+        self.issue(task, backend, 1)
+    }
+    fn issue(
+        &mut self,
+        task: usize,
+        backend: crate::executor::Backend,
+        generation: u64,
+    ) -> Result<Arc<Grant>, JobError> {
+        if !self.dual
+            && backend != self.plan.routes.for_task(0)
+            && backend != self.plan.routes.for_task(1)
+        {
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "incompatible executor",
+            });
+        }
+        let grant = Arc::new(Grant {
+            ticket: self.monitor.as_ref().map(|m| {
+                m.attempts.issue(
+                    task,
+                    generation,
+                    backend.block_device(),
+                    self.plan.blocks[task].as_ref().unwrap().rows.clone(),
+                )
+            }),
+            execution: Default::default(),
+            job: self.plan.job.clone(),
+            backend,
+            operator: self.plan.output.operator(),
+            task,
+            generation,
+            executor: backend.identity().0,
+            block: self.plan.blocks[task].clone().ok_or(JobError::Incomplete)?,
+        });
+        #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        {
+            self.in_flight[usize::from(backend == crate::executor::Backend::Metal)] += 1;
+        }
+        self.states[task] = State::Issued {
+            grant: grant.clone(),
+            committed: None,
+        };
+        Ok(grant)
+    }
+
+    pub fn take_retired(&mut self) -> std::collections::HashMap<(usize, u64), Arc<Grant>> {
+        std::mem::take(&mut self.retired)
+    }
+    pub fn retired_attempt(&self, task: usize, generation: u64) -> Option<&Arc<Grant>> {
+        self.retired.get(&(task, generation))
+    }
+    /// Compare-and-swap the commit right, preserving the signed identity of the retired attempt.
+    pub fn replace(
+        &mut self,
+        task: usize,
+        expected: u64,
+        backend: crate::executor::Backend,
+    ) -> Result<Arc<Grant>, JobError> {
+        let Some(State::Issued {
+            grant,
+            committed: None,
+        }) = self.states.get(task)
+        else {
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "no outstanding grant",
+            });
+        };
+        if grant.generation != expected {
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "replacement generation mismatch",
+            });
+        }
+        let old = grant.clone();
+        let next = expected.checked_add(1).ok_or(JobError::Incomplete)?;
+        let grant = self.issue(task, backend, next)?;
+        #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        {
+            self.in_flight[usize::from(old.backend == crate::executor::Backend::Metal)] -= 1;
+        }
+        if let Some(t) = &old.ticket {
+            t.revoke();
+        }
+        self.retired.insert((task, expected), old);
+        Ok(grant)
+    }
+
+    pub fn report_grant(&self, report: &Report) -> Result<Arc<Grant>, JobError> {
+        if let Some(old) = self.retired.get(&(report.task, report.generation)) {
+            return Ok(old.clone());
+        }
+        self.lookup(report.task)
+    }
+
+    pub fn committed_count(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn lookup(&self, task: usize) -> Result<Arc<Grant>, JobError> {
+        match self.states.get(task) {
+            Some(State::Issued { grant, .. }) => Ok(grant.clone()),
+            _ => Err(JobError::InvalidResult {
+                task,
+                reason: "no issued attempt for task",
+            }),
+        }
+    }
+
+    pub fn commit(
+        &mut self,
+        verified: Verified,
+        source_event: String,
+    ) -> Result<Outcome, JobError> {
+        let Verified { grant, report } = verified;
+        let task = report.task;
+        let Some(State::Issued {
+            grant: current,
+            committed,
+        }) = self.states.get_mut(task)
+        else {
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "attempt not authorized",
+            });
+        };
+        if !Arc::ptr_eq(&grant, current) {
+            if self
+                .retired
+                .get(&(task, grant.generation))
+                .is_some_and(|old| Arc::ptr_eq(old, &grant))
+            {
+                if let Some(t) = &grant.ticket {
+                    t.late(crate::LateVerdict::VerifiedStale);
+                }
+                return Ok(Outcome::StaleAttempt);
+            }
+            return Err(JobError::InvalidResult {
+                task,
+                reason: "grant changed before commit",
+            });
+        }
+        if let Some(index) = *committed {
+            return if self.entries[index].output_sha256 == report.digest {
+                Ok(Outcome::AlreadyCommitted)
+            } else {
+                Err(JobError::Conflict(task))
+            };
+        }
+        let range = match self.plan.output {
+            OutputLayout::Matrix(_, cols) => {
+                grant.block.rows.start * cols..grant.block.rows.end * cols
+            }
+            OutputLayout::Vector(VectorOp::Add | VectorOp::Registered(_), _) => {
+                grant.block.rows.clone()
+            }
+            OutputLayout::Vector(VectorOp::Dot, _) => task..task + 1,
+        };
+        if matches!(
+            self.plan.output,
+            OutputLayout::Vector(VectorOp::Add | VectorOp::Registered(_), _)
+        ) && report
+            .values
+            .iter()
+            .any(|v| !f32::from_bits(*v as u32).is_finite())
+        {
+            return Err(JobError::NonFiniteOutput);
+        }
+        self.output[range].copy_from_slice(&report.values);
+        *committed = Some(self.entries.len());
+        let entry = CommitRecord {
+            execution: grant.execution.get().copied(),
+            sequence: self.entries.len() + 1,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+            committed_ns: crate::timing::now_ns(),
+            task,
+            generation: grant.generation,
+            executor: report.executor,
+            implementation: match (self.plan.output, grant.backend) {
+                (OutputLayout::Vector(VectorOp::Registered(name), _), _) => name,
+                (OutputLayout::Matrix(..), backend) => backend.identity().1,
+                (OutputLayout::Vector(VectorOp::Add, _), crate::executor::Backend::Cpu) => {
+                    "cpu.vector_add_f32.v1"
+                }
+                (OutputLayout::Vector(VectorOp::Dot, _), crate::executor::Backend::Cpu) => {
+                    "cpu.vector_dot_f32.v1"
+                }
+                #[cfg(feature = "metal")]
+                (OutputLayout::Vector(VectorOp::Add, _), crate::executor::Backend::Metal) => {
+                    "metal.vector_add_f32.v1"
+                }
+                #[cfg(feature = "metal")]
+                (OutputLayout::Vector(VectorOp::Dot, _), crate::executor::Backend::Metal) => {
+                    "metal.vector_dot_f32.v2"
+                }
+            },
+            rows: grant.block.rows.clone(),
+            source_event,
+            input_sha256: grant.block.inputs,
+            output_sha256: report.digest,
+        };
+        if let Some(monitor) = &self.monitor {
+            monitor.committed(grant.backend.block_device(), &entry);
+        }
+        #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        {
+            self.in_flight[usize::from(grant.backend == crate::executor::Backend::Metal)] -= 1;
+        }
+        if let Some(t) = &grant.ticket {
+            t.commit();
+        }
+        self.completed_units += entry.rows.len();
+        self.entries.push(entry);
+        Ok(Outcome::Committed)
+    }
+
+    pub fn finish(self) -> Result<ComputeResult, JobError> {
+        if self.entries.len() != self.task_count() {
+            return Err(JobError::Incomplete);
+        }
+        let (rows, cols) = match self.plan.output {
+            OutputLayout::Matrix(m, n) => (m, n),
+            OutputLayout::Vector(op, _) => {
+                let (output, dot_audit) = match op {
+                    VectorOp::Add | VectorOp::Registered(_) => (
+                        crate::VectorOutput::Vector(
+                            self.output
+                                .into_iter()
+                                .map(|word| f32::from_bits(word as u32))
+                                .collect(),
+                        ),
+                        None,
+                    ),
+                    VectorOp::Dot => {
+                        let (value, audit) = self
+                            .plan
+                            .dot_check
+                            .ok_or(JobError::Incomplete)?
+                            .finish(self.output, self.plan.pending_exact)?;
+                        (value, Some(audit))
+                    }
+                };
+                return Ok(ComputeResult::Vector(Arc::new(VectorResult {
+                    job_id: self.plan.job.to_string(),
+                    output,
+                    dot_audit,
+                    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+                    timeline: None,
+                    commits: self.entries,
+                })));
+            }
+        };
+        let matrix = Matrix::new(rows, cols, self.output).map_err(|_| JobError::Incomplete)?;
+        Ok(ComputeResult::Matrix(Arc::new(JobResult {
+            job_id: self.plan.job.to_string(),
+            matrix,
+            commits: self.entries,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+            timeline: None,
+        })))
+    }
+}

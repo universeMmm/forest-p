@@ -1,0 +1,170 @@
+"""Shared Tiny Shakespeare workload for both benchmark configurations."""
+
+from contextlib import nullcontext
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+import forest_p
+from forest_p import gelu_mlp, residual_rms_norm
+from benchmarks.devices import activation_dtype
+
+
+@dataclass(frozen=True)
+class Workload:
+    name: str
+    layers: int
+    width: int
+    heads: int
+    ffn: int
+    length: int
+    batch: int
+    max_steps: int
+    target: float
+    quality_cap: int | None = None
+
+    def fused_adamw(self, device):
+        return device.type == "cuda" or (self.name == "medium" and device.type == "mps")
+
+
+TINY = Workload("tiny", layers=4, width=256, heads=4, ffn=1024, length=128, batch=16,
+                max_steps=1000, target=2.50)
+MEDIUM = Workload("medium", layers=8, width=512, heads=8, ffn=2048, length=512, batch=4,
+                  max_steps=400, target=2.40, quality_cap=1200)
+WORKLOADS = {spec.name: spec for spec in (TINY, MEDIUM)}
+# Existing scripts import these dimensions for the original tiny workload.
+BATCH, LENGTH = TINY.batch, TINY.length
+LAYERS, WIDTH, HEADS, FFN = TINY.layers, TINY.width, TINY.heads, TINY.ffn
+EPS = 1e-5
+LR = 3e-4
+
+
+def model_source_sha256():
+    """Identify the actual model, sampling and update code used for a measurement."""
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+class DecoderBlock(nn.Module):
+    def __init__(self, enabled, config=TINY):
+        super().__init__()
+        self.enabled = enabled
+        self.heads = config.heads
+        self.competitor_norm = None
+        self.attention_norm = nn.RMSNorm(config.width, eps=EPS)
+        self.qkv = nn.Linear(config.width, config.width * 3, bias=False)
+        self.proj = nn.Linear(config.width, config.width, bias=False)
+        self.ffn_norm_weight = nn.Parameter(torch.ones(config.width))
+        self.ffn = nn.Sequential(
+            nn.Linear(config.width, config.ffn, bias=False),
+            nn.GELU(),
+            nn.Linear(config.ffn, config.width, bias=False),
+        )
+
+    def forward(self, x):
+        batch, length, _ = x.shape
+        qkv = self.qkv(self.attention_norm(x)).reshape(batch, length, 3, self.heads, x.shape[-1] // self.heads)
+        if self.enabled and qkv.device.type == "mps" and hasattr(forest_p, "packed_causal_attention"):
+            attention = forest_p.packed_causal_attention(qkv)
+        else:
+            query, key, value = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+            attention = F.scaled_dot_product_attention(query, key, value, is_causal=True).transpose(1, 2)
+        update = self.proj(attention.reshape(batch, length, x.shape[-1]))
+        if self.competitor_norm is None:
+            normalized, residual = residual_rms_norm(update, x, self.ffn_norm_weight, EPS, enabled=self.enabled)
+        else:
+            normalized, residual = self.competitor_norm(update, x, self.ffn_norm_weight, EPS)
+        if self.enabled and normalized.device.type == "mps":
+            return residual + gelu_mlp(normalized, self.ffn[0].weight, self.ffn[2].weight)
+        return residual + self.ffn(normalized)
+
+
+class TinyDecoder(nn.Module):
+    def __init__(self, vocab_size, *, enabled, activation_dtype=torch.float32, config=TINY):
+        super().__init__()
+        self.activation_dtype = activation_dtype
+        self.config = config
+        self.tokens = nn.Embedding(vocab_size, config.width)
+        self.positions = nn.Embedding(config.length, config.width)
+        self.blocks = nn.Sequential(*(DecoderBlock(enabled, config) for _ in range(config.layers)))
+        self.final_norm = nn.RMSNorm(config.width, eps=EPS)
+        self.head = nn.Linear(config.width, vocab_size, bias=False)
+
+    def forward(self, ids):
+        position_ids = torch.arange(ids.shape[1], device=ids.device)
+        x = (self.tokens(ids) + self.positions(position_ids)).to(self.activation_dtype)
+        return self.head(self.final_norm(self.blocks(x)))
+
+
+class Corpus:
+    def __init__(self, text, config=TINY):
+        self.config = config
+        self.alphabet = sorted(set(text))
+        ids = {char: index for index, char in enumerate(self.alphabet)}
+        encoded = torch.tensor([ids[char] for char in text], dtype=torch.long)
+        cut = len(encoded) * 9 // 10
+        self.train = encoded[:cut]
+        self.valid = encoded[cut:]
+        self.offsets = torch.arange(config.length + 1)
+
+    def batch(self, generator, device):
+        starts = torch.randint(len(self.train) - self.config.length, (self.config.batch,), generator=generator)
+        samples = self.train[starts[:, None] + self.offsets]
+        # Copy the combined inputs and targets once per batch on both paths.
+        samples = samples.to(device)
+        return samples[:, :-1], samples[:, 1:]
+
+
+class Training:
+    def __init__(self, corpus, *, seed, enabled=True, device="auto", compiled=False, dtype=None, competitor=None):
+        torch.manual_seed(seed)
+        self.generator = torch.Generator().manual_seed(seed + 1)
+        self.corpus = corpus
+        self.config = corpus.config
+        self.device = forest_p.select_device(device)
+        self.dtype = dtype if dtype is not None else activation_dtype(self.device)
+        self.model = TinyDecoder(len(corpus.alphabet), enabled=enabled,
+                                 activation_dtype=self.dtype, config=self.config).to(self.device)
+        self.competitor_info = None
+        if competitor:
+            from benchmarks.competitors import configure_competitor
+            self.competitor_info = configure_competitor(self.model, competitor)
+        self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=LR, fused=self.config.fused_adamw(self.device))
+        self.forward = torch.compile(self.model, fullgraph=True) if compiled else self.model
+
+    def autocast(self):
+        if self.dtype == torch.float32:
+            return nullcontext()
+        return torch.autocast(self.device.type, dtype=self.dtype)
+
+    def step(self):
+        self.model.train()
+        x, y = self.corpus.batch(self.generator, self.device)
+        self.optimizer.zero_grad(set_to_none=True)
+        with self.autocast():
+            logits = self.forward(x)
+            loss = F.cross_entropy(logits.flatten(0, 1).float(), y.reshape(-1))
+        loss.backward()
+        self.optimizer.step()
+        return loss.detach()
+
+    @torch.no_grad()
+    def validation(self):
+        """Evaluate each held-out next-character target exactly once; pad only the tail."""
+        self.model.eval()
+        valid = self.corpus.valid
+        count = len(valid) - 1
+        batch, length = self.config.batch, self.config.length
+        chunk = batch * length
+        chunk_losses = []
+        for begin in range(0, count, chunk):
+            used = min(chunk, count - begin)
+            x = F.pad(valid[begin:begin + used], (0, chunk - used)).reshape(batch, length).to(self.device)
+            y = F.pad(valid[begin + 1:begin + 1 + used], (0, chunk - used), value=-100).to(self.device)
+            with self.autocast():
+                logits = self.forward(x)
+                chunk_losses.append(F.cross_entropy(logits.flatten(0, 1).float(), y, reduction="sum"))
+        return torch.stack(chunk_losses).cpu().double().sum().item() / count

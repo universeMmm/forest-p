@@ -1,0 +1,2 @@
+include csrc/residual_rms_norm.cu
+include benchmarks/*.py

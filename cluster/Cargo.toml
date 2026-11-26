@@ -1,0 +1,23 @@
+[package]
+name = "forest-p-cluster"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+metal = ["forest-p/metal"]
+
+[dependencies]
+forest-p = { path = ".." }
+prost = "0.14"
+tonic = { version = "0.14", features = ["transport"] }
+tonic-prost = "0.14"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+hmac = "0.12"
+getrandom = "0.2"
+
+[build-dependencies]
+tonic-build = "0.14"

@@ -1,0 +1,21 @@
+/target/
+/cluster/target/
+.DS_Store
+__pycache__/
+/.venv/
+/build/
+/dist/
+/python/*.egg-info/
+/.pytest_cache/
+/.training/
+
+# Local development files
+/.idea/
+/.vscode/
+/ARCHITECTURE.md
+/docs/
+/tests/
+/cluster/tests/
+/tools/
+/benchmarks/_test_support.py
+/benchmarks/profile_mps.py

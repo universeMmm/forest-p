@@ -1,0 +1,12 @@
+syntax = "proto3";
+package forest.cluster.v1;
+
+// Payload is a versioned, signed request or reply. A reply is bound to the request nonce.
+message Envelope {
+  bytes nonce = 1;
+  bytes payload = 2;
+  bytes tag = 3;
+}
+service Worker {
+  rpc Call(Envelope) returns (Envelope);
+}

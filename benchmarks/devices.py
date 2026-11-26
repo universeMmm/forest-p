@@ -1,0 +1,151 @@
+"""Device validation, synchronization and untimed evidence for the training benchmark."""
+
+import os
+import platform
+import subprocess
+import sys
+from importlib import import_module
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
+
+import forest_p
+import torch
+from forest_p import backend_info, select_device
+
+
+def activation_dtype(device, precision="auto"):
+    if device.type == "cuda" and precision in ("auto", "bf16"):
+        with torch.cuda.device(device):
+            if torch.cuda.get_device_capability(device)[0] >= 8 and torch.cuda.is_bf16_supported():
+                return torch.bfloat16
+        if precision == "bf16":
+            raise RuntimeError("The selected NVIDIA GPU does not support native BF16; select fp32.")
+    return torch.bfloat16 if precision == "bf16" else torch.float32
+
+
+def select(name, precision, *, require_fast_path=False):
+    device = select_device(name)
+    name = device.type
+    info = backend_info(device)
+    if not info["available"]:
+        raise RuntimeError(f"{name} is unavailable: {info['reason']}")
+    if require_fast_path and name != "cpu" and not info["device_supported"]:
+        raise RuntimeError(f"Cannot benchmark the forest-p {name} operator: {info['reason']}")
+    dtype = activation_dtype(device, precision)
+    if require_fast_path and name == "mps" and ("bfloat16" if dtype == torch.bfloat16 else "float32") not in info["dtypes"]:
+        raise RuntimeError(f"forest-p Metal does not support {dtype} on this host")
+    if name == "cpu":
+        torch.set_num_threads(min(torch.get_num_threads(), 4))
+    return device, dtype
+
+
+def sync(device):
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    elif device.type == "mps":
+        torch.mps.synchronize()
+
+
+def profile(session, enabled, competitor=None):
+    from torch.profiler import ProfilerActivity
+
+    device = session.device
+    session.step()  # Exclude compilation-generated events.
+    sync(device)
+    activities = [ProfilerActivity.CPU]
+    if device.type == "cuda":
+        activities.append(ProfilerActivity.CUDA)
+    with torch.profiler.profile(activities=activities) as trace:
+        session.step()
+        sync(device)
+    events = trace.events()
+    if device.type == "cuda":
+        durations = {}
+        for event in events:
+            if event.device_type == torch.autograd.DeviceType.CUDA:
+                durations[event.name] = durations.get(event.name, 0.0) + event.time_range.elapsed_us()
+        if not durations:
+            raise RuntimeError("No CUDA device events recorded; check CUPTI and profiler permissions.")
+        hits = {part: [name for name in durations if part in name]
+                for part in ("residual_rms_forward", "residual_rms_backward")}
+        evidence = {"source": "CUDA device kernel events", "kernels_us": durations}
+    else:
+        # These dispatcher ops have MPS implementations only. Waiting on MPS completes
+        # the submitted work. CPU event duration is not Metal kernel execution time.
+        if not events:
+            raise RuntimeError("PyTorch profiler returned no training events")
+        names = ("forest_p::mps_residual_rms_norm", "forest_p::mps_residual_rms_norm_backward")
+        hits = {name: sum(event.name == name for event in events) for name in names}
+        evidence = {"source": "MPS dispatcher calls and device synchronization" if device.type == "mps"
+                    else "PyTorch CPU native control"}
+    expected = enabled and device.type != "cpu"
+    if any(bool(hit) != expected for hit in hits.values()):
+        raise RuntimeError(f"Training backend evidence mismatch on {device} (enabled={enabled}): {hits}")
+    if device.type == "mps":
+        from forest_p._mps_mlp import supports
+
+        names = ("forest_p::mps_gelu_mlp", "forest_p::mps_gelu_mlp_backward")
+        mlp_hits = {name: sum(event.name == name for event in events) for name in names}
+        config = session.config
+        block = session.model.blocks[0]
+        x = block.ffn[0].weight.new_empty((config.batch, config.length, config.width), dtype=session.dtype,
+                                         requires_grad=True)
+        count = config.layers if enabled and supports(x, block.ffn[0].weight, block.ffn[2].weight) else 0
+        if any(hit != count for hit in mlp_hits.values()):
+            raise RuntimeError(f"Expected {count} MPS FFN calls per direction, observed {mlp_hits}")
+        hits.update(mlp_hits)
+        names = ("forest_p::mps_packed_causal_attention", "forest_p::mps_packed_causal_attention_backward")
+        attention_hits = {name: sum(event.name == name for event in events) for name in names}
+        count = 0
+        if enabled:
+            # A previous wheel can be used to profile the pre-optimization model.
+            try:
+                attention = import_module("forest_p._mps_attention")
+            except ModuleNotFoundError as exc:
+                if exc.name != "forest_p._mps_attention":
+                    raise
+            else:
+                qkv = x.new_empty((config.batch, config.length, 3, config.heads, config.width // config.heads),
+                                  requires_grad=True)
+                count = config.layers if attention.supports(qkv) else 0
+        if any(hit != count for hit in attention_hits.values()):
+            raise RuntimeError(f"Expected {count} MPS attention calls per direction, observed {attention_hits}")
+        hits.update(attention_hits)
+    if competitor:
+        from benchmarks.competitors import check_competitor_trace
+        evidence["competitor_kernels"] = check_competitor_trace(competitor, events)
+    return {**evidence, "forest_hits": hits}
+
+
+def metadata(device):
+    module_path = Path(forest_p.__file__).resolve()
+    try:
+        dist = distribution("forest-p")
+        installed = Path(dist.locate_file("forest_p/__init__.py")).resolve() == module_path
+        package_version = dist.version if installed else None
+    except PackageNotFoundError:
+        package_version = None
+    info = dict(python=sys.version, os=platform.platform(), machine=platform.machine(), torch=str(torch.__version__),
+                forest_p=package_version, forest_p_module=str(module_path), backend=backend_info(device), device=str(device),
+                cpu_threads=torch.get_num_threads())
+    if device.type == "cuda":
+        try:
+            driver = subprocess.check_output(
+                ["nvidia-smi", "--query-gpu=uuid,name,driver_version,power.limit", "--format=csv,noheader"],
+                text=True, timeout=10).splitlines()
+        except (OSError, subprocess.SubprocessError) as exc:
+            driver = [f"nvidia-smi unavailable: {exc}"]
+        props = torch.cuda.get_device_properties(device)
+        info.update(cuda=torch.version.cuda, gpu=props.name, gpu_uuid=str(getattr(props, "uuid", "unavailable")),
+                    vram=props.total_memory, sm=torch.cuda.get_device_capability(device), driver_inventory=driver,
+                    cuda_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"))
+    elif device.type == "mps":
+        info["pytorch_enable_mps_fallback"] = os.environ.get("PYTORCH_ENABLE_MPS_FALLBACK")
+        info["recommended_max_memory_bytes"] = torch.mps.recommended_max_memory()
+    if sys.platform == "darwin":
+        try:
+            info["chip"] = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"],
+                                                   text=True, timeout=5, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return info
