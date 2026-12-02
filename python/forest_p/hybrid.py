@@ -17,6 +17,9 @@ import time
 from . import _warm_allocation
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
+from ._startup_link import (
+    CAPABILITY as _STARTUP_CODEC, LIMIT as _STARTUP_LIMIT, ConstructorSample, StartupWeightLink,
+)
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
 
@@ -331,6 +334,7 @@ class HybridTrainer:
         self._retire_body_owner = self._retire_bodies = None
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
+        self._startup_sample = self._startup_init_weights = None
 
         def describe():
             if self.device.type not in ("cpu", "cuda", "mps"):
@@ -385,6 +389,11 @@ class HybridTrainer:
                     _, info["local_probe"] = _offer(probe, 32)
             if info["host_protocol"] and state_bytes >= _MIN_WEIGHT_BYTES:
                 info["weight_protocol"] = 3
+                if (multinode and sys.byteorder == "little" and state_bytes <= _STARTUP_LIMIT
+                        and all(t.dtype == self.torch.float32 for t in self._state)
+                        and (rank != 0 or self._can_use_startup_codec())):
+                    self._startup_sample = ConstructorSample()
+                    info[_STARTUP_CODEC] = layout_id
             return info, b""
 
         def initialize(messages):
@@ -415,6 +424,8 @@ class HybridTrainer:
             recover = slow_probe and all(h.get("slow_rank_recovery_v1") == layout_id for h, _ in messages)
             retire = compatible and retirement_offer is not None and all(
                 h.get("retire_body_v1") == retirement_offer for h, _ in messages)
+            startup_codec = compatible and layout_id is not None and all(
+                h.get(_STARTUP_CODEC) == layout_id for h, _ in messages)
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
@@ -423,6 +434,7 @@ class HybridTrainer:
                         **({"flat_frame_v1": layout_id} if flat else {}),
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
+                        **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
@@ -431,6 +443,8 @@ class HybridTrainer:
 
         with ExitStack() as probe:
             meta = self._exchange("init", describe, initialize)
+        init_weights, init_sample = self._startup_init_weights, self._startup_sample
+        self._startup_init_weights = self._startup_sample = None
         if type(meta.get("ack_protocol")) is int and meta["ack_protocol"] == 1:
             self._ack_success = b"\xff"  # A one-byte success token outside valid UTF-8 error text.
         # Each remote rank uploads one gradient, and all ranks read rank zero's single shared result.
@@ -478,7 +492,11 @@ class HybridTrainer:
                             self._retire_bodies = BodyRetirement(store, max_chunks)
                 if (rank == self._leader and len(self._groups) > 1 and
                         all(group[0] in meta.get("weight_peers", ()) for group in self._groups)):
-                    self._weight_link = _WeightLink()
+                    if init_weights is not None:
+                        self._weight_link = StartupWeightLink()
+                        self._weight_link.arm(init_weights, init_sample)
+                    else:
+                        self._weight_link = _WeightLink()
                 self._group_gradient_put = _put_coalesced if self._coalesced_frame else _put
                 # WeightLink uses public chunk download observations even for compressed weights.
                 self._group_weight_put = self._group_gradient_put if self._weight_link is None else _put
@@ -488,6 +506,13 @@ class HybridTrainer:
         self._publication_wake = False
         self._split_copy = (_m5_split_copy(self.torch)
                             if rank == 0 and world_size > 2 and self.device.type == "mps" else None)
+
+    def _can_use_startup_codec(self):
+        optimizer = self.optimizer
+        return (type(optimizer) is self.torch.optim.AdamW and not optimizer.state
+                and all(type(group.get("lr")) in (int, float) and group["lr"] == .0003
+                        and type(group.get("weight_decay")) in (int, float) and group["weight_decay"] == .01
+                        for group in optimizer.param_groups))
 
     def close(self):
         """Release mappings and already acknowledged frames after the last collective step."""
@@ -561,7 +586,11 @@ class HybridTrainer:
                 mine = (dict(error=f"rank {self.rank}: {type(exc).__name__}: {exc}"), b"")
             if self.rank:
                 put(self.store, f"{base}/rank{self.rank}", *mine)
-                meta, data, _ = _get(self.store, result_key)
+                init_sample = self._startup_sample if phase == "init" else None
+                if init_sample is not None:
+                    meta, data, _ = _get(self.store, result_key, init_sample, phase)
+                else:
+                    meta, data, _ = _get(self.store, result_key)
                 status = self._ack_success
                 try:
                     if "error" not in meta:
@@ -605,6 +634,8 @@ class HybridTrainer:
                 self._check_acks(statuses)
             if "error" in meta:
                 raise RuntimeError(meta["error"])
+            if phase == "init" and self._startup_sample is not None and _STARTUP_CODEC in meta:
+                self._startup_init_weights = data
             return meta
         except BaseException:
             self._failed = True

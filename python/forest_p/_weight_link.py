@@ -101,6 +101,7 @@ class WeightLink:
         self._retry_at = 0
         self._critical_prediction = None
         self._last_raw = None
+        self._first_raw_deadline = None
         self._previous_cost = None
         self._sparse_raw_sample = None
         self._sparse_rle_step = None
@@ -352,7 +353,8 @@ class WeightLink:
                   if eligible and measured and min(cost_rates) <= _SPARSE_RATE_LIMIT else None)
         reference = bool(self._previous and self._previous[0] == str(step - 1) and len(self._previous[1]) == size
                          and all(o.get("predecessor") == self._previous[0] for o in offers))
-        periodic = ((self._last_raw is not None and step - self._last_raw >= _REPROBE_STEPS)
+        periodic = ((self._first_raw_deadline is not None and step >= self._first_raw_deadline)
+                    or (self._last_raw is not None and step - self._last_raw >= _REPROBE_STEPS)
                     or (writer_rate is not None and self.publication_probe_due(phase, size)))
         frame = dict(mode="raw", phase=phase, size=size, keep=eligible)
         payload = data
