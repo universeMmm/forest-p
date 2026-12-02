@@ -36,6 +36,7 @@ _UPLINK_SAMPLE = "uplink_sample_v1"
 _UPLINK_PLAN = "uplink_plan_v1"
 _UPLINK_COUNTS = "uplink_counts_v1"
 _UPLINK_WAKE = "uplink_wake_v1"
+_UPLINK_SHAPE = "uplink_shape_v1"
 
 
 def _cpu_capacity(threads):
@@ -372,6 +373,7 @@ class HybridTrainer:
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
         self._uplink_wake = False
+        self._uplink_tail_rank = None
         uplink_groups, uplink_bytes = None, 0
         if (multinode and world_size >= 3 and self.dynamic and _native_libuv is True and proposed_owner is None
                 and _native_tcp_connection(store, self.torch.distributed)):
@@ -438,6 +440,8 @@ class HybridTrainer:
                 info["group_fallback"] = 1
                 if uplink_groups is not None:
                     info[_uplink_dispatch.CAPABILITY] = _uplink_dispatch.VERSION
+                    info[_uplink_dispatch.DUPLEX] = layout_id
+                    info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if retirement_offer is not None:
@@ -507,6 +511,16 @@ class HybridTrainer:
             gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
                 _gradient_uplink.matches(h.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes)
                 for h, _ in messages))
+            duplex = uplink and not gradient_bf16 and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages)
+            tail_rank = None
+            if duplex and len(uplink_groups) == 3 and all(
+                    type(h.get(_uplink_dispatch.TAIL_M5)) is bool for h, _ in messages):
+                possible = [i for i, (h, _) in enumerate(messages) if h[_uplink_dispatch.TAIL_M5]]
+                if len(possible) == 1 and kinds[possible[0]] == "mps":
+                    mps = possible[0]
+                    for members in uplink_groups[1:]:
+                        if len(members) == 2 and mps in members and kinds[next(i for i in members if i != mps)] == "cpu":
+                            tail_rank = mps
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
                         **({_PAIR_SLOT: 1} if pair_slot else {}),
@@ -521,6 +535,8 @@ class HybridTrainer:
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
+                        **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
+                        **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
@@ -599,6 +615,7 @@ class HybridTrainer:
                         and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
                         and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
                     self._uplink_bytes = uplink_bytes
+                    self._uplink_tail_rank = meta.get(_uplink_dispatch.TAIL_M5)
                     if gradient_backend is not None and _gradient_uplink.matches(
                             meta.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes):
                         self._gradient_grant = _gradient_uplink.Grant()
@@ -608,8 +625,9 @@ class HybridTrainer:
                         self._gradient_receipt = self._gradient_previous = None
                         self._gradient_cost = _gradient_uplink.Cost()
                     if rank == 0:
-                        self._uplink_dispatcher = _uplink_dispatch.Dispatch(self._groups, uplink_bytes,
-                                                                          verified_native=True)
+                        self._uplink_dispatcher = _uplink_dispatch.Dispatch(
+                            self._groups, uplink_bytes, verified_native=True,
+                            duplex=meta.get(_uplink_dispatch.DUPLEX) == layout_id)
                     elif rank == self._leader:
                         self._uplink_sender = _uplink_dispatch.Sender(uplink_bytes, verified_native=True,
                                                                       dual=len(self._groups) == 3)
@@ -865,10 +883,10 @@ class HybridTrainer:
                 counts = planned
         pending_uplink = self._pending_uplink
         if pending_uplink is not None:
-            phase, total, planned_caps, planned_counts = pending_uplink
+            phase, total, planned_caps, planned_counts, *shape = pending_uplink
             if (valid and index == phase and global_samples == total and type(microbatch_size) is int
                     and microbatch_size == planned_caps[self.rank]):
-                counts = list(planned_counts)
+                counts = list(shape[0][1] if shape and sequence_length != shape[0][0] else planned_counts)
 
         self._host_counts = counts
         planner = self._warm_tail if sequence_length is not None and microbatch_size is not None else None
@@ -974,6 +992,15 @@ class HybridTrainer:
                                                        next_sequence_length, widths)
             if pending_uplink is not None:
                 head[_UPLINK_COUNTS] = counts
+            tail_rank = self._uplink_tail_rank
+            if (tail_rank is not None and self._uplink_wake and type(next_sequence_length) is int
+                    and 0 < next_sequence_length <= sys.maxsize):
+                observed_cap = None
+                if tail_rank == self.rank:
+                    known = self._warm_tail.known_widths(next_sequence_length)
+                    if microbatch_size in known or sequence_length == next_sequence_length and microbatch_size in executed_widths:
+                        observed_cap = microbatch_size
+                head[_UPLINK_SHAPE] = [next_sequence_length, observed_cap]
             return head, payload
 
         def reduce(messages):
@@ -1070,16 +1097,31 @@ class HybridTrainer:
                 record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=cap)
                 next_counts = list(replacement)
         if uplink is not None:
-            delays, early_group = uplink
+            delays, early_group, *tail = uplink
+            common_tail = tail[0] if tail else 0.
+            shape_plan = None
             before = next_counts
             if (ordinary_dispatch and self._pending_warm_allocation is None
                     and self._slow_probe_state.recovery is None and caps is not None and any(delays)):
                 next_counts = _uplink_dispatch.apply(global_samples, index + 1, self._rates, self._groups,
-                                                       delays, before, caps)
+                                                       delays, before, caps, common_tail_s=common_tail)
                 if next_counts != before:
+                    if len(tail) == 2:
+                        rank, length, observed_cap = tail[1]
+                        rounded = _uplink_dispatch.prioritize_m5_cap(index + 1, self._rates, self._groups, delays,
+                                                                   next_counts, caps, rank, observed_cap)
+                        if rounded != next_counts:
+                            shape_plan = (length, tuple(next_counts))
+                            next_counts = rounded
                     self._pending_uplink = index + 1, global_samples, tuple(caps), tuple(next_counts)
+                    if shape_plan is not None:
+                        self._pending_uplink = (*self._pending_uplink, shape_plan)
             record["uplink_dispatch"] = dict(delays_s=delays, early_group=early_group, ordinary=before,
                                               applied=self._pending_uplink is not None)
+            if tail:
+                record["uplink_dispatch"]["common_ack_tail_s"] = common_tail
+            if shape_plan is not None:
+                record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
@@ -1223,6 +1265,10 @@ class HybridTrainer:
             header[key] = [h.get(key) for _, (h, _) in messages]
         if pending_uplink:
             header[_UPLINK_COUNTS] = self._host_counts
+        if self._uplink_tail_rank is not None and self._uplink_wake:
+            shapes = [h.get(_UPLINK_SHAPE) for _, (h, _) in messages]
+            if all(shape is not None for shape in shapes):
+                header[_UPLINK_SHAPE] = shapes
         if resets:
             header["changed_cpu_teams"] = resets
         return header, weighted if self.rank == 0 else _tensor_bytes(weighted)
@@ -1519,6 +1565,13 @@ class HybridTrainer:
                                                                    source=budget.source, seconds=budget.seconds)
                             elif any(uplink_decision.delays):
                                 meta[_UPLINK_PLAN] = [list(uplink_decision.delays), uplink_decision.early]
+                                if uplink_decision.common_tail_s:
+                                    meta[_UPLINK_PLAN].append(uplink_decision.common_tail_s)
+                                    shape = _uplink_dispatch.tail_context(
+                                        [h.get(_UPLINK_SHAPE) for h, _ in reports], self._groups,
+                                        self._uplink_tail_rank, uplink_decision.early)
+                                    if shape is not None:
+                                        meta[_UPLINK_PLAN].append(shape)
                             if len(self._groups) == 3 and _uplink_dispatch.needs_dual_sample(gradient_s, compute_s):
                                 meta[_UPLINK_WAKE] = True
                     except Exception as e:
@@ -1656,11 +1709,13 @@ class HybridTrainer:
                 compute = max(meta["times_s"]) if uplink_sample is not None else None
                 sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake,
                               compressed=uplink_compressed)
+            if sender is not None or self._uplink_tail_rank is not None:
                 self._uplink_wake = wake is True
             if uplink_decision is not None:
                 dispatcher.commit(uplink_decision)
+                previous_ack = self._uplink_clock.ack_residual_s if dispatcher.duplex and self._uplink_clock else None
                 self._uplink_clock = (None if uplink_compressed else _uplink_dispatch.RootClock(
-                    uplink_phase, compute_s, gradient_s, time.perf_counter() - uplink_published))
+                    uplink_phase, compute_s, gradient_s, time.perf_counter() - uplink_published, previous_ack))
             if next_grant is not None:
                 self._gradient_grant = next_grant
                 if sender is not None:

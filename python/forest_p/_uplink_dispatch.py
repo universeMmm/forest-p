@@ -6,6 +6,8 @@ import sys
 
 
 CAPABILITY = "grouped_uplink_v1"
+DUPLEX = "grouped_uplink_duplex_v1"
+TAIL_M5 = "grouped_uplink_tail_m5_v2"
 VERSION = 1
 _MAX_SECONDS = 86_400
 _FAST_MAX_AGE = 3
@@ -75,6 +77,7 @@ class RootClock:
     compute_s: float
     gradient_residual_s: float | None
     ack_residual_s: float | None
+    previous_ack_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,23 +170,33 @@ def _complete_clock(clock, phase):
             and _seconds(clock.gradient_residual_s, -_MAX_SECONDS) and _seconds(clock.ack_residual_s))
 
 
-def _fast_clock(elapsed, clock):
+def _stable_ack(before, after):
+    # A separate stable application tail does not explain a new upload delay.
+    return (_seconds(before) and _seconds(after)
+            and abs(before - after) <= max(.025, .25 * max(before, after)))
+
+
+def _quiet_ack(clock):
+    return clock.ack_residual_s <= max(.030, .40 * clock.compute_s)
+
+
+def _fast_clock(elapsed, clock, duplex):
     return (elapsed <= max(.006, .10 * clock.compute_s)
             and abs(clock.gradient_residual_s) <= max(.025, .25 * clock.compute_s)
-            and clock.ack_residual_s <= max(.030, .40 * clock.compute_s))
+            and (_quiet_ack(clock) or duplex and _stable_ack(clock.previous_ack_s, clock.ack_residual_s)))
 
 
-def _early_one(fast, receipt, clock, compute_s, gradient_s, eligible, phase):
+def _early_one(fast, receipt, clock, compute_s, gradient_s, eligible, phase, duplex):
     if fast is not None and not 1 <= phase - fast[0].phase <= _FAST_MAX_AGE:
         fast = None
     if receipt is None:
-        return fast, None
+        return fast, None, 0.
     if not _complete_clock(clock, phase):
-        return None, None
-    if _fast_clock(receipt.elapsed_s, clock):
-        return (receipt, clock), None
+        return None, None, 0.
+    if _fast_clock(receipt.elapsed_s, clock, duplex):
+        return (receipt, clock), None, 0.
     if not eligible or fast is None:
-        return None, None
+        return None, None, 0.
     earlier, earlier_clock = fast
     slow, quick = receipt.elapsed_s, earlier.elapsed_s
     most = max(earlier_clock.compute_s, clock.compute_s, compute_s)
@@ -191,24 +204,31 @@ def _early_one(fast, receipt, clock, compute_s, gradient_s, eligible, phase):
     rebound_floor = max(.030, .5 * slow, max(0., earlier_clock.gradient_residual_s) + .5 * (slow - quick))
     if (most > 2 * least or slow < max(.012, .20 * clock.compute_s)
             or slow < 4 * quick or slow - quick < max(.020, .20 * most)
-            or clock.gradient_residual_s < max(rebound_floor, 4 * clock.ack_residual_s)
-            or gradient_s < rebound_floor):
-        return None, None
-    return None, 1
+            or clock.gradient_residual_s < rebound_floor or gradient_s < rebound_floor):
+        return None, None, 0.
+    if _quiet_ack(earlier_clock) and clock.gradient_residual_s >= 4 * clock.ack_residual_s:
+        return None, 1, 0.
+    if (duplex and _stable_ack(clock.previous_ack_s, clock.ack_residual_s)
+            and _stable_ack(earlier_clock.ack_residual_s, clock.ack_residual_s)):
+        return None, 1, max(earlier_clock.ack_residual_s, clock.previous_ack_s, clock.ack_residual_s)
+    return None, None, 0.
 
 
-def _early_two(receipts, clock, gradient_s, phase):
+def _early_two(receipts, clock, gradient_s, phase, duplex):
     if not _complete_clock(clock, phase) or any(receipt is None for receipt in receipts):
-        return None
+        return None, 0.
     group = 1 if receipts[0].elapsed_s >= receipts[1].elapsed_s else 2
     slow, fast = receipts[group - 1].elapsed_s, receipts[2 - group].elapsed_s
     threshold = max(.030, .5 * slow)
     if (fast > max(.006, .10 * clock.compute_s) or slow < max(.012, .20 * clock.compute_s)
             or slow < 4 * fast or slow - fast < .020
-            or clock.gradient_residual_s < max(threshold, 4 * clock.ack_residual_s)
-            or gradient_s < threshold):
-        return None
-    return group
+            or clock.gradient_residual_s < threshold or gradient_s < threshold):
+        return None, 0.
+    if clock.gradient_residual_s >= 4 * clock.ack_residual_s:
+        return group, 0.
+    if duplex and _stable_ack(clock.previous_ack_s, clock.ack_residual_s):
+        return group, max(clock.previous_ack_s, clock.ack_residual_s)
+    return None, 0.
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +236,7 @@ class Decision:
     phase: int
     delays: tuple[float, ...]
     early: int | None
+    common_tail_s: float
     _states: tuple[_Estimate, ...] = field(repr=False)
     _fast: tuple[Receipt, RootClock] | None = field(repr=False)
     _owner: object = field(repr=False, compare=False)
@@ -233,11 +254,12 @@ class Decision:
 class Dispatch:
     """Bounded root policy for one or two remote representatives."""
 
-    def __init__(self, groups, raw_bytes, *, verified_native):
+    def __init__(self, groups, raw_bytes, *, verified_native, duplex=False):
         layout = _layout(groups)
         if verified_native is not True or not supported_size(raw_bytes) or layout is None:
             raise ValueError("Unsupported grouped uplink dispatch")
         self.raw_bytes = raw_bytes
+        self.duplex = duplex is True
         self._states = (_Estimate(),) * (len(layout) - 1)
         self._single_early = tuple(map(len, layout)) == (2, 2)
         self._fast = None
@@ -255,7 +277,7 @@ class Dispatch:
             if len(self._states) != 1 or full_raw[0] is not False or offers[0] is not None:
                 raise ValueError("Compressed grouped upload cannot confirm a raw transfer")
             # Preserve the raw estimates but omit a new budget and discard the fast baseline.
-            return Decision(phase, (0., 0.), None, self._states, None, self._owner)
+            return Decision(phase, (0., 0.), None, 0., self._states, None, self._owner)
         previous = phase - 1
         previous_compute = _clock_compute(prior_clock, previous)
         receipts, states = [], []
@@ -269,14 +291,15 @@ class Dispatch:
         delays = [0.] + [_allowance(state, phase + 1) for state in states]
         eligible = (previous >= 2 and not any(delays) and precedence is False and all(item is True for item in full_raw)
                     and _seconds(compute_s) and compute_s > 0 and _seconds(gradient_residual_s, -_MAX_SECONDS))
-        early = None
+        early, tail = None, 0.
         if self._single_early:
-            fast, early = _early_one(fast, receipts[0], prior_clock, compute_s, gradient_residual_s, eligible, previous)
+            fast, early, tail = _early_one(fast, receipts[0], prior_clock, compute_s, gradient_residual_s,
+                                           eligible, previous, self.duplex)
         elif eligible and len(states) == 2:
-            early = _early_two(receipts, prior_clock, gradient_residual_s, previous)
+            early, tail = _early_two(receipts, prior_clock, gradient_residual_s, previous, self.duplex)
         if early is not None:
             delays[early] = receipts[early - 1].elapsed_s
-        return Decision(phase, tuple(delays), early, tuple(states), fast, self._owner)
+        return Decision(phase, tuple(delays), early, tail, tuple(states), fast, self._owner)
 
     def commit(self, decision):
         if (type(decision) is not Decision or decision._owner is not self._owner
@@ -315,13 +338,14 @@ def _within_limits(total, phase, rates, floors, capacities):
     return counts
 
 
-def apply(total, phase, rates, groups, delays, base, caps=None):
+def apply(total, phase, rates, groups, delays, base, caps=None, *, common_tail_s=0.):
     """Reassign samples only when the modeled latest upload improves, keeping lane floors."""
     if not delays or not any(delays):
         return base
     layout = _layout(groups)
     n = len(rates)
     if (layout is None or len(delays) != len(layout) or delays[0] != 0 or not all(_seconds(t) for t in delays)
+            or not _seconds(common_tail_s)
             or n != sum(map(len, layout)) or type(total) is not int or not n <= total <= sys.maxsize
             or not _phase(phase) or len(base) != n or any(type(count) is not int or count <= 0 for count in base)
             or sum(base) != total or any(type(rate) not in (int, float) or not 0 < rate <= sys.maxsize for rate in rates)):
@@ -342,7 +366,9 @@ def apply(total, phase, rates, groups, delays, base, caps=None):
 
     ordinary = latest(base)
     lower = latest(floors)
-    if not isfinite(ordinary) or ordinary - lower < max(.002, .01 * ordinary):
+    # Every rank pays the application tail after the last gradient arrives.
+    minimum_gain = max(.002, .01 * (ordinary + common_tail_s))
+    if not isfinite(ordinary) or ordinary - lower < minimum_gain:
         return base
 
     def fit(deadline):
@@ -367,6 +393,73 @@ def apply(total, phase, rates, groups, delays, base, caps=None):
             return base
     chosen = _within_limits(total, phase, rates, floors, capacity)
     if (sum(chosen) != total or any(not lo <= count <= hi for count, lo, hi in zip(chosen, floors, capacity, strict=True))
-            or ordinary - latest(chosen) < max(.002, .01 * ordinary)):
+            or ordinary - latest(chosen) < minimum_gain):
         return base
     return chosen
+
+
+def tail_context(offers, groups, rank, early_group):
+    """Validate an executed full M5 width and the lanes' common next shape."""
+    if rank is None or type(early_group) is not int or not 0 < early_group < len(groups) or rank not in groups[early_group]:
+        return None
+    lengths = set()
+    cap = None
+    for group, items in zip(groups, offers, strict=True):
+        if not isinstance(items, list) or len(items) != len(group):
+            return None
+        for lane, item in zip(group, items, strict=True):
+            if (not isinstance(item, list) or len(item) != 2 or type(item[0]) is not int
+                    or not 0 < item[0] <= sys.maxsize):
+                return None
+            length, width = item
+            lengths.add(length)
+            if lane == rank:
+                if type(width) is not int or not 0 < width <= sys.maxsize:
+                    return None
+                cap = width
+            elif width is not None:
+                return None
+    return [rank, lengths.pop(), cap] if len(lengths) == 1 else None
+
+
+def prioritize_m5_cap(phase, rates, groups, delays, counts, caps, rank, observed_cap):
+    """Reduce callbacks on an early, critical M5 uplink and bound its CPU peer's share."""
+    cap = caps[rank]
+    if cap != observed_cap or not cap < counts[rank] < 2 * cap:
+        return counts
+    lane_delay = [0.] * len(counts)
+    paced = ()
+    for members, delay in zip(groups, delays, strict=True):
+        if rank in members and delay > 0:
+            paced = members
+        for lane in members:
+            lane_delay[lane] = delay
+    if len(paced) != 2:
+        return counts
+    peer = next(lane for lane in paced if lane != rank)
+    arrival = [delay + rows / speed for rows, speed, delay in zip(counts, rates, lane_delay, strict=True)]
+    if max(arrival[rank], arrival[peer]) <= max((value for lane, value in enumerate(arrival) if lane not in paced), default=0.):
+        return counts
+    total = sum(counts)
+    limit = max(arrival)
+
+    def refill(peer_count):
+        trial = counts.copy()
+        trial[rank], trial[peer] = cap, peer_count
+        deadline = max(delay + rows / speed for rows, speed, delay in zip(trial, rates, lane_delay, strict=True))
+        room = [max(rows, min(total, int(deadline * speed + 1e-8))) if delay == 0. else rows
+                for rows, speed, delay in zip(trial, rates, lane_delay, strict=True)]
+        if sum(room) < total:
+            return counts
+        filled = _within_limits(total, phase, rates, trial, room)
+        latest = max(delay + rows / speed for rows, speed, delay in zip(filled, rates, lane_delay, strict=True))
+        return filled if sum(filled) == total and latest <= limit + 1e-9 else counts
+
+    # Only a peer already at one CPU microbatch may release its bounded share.
+    # The EWMA gives a projection, not a measured sub-microbatch runtime.
+    cpu_fit = max(1, min(counts[peer], int((cap / rates[rank]) * rates[peer])))
+    if counts[peer] <= caps[peer] and cpu_fit < counts[peer]:
+        with_headroom = refill(cpu_fit)
+        if with_headroom is not counts:
+            return with_headroom
+    return refill(counts[peer])
