@@ -111,8 +111,9 @@ def profile(session, enabled, competitor=None):
     if device.type == "mps":
         from forest_p._mps_mlp import supports
 
-        names = ("forest_p::mps_gelu_mlp", "forest_p::mps_gelu_mlp_backward")
-        mlp_hits = {name: sum(event.name == name for event in events) for name in names}
+        fp32_ffn = ("forest_p::mps_gelu_mlp", "forest_p::mps_gelu_mlp_backward")
+        half_ffn = ("forest_ffn_half::forward", "forest_ffn_half::backward")
+        mlp_hits = {name: sum(event.name == name for event in events) for name in fp32_ffn + half_ffn}
         config = session.config
         block = session.model.blocks[0]
         x = block.ffn[0].weight.new_empty((config.batch, config.length, config.width), dtype=session.dtype,
@@ -141,9 +142,18 @@ def profile(session, enabled, competitor=None):
                 and hits["forest_p::mps_residual_rms_norm_backward"] != hits["forest_p::mps_residual_rms_norm"] + plain_count):
             raise RuntimeError(f"MPS RMSNorm forward and backward call counts differ: {hits}")
         evidence.update(norm_layout=layout, dispatch="fixed eligible operators" if enabled else "native")
-        count = config.layers if enabled and supports(x, block.ffn[0].weight, block.ffn[2].weight) else 0
-        if any(hit != count for hit in mlp_hits.values()):
-            raise RuntimeError(f"Expected {count} MPS FFN calls per direction, observed {mlp_hits}")
+        expected_mlp = dict.fromkeys(mlp_hits, 0)
+        if enabled and not torch.is_autocast_enabled("mps"):
+            scaled = getattr(ops, "_mps_mlp_scaled_half", None)
+            for layer in session.model.blocks:
+                up, down = layer.ffn[0].weight, layer.ffn[2].weight
+                if supports(x, up, down):
+                    half = (scaled is not None and x.shape == scaled.SHAPE
+                            and up.requires_grad and down.requires_grad and scaled.available())
+                    for name in (half_ffn if half else fp32_ffn):
+                        expected_mlp[name] += 1
+        if mlp_hits != expected_mlp:
+            raise RuntimeError(f"MPS FFN call mismatch: expected {expected_mlp}, observed {mlp_hits}")
         hits.update(mlp_hits)
         operator = None
         if enabled:

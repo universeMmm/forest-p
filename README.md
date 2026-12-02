@@ -78,6 +78,12 @@ loss.backward()
 
 `gelu_mlp(x, up_weight, down_weight)` 计算两个无偏置线性投影及中间的精确 GELU。M5 的 FP32 训练内核在升维投影时保存激活和导数，反向时将隐藏层梯度的矩阵乘法与 GELU 导数相乘合并。专用路径接受连续张量，输入的前置维度展平后至少有 128 行。对于 256 → 1024 → 256 和 512 → 2048 → 512 两种配置，行数分别须为 32 和 64 的倍数。宽度为 256、行数是 256 至 2,048 之间的 256 整倍数，且三组梯度均有需求时，反向用一次 Metal 派发计算输入梯度和两组权重梯度。对于宽度 256、512 至 2,048 行的 256 整倍数，降维投影可直接读取存储为 `[width, hidden]` 的权重，按 32 × 64 分块执行矩阵乘。该内核不可用时调用 PyTorch 线性层。其他宽度、自动混合精度和无梯度推理使用 PyTorch 的线性层和 GELU。
 
+在进程首次导入 `forest_p` 前设置 `FOREST_P_MPS_FFN_SCALED_FP16=1`，可启用 Apple M5 的局部混合精度前馈。该路径面向连续 FP32 输入 `[4, 512, 512]`、前馈隐藏宽度 2048、三份梯度都需要计算的训练。矩阵乘操作数与保存的 GELU 激活使用 FP16，GELU、导数和矩阵乘累积使用 FP32，权重、输出及返回梯度也保持 FP32。编排器按实测训练性能选择 Metal 或 PyTorch。默认采用 FP32 前馈路径。
+
+启用该选项时，反向会将上游梯度放大 4,096 倍后转为 FP16，梯度结果再还原尺度。它适用于关闭 MPS 自动混合精度、无外部损失缩放的训练。FP16 写入前的绝对值应在 65,504 以内，这也适用于放大后的上游梯度和乘过 GELU 导数的中间梯度。高阶求导使用可微的原生 FP32 重算。
+
+在 Apple M5 的八层 TinyDecoder 全图编译训练中，四组开启和关闭该选项的配对都使用动态派发。64 步吞吐中位数从 15,569 提高到 21,676 token/s，墙钟与 GPU 事件的配对几何平均均提高 **39.25%**，最大验证 NLL 差为 9.87 × 10⁻⁷。两个独立种子的 400 步对照中，两组在相同检查点达到 NLL ≤ 2.50，计入编译和验证的达标时间按配对几何平均缩短 **19.08%**。
+
 ### Apple M5 QKV 投影
 
 `qkv_projection(x, weight)` 接受无偏置线性层的打包 QKV 权重 `[3D, D]`。前向调用 PyTorch 线性算子。M5 eager 训练对形状 `[16, 128, 256]` 的连续 FP32 输入及匹配权重，在输入与权重都需要梯度时，将两份梯度放到一次 Metal 派发中。其他形状、编译、自动混合精度和内核不可用时沿用 PyTorch。
@@ -141,6 +147,19 @@ python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
 python benchmarks/compare_orchestration.py --native-baseline --device mps --variable-length --adamw fused --steps 384 --tail-steps 64 --pairs 12 --seed 101 --data .training/tiny-shakespeare.txt --output .training/m5-native-fused
 python benchmarks/compare_orchestration.py --matched-events --indexed-trace --verify-hooks --device mps --variable-length --adamw forest-p --steps 384 --tail-steps 64 --pairs 12 --seed 101 --data .training/tiny-shakespeare.txt --output .training/m5-matched
 ```
+
+### Apple M5 的 MLX 对照
+
+同一 TinyDecoder、初始参数、训练批次和 AdamW 配置在 PyTorch 2.15.0 与 MLX 0.32.5 上对照。各配置用四个种子，每组预热 12 步并计时 64 次更新。下表为严格 FP32 编译训练，有效 token/s 按四个种子取中位数。
+
+| 模型 | 原生 PyTorch | forest-p | Apple MLX | forest-p 相对 PyTorch | forest-p 相对 MLX |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 四层，批量 16、长度 128、宽度 256 | 108,608 | 80,621 | 98,600 | −27.48% | −20.11% |
+| 八层，批量 4、长度 512、宽度 512 | 14,689 | 15,568 | 14,213 | +5.37% | +8.92% |
+
+相对变化按种子配对计算，验证损失最大差为 5.65 × 10⁻⁷。MLX 默认允许部分 FP32 运算使用较低精度，其单独对照中，四层 forest-p eager 达到 130,688 token/s，比默认 MLX 编译快 **2.10%**。八层 forest-p 编译达到 15,565 token/s，比默认 MLX 编译慢 **31.69%**。这组默认精度对照的固定步数验证损失差不超过 1.07 × 10⁻⁴。两组均为这台 M5 的固定形状与固定更新预算结果。
+
+在独立的八层模型 400 步对照中，从首次更新起计入编译和同一 FP32 验证，原生 PyTorch BF16 用时 49.80–49.89 秒，forest-p BF16 用时 52.90–53.03 秒，默认精度的 MLX 用时 56.33–56.66 秒，forest-p 局部 FP16 前馈用时 57.83–58.30 秒。两种子所有配置均达到 NLL ≤ 2.50，400 步内均未达到 2.40。
 
 ### Windows 单卡 CUDA 训练结果
 

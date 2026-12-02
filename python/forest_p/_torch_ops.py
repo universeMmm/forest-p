@@ -1,6 +1,7 @@
 """PyTorch training operators for CPU, Apple Silicon and NVIDIA GPUs."""
 
 import math
+import os
 import re
 
 import torch
@@ -49,6 +50,10 @@ def _evaluation_boundary():
         _automatic.interrupt_evaluation(compiled)
 
 
+_mps_mlp_scaled_half = None
+if torch.backends.mps.is_built() and os.environ.get('FOREST_P_MPS_FFN_SCALED_FP16') == "1":
+    from . import _mps_mlp_scaled_half
+
 # Register Metal dispatch only in a build of PyTorch that includes MPS.
 if torch.backends.mps.is_built():
     from . import _mps, _mps_attention, _mps_attention_d16, _mps_mlp, _mps_plain_norm, _mps_qkv
@@ -86,6 +91,9 @@ def gelu_mlp(
             and not torch.is_autocast_enabled("mps") and _mps_mlp.supports(x, up_weight, down_weight)
             and _route("gelu_mlp", x, up_weight if up_weight.requires_grad else
                        down_weight if down_weight.requires_grad else None, up_weight, down_weight)):
+        if (_mps_mlp_scaled_half is not None and x.shape == _mps_mlp_scaled_half.SHAPE and x.requires_grad
+                and up_weight.requires_grad and down_weight.requires_grad and _mps_mlp_scaled_half.available()):
+            return _mps_mlp_scaled_half.gelu_mlp(x, up_weight, down_weight)
         out, _, _ = torch.ops.forest_p.mps_gelu_mlp.default(x, up_weight, down_weight)
         return out
     return F.linear(F.gelu(F.linear(x, up_weight)), down_weight)
