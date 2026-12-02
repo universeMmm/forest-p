@@ -29,8 +29,12 @@ TILING = {
     512: Tiling(Tile(64, 64, 4), Tile(32, 32, 1, 4), Tile(64, 32, 2), Tile(32, 128, 4, 4)),
 }
 
+# At 2,048 tokens and width 256 all three backward products use the same
+# threadgroup size and tile area. One grid can cover their disjoint outputs.
+TINY_TILING = Tiling(Tile(64, 32, 2), Tile(64, 32, 2), Tile(32, 64, 2), Tile(32, 64, 2, 4))
 
-SOURCE = r"""
+
+HEADER = r"""
 #include <metal_stdlib>
 #include <MetalPerformancePrimitives/MetalPerformancePrimitives.h>
 #include <c10/metal/special_math.h>
@@ -53,6 +57,10 @@ inline int2 tile_origin(uint group, int rows, int cols) {
     return int2((panel * Panel + local_id % panel_rows) * M, (local_id / panel_rows) * N);
 }
 
+"""
+
+
+SOURCE = HEADER + r"""
 // The projection and its GELU share a register tile. Save the exact derivative
 // alongside the activation for backward, in place of saving the preactivation.
 kernel void up(device float* x, device float* w, device float* h, device float* slope,
@@ -129,25 +137,96 @@ kernel void dw_down(device float* left, device float* right, device float* out,
 """
 
 
+TINY_BACKWARD = r"""
+kernel void finish_backward(device float* dpre, device float* up, device float* x,
+                            device float* dout, device float* h, device float* dx,
+                            device float* du, device float* dd, constant long& rows,
+                            constant long& width, constant long& hidden,
+                            uint group [[threadgroup_position_in_grid]]) {
+    constexpr int M = DW_UP_M, N = DW_UP_N;
+    uint dx_groups = (rows / M) * (width / N);
+    uint du_groups = (hidden / M) * (width / N);
+    if (group < dx_groups) {
+        int2 pos = tile_origin<M, N, 1>(group, rows, width);
+        auto a = fp_matrix_view(dpre, rows, hidden).slice<dynamic_extent, M>(0, pos.x);
+        auto b = fp_matrix_view(up, hidden, width).slice<N, dynamic_extent>(pos.y, 0);
+        auto c = fp_matrix_view(dx, rows, width).slice<N, M>(pos.y, pos.x);
+        constexpr auto tile = matmul2d_descriptor(M, N);
+        matmul2d<tile, execution_simdgroups<DW_UP_SIMDS>> mm;
+        mm.run(a, b, c);
+    } else if (group < dx_groups + du_groups) {
+        weight_gradient<M, N, DW_UP_SIMDS, DW_UP_PANEL>(
+            dpre, x, du, hidden, width, rows, group - dx_groups);
+    } else {
+        weight_gradient<DW_DOWN_M, DW_DOWN_N, DW_DOWN_SIMDS, DW_DOWN_PANEL>(
+            dout, h, dd, width, hidden, rows, group - dx_groups - du_groups);
+    }
+}
+"""
+
+
 @cache
-def get_kernels(width=256):
+def get_kernels(width=256, tiny=False):
     """Other devices and older Metal/PyTorch builds keep using native linear and GELU."""
     name = getattr(torch.backends.mps, "get_name", None)
     if not torch.backends.mps.is_available() or name is None or name() != "Apple M5":
         return None
     try:
-        layout = TILING[width]
+        layout = TINY_TILING if tiny else TILING[width]
         definitions = [
             f"#define {op.upper()}_{key} {value}"
             for op, tile in layout._asdict().items()
             for key, value in zip(("M", "N", "SIMDS", "PANEL"), tile)
         ]
-        lib = torch.mps.compile_shader("\n".join(definitions) + "\n" + SOURCE)
-        for op, tile in layout._asdict().items():
+        source = SOURCE + TINY_BACKWARD if tiny else SOURCE
+        lib = torch.mps.compile_shader("\n".join(definitions) + "\n" + source)
+        kernels = layout._asdict()
+        if tiny:
+            kernels["finish_backward"] = layout.dw_up
+        for op, tile in kernels.items():
             kernel = getattr(lib, op)
             if kernel.thread_execution_width != 32 or kernel.max_threads_per_threadgroup < 32 * tile.simdgroups:
                 return None
         return lib
+    except (RuntimeError, SyntaxError, TypeError, AttributeError):
+        pass
+    return None
+
+
+@cache
+def kernels_for(width, tiny):
+    if tiny:
+        lib = get_kernels(width, tiny=True)
+        if lib is not None:
+            return lib, TINY_TILING
+    return get_kernels(width), TILING[width]
+
+
+# The down projection reads W_down in its stored [width, hidden] layout.
+# Keeping the existing library independent preserves its native-linear
+# fallback when this additional kernel cannot be loaded.
+DOWN_TILE = Tile(32, 64, 2)
+DOWN = r"""
+kernel void project_down(device float* h, device float* w, device float* out,
+                         constant long& rows, constant long& width, constant long& hidden,
+                         uint group [[threadgroup_position_in_grid]]) {
+    int2 pos = tile_origin<32, 64, 1>(group, rows, width);
+    auto a = fp_matrix_view(h, rows, hidden).slice<dynamic_extent, 32>(0, pos.x);
+    auto b = fp_matrix_view(w, width, hidden).slice<dynamic_extent, 64>(0, pos.y);
+    auto c = fp_matrix_view(out, rows, width).slice<64, 32>(pos.y, pos.x);
+    constexpr auto desc = matmul2d_descriptor(32, 64, int(dynamic_extent), false, true, false);
+    matmul2d<desc, execution_simdgroups<2>> mm;
+    mm.run(a, b, c);
+}
+"""
+
+
+@cache
+def get_down_kernel():
+    try:
+        kernel = torch.mps.compile_shader(HEADER + DOWN).project_down
+        if kernel.thread_execution_width == 32 and kernel.max_threads_per_threadgroup >= 64:
+            return kernel
     except (RuntimeError, SyntaxError, TypeError, AttributeError):
         pass
     return None

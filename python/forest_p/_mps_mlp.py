@@ -3,12 +3,26 @@
 import torch
 from torch.nn import functional as F
 
-from ._mps_mlp_shader import TILING, get_kernels
+from ._mps_mlp_shader import DOWN_TILE, TILING, TINY_TILING, get_down_kernel, kernels_for
 
 
 @torch.compiler.assume_constant_result
-def _available(width):
-    return get_kernels(width) is not None
+def _available(width, tiny):
+    return kernels_for(width, tiny)[0] is not None
+
+
+def _tiny(width, rows):
+    return width == 256 and rows == 2048
+
+
+def _tiny_backward(width, rows):
+    # Measured M5 training grids. The gate and all three gradient matrices
+    # fit whole tiles at each of these token counts.
+    return width == 256 and 256 <= rows <= 2048 and rows % 256 == 0
+
+
+def _tiny_down(width, rows):
+    return _tiny_backward(width, rows) and rows >= 512
 
 
 def _plain_fp32(tensor):
@@ -27,7 +41,7 @@ def supports(x, up_weight, down_weight):
             rows = x.numel() // width
             return (up_weight.shape == (hidden, width) and down_weight.shape == (width, hidden)
                     and rows >= 128 and rows % tiles.up.rows == 0
-                    and rows * hidden <= 2**31 - 1 and _available(width))
+                    and rows * hidden <= 2**31 - 1 and _available(width, _tiny(width, rows)))
     return False
 
 
@@ -39,10 +53,17 @@ def _forward(x, up_weight, down_weight):
     hidden_width = up_weight.size(0)
     hidden = x.new_empty((*x.shape[:-1], hidden_width))
     derivative = torch.empty_like(hidden)
-    get_kernels(width).up(x.resolve_neg(), up_weight.resolve_neg(), hidden, derivative, rows, width, hidden_width,
-                          **TILING[width].up.launch(rows, hidden_width))
-    with torch.autocast("mps", enabled=False):
-        out = F.linear(hidden, down_weight)
+    lib, layout = kernels_for(width, _tiny(width, rows))
+    lib.up(x.resolve_neg(), up_weight.resolve_neg(), hidden, derivative, rows, width, hidden_width,
+           **layout.up.launch(rows, hidden_width))
+    down = get_down_kernel() if _tiny_down(width, rows) else None
+    if down is None:
+        with torch.autocast("mps", enabled=False):
+            out = F.linear(hidden, down_weight)
+    else:
+        out = x.new_empty(x.shape)
+        down(hidden, down_weight.resolve_neg(), out, rows, width, hidden_width,
+             **DOWN_TILE.launch(rows, width))
     return out, hidden, derivative
 
 
@@ -65,12 +86,26 @@ def _backward_kernel(dout, x, up_weight, down_weight, hidden, derivative, need_x
     dout = dout.resolve_neg().contiguous()
     dx = dw_up = None
     width, hidden_width = x.size(-1), up_weight.size(0)
-    lib, layout = get_kernels(width), TILING[width]
+    rows = x.numel() // width
+    full_gradient = need_x and need_up and need_down
+    lib, layout = kernels_for(width, _tiny_backward(width, rows) if full_gradient else _tiny(width, rows))
     if need_x or need_up:
-        rows = x.numel() // width
         dpre = torch.empty_like(derivative)
         lib.gate(dout, down_weight.resolve_neg(), derivative.resolve_neg(), dpre, rows, width, hidden_width,
                  **layout.gate.launch(rows, hidden_width))
+        if layout is TINY_TILING and full_gradient:
+            dx = torch.empty_like(x)
+            dw_up = torch.empty_like(up_weight)
+            dw_down = torch.empty_like(down_weight)
+            # dx, dW_up and dW_down own disjoint output tiles in one grid.
+            matrix_elements = rows * width + 2 * width * hidden_width
+            tile = layout.dw_up
+            groups = matrix_elements // (tile.rows * tile.cols)
+            lanes = 32 * tile.simdgroups
+            lib.finish_backward(dpre, up_weight.resolve_neg(), x.resolve_neg(), dout,
+                                hidden.resolve_neg(), dx, dw_up, dw_down, rows, width, hidden_width,
+                                threads=groups * lanes, group_size=lanes)
+            return dx, dw_up, dw_down
         if need_x:
             with torch.autocast("mps", enabled=False):
                 dx = (dpre.view(rows, hidden_width) @ up_weight).view_as(x)

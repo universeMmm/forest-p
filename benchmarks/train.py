@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
@@ -48,6 +49,51 @@ def prepare(data):
         finally:
             temporary.unlink(missing_ok=True)
     print(f"{data}  sha256={CORPUS_SHA}")
+
+
+def smoke(args):
+    import torch
+    from benchmarks.tiny_decoder import WORKLOADS, Corpus, Training
+
+    from benchmarks.devices import select
+    from forest_p import backend_info
+
+    device, dtype = select(args.device, args.precision)
+    corpus = Corpus(checked_data(args.data.read_bytes()), WORKLOADS[args.workload])
+    native = Training(corpus, seed=101, enabled=False, device=device, dtype=dtype)
+    initial = torch.nn.utils.parameters_to_vector(native.model.parameters()).detach()
+    losses = []
+    for _ in range(args.steps):
+        loss = native.step().item()
+        if not math.isfinite(loss):
+            raise RuntimeError("non-finite training loss")
+        losses.append(loss)
+    checkpoint = io.BytesIO()
+    torch.save(dict(model=native.model.state_dict(), optimizer=native.optimizer.state_dict(),
+                    generator=native.generator.get_state()), checkpoint)
+    on = Training(corpus, seed=101, enabled=True, device=device, dtype=dtype)
+    tolerance = 0.02 if dtype == torch.bfloat16 else 1e-5
+    for expected in losses:
+        torch.testing.assert_close(on.step().item(), expected, rtol=tolerance, atol=tolerance)
+
+    def check_update():
+        reference = torch.nn.utils.parameters_to_vector(native.model.parameters()).detach() - initial
+        current = torch.nn.utils.parameters_to_vector(on.model.parameters()).detach() - initial
+        length = reference.norm().item()
+        error = (reference - current).norm().item()
+        if not length or not math.isfinite(error) or error > length * (0.18 if dtype == torch.bfloat16 else .01):
+            raise RuntimeError(f"optimizer update mismatch: reference norm={length}, error norm={error}")
+
+    check_update()
+    checkpoint.seek(0)
+    saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    on.model.load_state_dict(saved["model"])
+    on.optimizer.load_state_dict(saved["optimizer"])
+    on.generator.set_state(saved["generator"])
+    torch.testing.assert_close(on.step(), native.step(), rtol=tolerance, atol=tolerance)
+    check_update()
+    print(json.dumps(dict(workload=args.workload, device=str(device), backend=backend_info(device), dtype=str(dtype), loss=losses,
+                          checkpoint_resume="matched", corpus_sha256=CORPUS_SHA)))
 
 
 def percentile(values, fraction):
@@ -138,6 +184,9 @@ def worker(args):
     result.update(workload=args.workload, model_source_sha256=model_sha,
                   parameter_count=sum(p.numel() for p in session.model.parameters()),
                   seed=args.seed, enabled=args.enabled, engine=args.engine, competitor=args.competitor,
+                  norm_layout=session.norm_layout,
+                  adamw_groups=[dict(fused=bool(group.get("fused")), foreach=group.get("foreach"))
+                                for group in session.optimizer.param_groups],
                   metadata=metadata(device), competitor_configuration=session.competitor_info)
     args.result.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
@@ -196,7 +245,7 @@ def compare(args):
                     workload=config.name, parameter_count=parameter_count, layers=config.layers, width=config.width,
                     heads=config.heads, ffn=config.ffn, length=config.length,
                     batch=config.batch, split="first 90% train; final 10% validation", eps=EPS,
-                    optimizer="fused AdamW" if config.fused_adamw(device) else "AdamW", lr=LR,
+                    optimizer="fused AdamW" if config.fused_adamw(device, dtype) else "AdamW", lr=LR,
                     precision=args.precision, parameters="FP32", device=device.type, engines=engines, arms=arms,
                     warmup=warmup, steady_steps=steady_steps, evaluate_every=cadence,
                     quick=args.quick, latency_steps=latency_steps, target=config.target, budget_steps=budget,
@@ -265,7 +314,7 @@ def compare(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("prepare", "compare", "_worker"):
+    for command in ("prepare", "smoke", "compare", "_worker"):
         part = sub.add_parser(command)
         part.add_argument("--data", type=Path, required=True, help="pinned Tiny Shakespeare input.txt")
         if command != "prepare":
@@ -275,6 +324,8 @@ def main():
             part.add_argument("--precision", choices=("fp32", "bf16", "auto"), default="auto")
         if command in ("compare", "_worker"):
             part.add_argument("--quick", action="store_true", help="short diagnostic schedule")
+        if command == "smoke":
+            part.add_argument("--steps", type=int, default=2)
         if command == "compare":
             part.add_argument("--output", type=Path, required=True, help="new directory for raw and paired results")
             part.add_argument("--pairs", type=int, default=6)
@@ -291,6 +342,10 @@ def main():
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.data)
+    elif args.command == "smoke":
+        if args.steps < 1:
+            parser.error("--steps must be positive")
+        smoke(args)
     elif args.command == "compare":
         if args.pairs < 1:
             parser.error("--pairs must be positive")

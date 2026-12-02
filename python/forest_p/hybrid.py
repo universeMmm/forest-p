@@ -1,0 +1,1473 @@
+"""Synchronous sample-parallel training across CPU, MPS and CUDA via a PyTorch Store."""
+
+import ctypes
+import hashlib
+import inspect
+import json
+import math
+import os
+import secrets
+import sys
+from contextlib import ExitStack, suppress
+from itertools import chain
+from pathlib import Path
+import struct
+import time
+
+from ._group_retire import BodyRetirement, delete_frames
+from ._optional import require_torch
+from ._warm_tail import WarmTailPlanner
+from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
+
+
+_CHUNK = 1024 * 1024
+_MAX_INLINE_VALUE = 4 * 1024 * 1024  # Entire Store value, including the tag and JSON.
+# Smallest full model state in the acceptance workload with a repeatable large-transfer gain.
+_MIN_HOST_STATE_BYTES = 285_712
+
+
+def _cpu_capacity(threads):
+    """Read a conservative upper bound on the cores the Linux CPU worker can use."""
+    try:
+        main_mask = os.sched_getaffinity(os.getpid())
+        if not main_mask:
+            return None
+        if len(main_mask) >= threads:
+            return threads
+        # The main thread alone may be pinned while its operator pool is unrestricted.
+        tids = set(os.listdir("/proc/self/task"))
+        if not tids:
+            return None
+        allowed = set()
+        for tid in tids:
+            mask = os.sched_getaffinity(int(tid))
+            if not mask:
+                return None
+            allowed.update(mask)
+        if tids != set(os.listdir("/proc/self/task")):
+            return None
+        return min(threads, len(allowed))
+    except (OSError, ValueError, AttributeError, NotImplementedError):
+        return None
+
+
+def _allocate(total, rates, step):
+    """Largest-remainder allocation with a one-sample observation floor when possible."""
+    lanes = len(rates)
+    if total < lanes:
+        return [int((rank - step) % lanes < total) for rank in range(lanes)]
+    remaining = total - lanes
+    weight = sum(rates)
+    quotas = [remaining * r / weight for r in rates]
+    counts = [1 + int(q) for q in quotas]
+    priority = sorted(range(lanes), key=lambda i: (-(quotas[i] % 1), (i - step) % lanes))
+    for i in priority[:total - sum(counts)]:
+        counts[i] += 1
+    return counts
+
+
+def _align_pair(base, rates, caps):
+    """Reduce partial microbatches while bounding the predicted slowest shard."""
+    if not all(base) or not all(caps):
+        return base
+
+    def tails(counts):
+        return sum(n % cap != 0 for n, cap in zip(counts, caps))
+
+    def duration(counts):
+        return max(n / rate for n, rate in zip(counts, rates))
+
+    limit = 1.125 * duration(base)
+    plan = base
+    remaining = tails(plan)
+    while remaining:
+        best = None
+        for i, cap in enumerate(caps):
+            residue = plan[i] % cap
+            if not residue:
+                continue
+            for change in (-residue, cap - residue):
+                trial = plan.copy()
+                trial[i] += change
+                trial[1 - i] -= change
+                distance = abs(trial[i] - base[i])
+                if min(trial) < 1 or distance > min(caps):
+                    continue
+                partial = tails(trial)
+                wall = duration(trial)
+                if partial < remaining and wall <= limit:
+                    score = (partial, wall, distance, i)
+                    if best is None or score < best[0]:
+                        best = score, trial
+        if best is None:
+            break
+        score, plan = best
+        remaining = score[0]
+    return plan
+
+
+def _cold_counts(base, caps, cpu, *, fill_tail=False):
+    """Seed the first sufficiently large local CPU/GPU batch using the advertised capacities."""
+    total = sum(base)
+    if None in caps or caps[1 - cpu] <= caps[cpu]:
+        return base
+    balanced_caps = fill_tail and caps[1 - cpu] <= 4 * caps[cpu] and total >= 2 * sum(caps)
+    if not balanced_caps and total < 4 * sum(caps):
+        return base
+    cpu_cap = caps[cpu]
+    gpu_weight = min(caps[1 - cpu], 4 * cpu_cap)
+    weight = cpu_cap + gpu_weight
+    cpu_samples = (2 * total * cpu_cap + weight) // (2 * weight)
+    if balanced_caps:
+        gpu_samples = total - cpu_samples
+        extra = -gpu_samples % caps[1 - cpu]
+        # Fill a GPU microbatch already required by the proportional plan
+        # only when it removes a CPU call and raises GPU work by at most 1/8.
+        if (0 < extra < cpu_samples and 8 * extra <= gpu_samples and
+                (cpu_samples - extra - 1) // cpu_cap < (cpu_samples - 1) // cpu_cap):
+            cpu_samples -= extra
+    counts = base.copy()
+    counts[cpu], counts[1 - cpu] = cpu_samples, total - cpu_samples
+    return counts
+
+
+def _tensor_bytes(tensor):
+    cpu = tensor.detach().contiguous().cpu()
+    return ctypes.string_at(cpu.data_ptr(), cpu.numel() * cpu.element_size()) if cpu.numel() else b""
+
+
+def _supports_large_inline(store, dist):
+    """Honor an explicit provider contract; arbitrary wrappers can impose a smaller limit."""
+    prefix_type = getattr(dist, "PrefixStore", None)
+    while True:
+        limit = inspect.getattr_static(store, "_forest_p_max_value_bytes", None)
+        if limit is not None:
+            return type(limit) is int and limit >= _MAX_INLINE_VALUE
+        if type(store) is not prefix_type:
+            break
+        try:
+            store = store.underlying_store
+        except (AttributeError, RuntimeError):
+            # Some c10d bindings cannot expose the wrapped provider.
+            return False
+    return type(store) in (getattr(dist, "TCPStore", None), getattr(dist, "FileStore", None),
+                           getattr(dist, "HashStore", None))
+
+
+def _native_tcp_connection(store, dist):
+    """Accept only the native connection with TCPStore request ordering."""
+    while type(store) is dist.PrefixStore:
+        try:
+            store = store.underlying_store
+        except (AttributeError, RuntimeError):
+            return False
+    return type(store) is dist.TCPStore
+
+
+def _put(store, key, header, payload):
+    meta = json.dumps(header, separators=(",", ":"), allow_nan=False).encode()
+    data = struct.pack("<I", len(meta)) + meta + payload
+    if len(data) <= _CHUNK:
+        store.set(key, b"I" + data)
+        return 0
+    count = (len(data) + _CHUNK - 1) // _CHUNK
+    for i in range(count):
+        store.set(f"{key}/{i}", data[i * _CHUNK:(i + 1) * _CHUNK])
+    store.set(key, b"C" + struct.pack("<Q", count))
+    return count
+
+
+def _put_coalesced(store, key, header, payload):
+    """Publish one bounded numeric payload using the existing inline envelope."""
+    n = len(payload)
+    if not _CHUNK <= n < _MAX_INLINE_VALUE or "error" in header:
+        return _put(store, key, header, payload)
+    meta = json.dumps(header, separators=(",", ":"), allow_nan=False).encode()
+    if 5 + len(meta) + n > _MAX_INLINE_VALUE:
+        return _put(store, key, header, payload)
+    store.set(key, b"".join((b"I", struct.pack("<I", len(meta)), meta, payload)))
+    return 0
+
+
+def _frame_header(data):
+    size, = struct.unpack_from("<I", data)
+    end = 4 + size
+    if end > len(data):
+        raise ValueError("Truncated hybrid message")
+    return json.loads(data[4:end]), end
+
+
+def _get_weight_chunks(store, key, count, link, phase, size):
+    seconds = 0.
+    body_bytes = 0
+
+    def fetch(index):
+        nonlocal seconds, body_bytes
+        begin = time.perf_counter()
+        chunk = store.get(f"{key}/{index}")
+        seconds += time.perf_counter() - begin
+        body_bytes += len(chunk)
+        return chunk
+
+    first = fetch(0)
+    if len(first) >= 4 and struct.unpack_from("<I", first)[0] <= len(first) - 4:
+        header, end = _frame_header(first)
+        if isinstance(header, dict) and "error" not in header:
+            started = time.perf_counter()
+            decoder = link.stream(phase, header.get("weight_frame"), size)
+            if decoder is not None:
+                piece = memoryview(first)[end:]
+                decoder.feed(piece)
+                decode_s = time.perf_counter() - started
+                for i in range(1, count):
+                    piece = fetch(i)
+                    started = time.perf_counter()
+                    decoder.feed(piece)
+                    decode_s += time.perf_counter() - started
+                link.observed_download(body_bytes, seconds, phase)
+                started = time.perf_counter()
+                weights = decoder.finish()
+                link._decode_s = decode_s + time.perf_counter() - started
+                return header, weights, count
+
+    chunks = [first]
+    chunks.extend(fetch(i) for i in range(1, count))
+    started = time.perf_counter()
+    data = b"".join(chunks)
+    seconds += time.perf_counter() - started
+    link.observed_download(body_bytes, seconds, phase)
+    header, end = _frame_header(data)
+    payload = data[end:]
+    if "error" not in header:
+        payload = link.receive(phase, header["weight_frame"], payload, size)
+    return header, payload, count
+
+
+def _get(store, key, download=None, phase=None, *, weight_size=None):
+    data = store.get(key)
+    if data[:1] == b"I":
+        data, count = data[1:], 0
+    elif data[:1] == b"C" and len(data) == 9:
+        count, = struct.unpack("<Q", data[1:])
+        if weight_size is not None and count >= 2:
+            return _get_weight_chunks(store, key, count, download, phase, weight_size)
+        start = time.perf_counter() if download is not None else None
+        data = b"".join(store.get(f"{key}/{i}") for i in range(count))
+        if download is not None:
+            download.observed_download(len(data), time.perf_counter() - start, phase)
+    else:
+        raise ValueError("Invalid hybrid Store message")
+    header, end = _frame_header(data)
+    payload = data[end:]
+    if weight_size is not None and "error" not in header:
+        payload = download.receive(phase, header["weight_frame"], payload, weight_size)
+    return header, payload, count
+
+
+def _delete(store, key, count):
+    for i in range(count):
+        store.delete_key(f"{key}/{i}")
+    store.delete_key(key)
+
+
+def _is_apple_m5(torch):
+    try:
+        return torch.backends.mps.get_name() == "Apple M5"
+    except (AttributeError, RuntimeError, OSError):
+        return False
+
+
+def _m5_split_copy(torch):
+    split_copy = getattr(torch, "split_with_sizes_copy", None)
+    return split_copy if callable(split_copy) and _is_apple_m5(torch) else None
+
+
+class HybridTrainer:
+    """Assign disjoint global-batch slices to one device per process.
+
+    Give all ranks the same Store, a fresh prefix and the same model architecture.
+    Move each model to its local device before constructing its optimizer. Rank 0
+    owns the optimizer and broadcasts parameters and registered buffers after each
+    update; other ranks may pass optimizer=None. Gradients are reduced in FP32.
+    The loss callback returns the mean of per-sample losses over its assigned
+    slice. Batch-coupled objectives and global BatchNorm statistics require their
+    own cross-shard implementation. Registered buffers use rank 0's local state.
+    A failed collective is terminal; restart from a checkpoint with a new prefix.
+    Configure the shared Store's timeout to bound a disconnected worker's wait.
+    """
+
+    def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
+                 _retire_body_owner=None):
+        if world_size < 1 or not 0 <= rank < world_size or not prefix:
+            raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
+        self.torch = require_torch()
+        self.model, self.optimizer = model, optimizer
+        self.store, self.rank, self.world_size = store, rank, world_size
+        self.device, self.prefix, self.dynamic = self.torch.device(device), str(prefix), bool(dynamic)
+        self._rates = [1.] * world_size
+        self._observed = [False] * world_size
+        self._totals = [0] * world_size
+        self._history = []
+        self._failed = False
+        self._worker_cpu_budget = None
+        self._warm_tail = (WarmTailPlanner()
+                           if world_size > 1 and self.device.type == "mps" and _is_apple_m5(self.torch) else None)
+        self._changes = 0
+        self._flat_put = _put  # The initialization collective uses public framing.
+        nodes = _cluster_nodes
+        multinode = (type(nodes) is tuple and len(nodes) == world_size and
+                     all(type(n) is int and n >= 0 for n in nodes) and len(set(nodes)) > 1)
+        layout_id = hashlib.sha256(json.dumps(nodes).encode()).hexdigest() if multinode else None
+        proposed_owner = _retire_body_owner
+        retirement_offer = (f"{proposed_owner}:{layout_id}" if multinode and type(proposed_owner) is int
+                            and 0 < proposed_owner < world_size and nodes[proposed_owner] != nodes[0] else None)
+        self._state = [*model.parameters(), *model.buffers()]
+        self._trainable = [p for p in model.parameters() if p.requires_grad]
+        self._parameter_ids = tuple(id(p) for p in model.parameters())
+        self._schema = self._current_schema()
+
+        self._groups = self._local = self._weight_link = None
+        self._retire_body_owner = self._retire_bodies = None
+        # Init ACKs must work before any rank knows what its peers support.
+        self._ack_success = b""
+
+        def describe():
+            if self.device.type not in ("cpu", "cuda", "mps"):
+                raise ValueError("Hybrid training requires a CPU, MPS or CUDA device")
+            if rank == 0 and (optimizer is None or not set(self._parameter_ids).issuperset(
+                    id(p) for group in optimizer.param_groups for p in group["params"])):
+                raise ValueError("Rank 0 needs an optimizer for this model")
+            if not self._trainable or any(not p.is_floating_point() for p in self._trainable):
+                raise ValueError("Expected real floating-point trainable parameters")
+            for t in self._state:
+                if (t.layout != self.torch.strided or t.device.type != self.device.type
+                        or (self.device.index is not None and self.device.type != "cpu" and t.device.index != self.device.index)):
+                    raise ValueError("All model parameters and buffers must be dense on the local device")
+                if self.device.type == "cuda" and self.device.index is None:
+                    # Use the model's card for copies and timing, even if the current card changes.
+                    self.device = t.device
+            layout = [(kind, name, list(t.shape), str(t.dtype), t.requires_grad)
+                      for kind, entries in (("p", model.named_parameters()), ("b", model.named_buffers()))
+                      for name, t in entries]
+            sig = hashlib.sha256(json.dumps(layout).encode()).hexdigest()
+            state_bytes = sum(t.numel() * t.element_size() for t in self._state) if world_size > 2 or multinode else 0
+            info = dict(layout=sig, dynamic=self.dynamic, device=str(self.device),
+                        host_protocol=int(world_size > 2 and state_bytes >= _MIN_HOST_STATE_BYTES))
+            if multinode and self.dynamic:
+                info["cpu_rate_v1"] = layout_id
+                if world_size >= 3:
+                    info["slow_rank_probe_v1"] = layout_id
+                    info["slow_rank_recovery_v1"] = layout_id
+            if world_size > 1:
+                info["ack_protocol"] = 1
+            if info["host_protocol"]:
+                info["group_fallback"] = 1
+                if retirement_offer is not None:
+                    info["retire_body_v1"] = retirement_offer
+            if (info["host_protocol"] and nodes is None) or multinode:
+                max_grad = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+                if max(state_bytes, max_grad) >= _CHUNK and _supports_large_inline(store, self.torch.distributed):
+                    if info["host_protocol"]:
+                        info["coalesced_frame"] = 1
+                    if multinode:
+                        info["flat_frame_v1"] = layout_id
+            if world_size == 2 and self.dynamic:
+                info["cold_protocol"] = 2
+                info["cold_fill_tail"] = 1
+                if sys.platform == "darwin" and self.device.type == "mps":
+                    info["m5"] = self._warm_tail is not None
+                if rank == 1:
+                    _, info["local_probe"] = _offer(probe, 32)
+            if info["host_protocol"] and state_bytes >= _MIN_WEIGHT_BYTES:
+                info["weight_protocol"] = 3
+            return info, b""
+
+        def initialize(messages):
+            schemas = {(h["layout"], h["dynamic"]) for h, _ in messages}
+            if len(schemas) != 1:
+                raise ValueError("Worker model layouts or dispatch modes differ")
+            compatible = world_size > 2 and all(h.get("host_protocol") == 1 for h, _ in messages)
+            devices = [h["device"] for h, _ in messages]
+            kinds = [self.torch.device(d).type for d in devices]
+            pair = world_size == 2 and self.dynamic and set(kinds) in ({"cpu", "cuda"}, {"cpu", "mps"})
+            align = pair and "mps" in kinds and any(h.get("m5") for h, _ in messages)
+            cold = pair and all(h.get("cold_protocol") == 2 for h, _ in messages)
+            local = False
+            if align or cold:
+                peer = _attach(messages[1][0].get("local_probe"))
+                if peer is not None:
+                    peer.close()
+                    local = True
+            weight_peers = [i for i, (header, _) in enumerate(messages) if header.get("weight_protocol") == 3]
+            ack_protocol = int(world_size > 1 and all(
+                type(h.get("ack_protocol")) is int and h["ack_protocol"] == 1 for h, _ in messages))
+            coalesced = compatible and all(type(h.get("coalesced_frame")) is int and h["coalesced_frame"] == 1
+                                          for h, _ in messages)
+            flat = layout_id is not None and all(h.get("flat_frame_v1") == layout_id for h, _ in messages)
+            thread_rates = multinode and self.dynamic and all(h.get("cpu_rate_v1") == layout_id for h, _ in messages)
+            slow_probe = thread_rates and world_size >= 3 and all(
+                h.get("slow_rank_probe_v1") == layout_id for h, _ in messages)
+            recover = slow_probe and all(h.get("slow_rank_recovery_v1") == layout_id for h, _ in messages)
+            retire = compatible and retirement_offer is not None and all(
+                h.get("retire_body_v1") == retirement_offer for h, _ in messages)
+            return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({"cpu_rate_v1": layout_id} if thread_rates else {}),
+                        **({"slow_rank_probe_v1": layout_id} if slow_probe else {}),
+                        **({"slow_rank_recovery_v1": layout_id} if recover else {}),
+                        **({"flat_frame_v1": layout_id} if flat else {}),
+                        **({"coalesced_frame": 1} if coalesced else {}),
+                        **({"retire_body_v1": retirement_offer} if retire else {}),
+                        cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
+                        group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
+                        cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
+                self._weights() if world_size > 1 else b"")
+
+        with ExitStack() as probe:
+            meta = self._exchange("init", describe, initialize)
+        if type(meta.get("ack_protocol")) is int and meta["ack_protocol"] == 1:
+            self._ack_success = b"\xff"  # A one-byte success token outside valid UTF-8 error text.
+        # Each remote rank uploads one gradient, and all ranks read rank zero's single shared result.
+        # A follower on the root's own node keeps its existing gradient framing.
+        self._flat_frame_v1 = layout_id if layout_id is not None and meta.get("flat_frame_v1") == layout_id else None
+        self._flat_coalesced = self._flat_frame_v1 is not None and (rank == 0 or nodes[rank] != nodes[0])
+        self._flat_put = _put_coalesced if self._flat_coalesced else _put
+        self._coalesced_frame = type(meta.get("coalesced_frame")) is int and meta["coalesced_frame"] == 1
+        self.devices = meta["devices"]
+        self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
+        self._last_cpu_threads = None
+        self._slow_probe_enabled = bool(multinode and self.dynamic and world_size >= 3
+                                        and meta.get("slow_rank_probe_v1") == layout_id)
+        if self._slow_probe_enabled:
+            from . import _slow_rank_probe
+            self._slow_probe_algorithm = _slow_rank_probe
+            self._slow_probe_layout = tuple(enumerate(nodes))
+            self._slow_rank_recovery = meta.get("slow_rank_recovery_v1") == layout_id
+            self._slow_probe_state = _slow_rank_probe.State()
+        self._align_local_pair = meta.get("align_pair", False)
+        self._cold_cpu = meta.get("cold_cpu")
+        self._cold_fill_tail = meta.get("cold_fill_tail", False)
+        self._caps = (None, None)
+        if meta.get("host_protocol"):
+            weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
+            grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+            self._groups, self._local = _discover_host_memory(
+                store, self.prefix, rank, world_size, weight_bytes, grad_bytes,
+                group_fallback=meta.get("group_fallback", False))
+            if self._groups is not None:
+                self._members = next(row for row in self._groups if rank in row)
+                self._leader = self._members[0]
+                if retirement_offer is not None and meta.get("retire_body_v1") == retirement_offer:
+                    remote_ranks = tuple(group[0] for group in self._groups[1:])
+                    if proposed_owner in remote_ranks:
+                        self._retire_body_owner = proposed_owner
+                        self._retire_body_sources = remote_ranks
+                        if rank in (0, proposed_owner):
+                            # Exception metadata can exceed the normal frame envelope. In that case
+                            # continue using immediate cleanup for this generation.
+                            max_chunks = (grad_bytes + _MAX_INLINE_VALUE + _CHUNK - 1) // _CHUNK
+                            self._retire_bodies = BodyRetirement(store, max_chunks)
+                if (rank == self._leader and len(self._groups) > 1 and
+                        all(group[0] in meta.get("weight_peers", ()) for group in self._groups)):
+                    self._weight_link = _WeightLink()
+                self._group_gradient_put = _put_coalesced if self._coalesced_frame else _put
+                # WeightLink uses public chunk download observations even for compressed weights.
+                self._group_weight_put = self._group_gradient_put if self._weight_link is None else _put
+        self._observe_root_publication = (rank == 0 and self._retire_body_owner is not None
+                                          and self._weight_link is not None
+                                          and _native_tcp_connection(store, self.torch.distributed))
+        self._publication_wake = False
+        self._split_copy = (_m5_split_copy(self.torch)
+                            if rank == 0 and world_size > 2 and self.device.type == "mps" else None)
+
+    def close(self):
+        """Release mappings and already acknowledged frames after the last collective step."""
+        self._failed = True
+        error = None
+        for cleanup in (self._weight_link.close if self._weight_link is not None else None,
+                        self._local.close if self._local is not None else None,
+                        self._retire_bodies.retire if self.rank == 0 and self._retire_bodies is not None else None):
+            if cleanup is not None:
+                try:
+                    cleanup()
+                except BaseException as exc:
+                    if error is None:
+                        error = exc
+        if error is not None:
+            raise error
+
+    def _current_schema(self):
+        return [(name, t.shape, t.dtype, t.device, t.layout) for entries in
+                (self.model.named_parameters(), self.model.named_buffers()) for name, t in entries]
+
+    def _refresh(self):
+        params = list(self.model.parameters())
+        if tuple(map(id, params)) != self._parameter_ids or self._current_schema() != self._schema:
+            raise ValueError("Model parameters were rebound or the tensor layout changed; start a new hybrid session")
+        self._trainable = [p for p in params if p.requires_grad]
+        if any(not p.is_floating_point() for p in self._trainable):
+            raise ValueError("Expected real floating-point trainable parameters")
+        self._state = [*params, *self.model.buffers()]  # Modules may replace a buffer during forward.
+        return [p.requires_grad for p in params]
+
+    def _weights(self):
+        return _tensor_bytes(self.torch.cat([t.detach().resolve_conj().resolve_neg().reshape(-1)
+                                              .contiguous().view(self.torch.uint8) for t in self._state]))
+
+    def _load(self, data):
+        torch = self.torch
+        if len(data) != sum(t.numel() * t.element_size() for t in self._state):
+            raise ValueError("Unexpected hybrid model byte count")
+        if not data:
+            return
+        buf = torch.frombuffer(bytearray(data), dtype=torch.uint8).to(self.device)
+        offset = 0
+        with torch.no_grad():
+            for t in self._state:
+                size = t.numel() * t.element_size()
+                if size:
+                    part = buf[offset:offset + size]
+                    if offset % t.element_size():
+                        part = part.clone()
+                    t.copy_(part.view(t.dtype).view(t.shape))
+                offset += size
+
+    def _check_acks(self, statuses):
+        for status in statuses:
+            if status != self._ack_success:
+                raise RuntimeError(status.decode(errors="replace") or "Unexpected empty hybrid acknowledgement")
+
+    def _exchange(self, phase, local, combine):
+        """Each rank posts exactly once, including errors. Only retire a reply after every reader has applied it."""
+        if self._groups is not None:
+            return self._exchange_grouped(phase, local)
+        base = f"{self.prefix}/{phase}"
+        result_key = base + "/result"
+        keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
+        put = self._flat_put if phase.isdecimal() else _put
+        try:
+            try:
+                mine = local()
+            except Exception as exc:
+                mine = (dict(error=f"rank {self.rank}: {type(exc).__name__}: {exc}"), b"")
+            if self.rank:
+                put(self.store, f"{base}/rank{self.rank}", *mine)
+                meta, data, _ = _get(self.store, result_key)
+                status = self._ack_success
+                try:
+                    if "error" not in meta:
+                        self._load(data)
+                except Exception as exc:
+                    status = f"rank {self.rank} could not apply weights: {exc}".encode()
+                self.store.set(keys[self.rank - 1], status)
+            else:
+                messages = [mine]
+                for i in range(1, self.world_size):
+                    key = f"{base}/rank{i}"
+                    head, buf, chunks = _get(self.store, key)
+                    _delete(self.store, key, chunks)
+                    messages.append((head, buf))
+                try:
+                    for header, _ in messages:
+                        if "error" in header:
+                            raise RuntimeError(header["error"])
+                    meta, data = combine(messages)
+                except Exception as exc:
+                    meta, data = dict(error=f"{type(exc).__name__}: {exc}"), b""
+                if self.world_size > 1:
+                    chunks = put(self.store, result_key, meta, data)
+            if keys:
+                if self.world_size == 2:
+                    statuses = [status if self.rank else self.store.get(keys[0])]
+                else:
+                    # All replicas must observe any failed application before returning.
+                    statuses = self.store.multi_get(keys)
+                    seen = [f"{base}/seen{i}" for i in range(1, self.world_size)]
+                    if self.rank:
+                        self.store.set(seen[self.rank - 1], b"1")
+                    else:
+                        self.store.wait(seen)
+                        for key in seen:
+                            self.store.delete_key(key)
+                if not self.rank:
+                    _delete(self.store, result_key, chunks)
+                    for key in keys:
+                        self.store.delete_key(key)
+                self._check_acks(statuses)
+            if "error" in meta:
+                raise RuntimeError(meta["error"])
+            return meta
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _sync(self):
+        if self.device.type == "cuda":
+            self.torch.cuda.synchronize(self.device)
+        elif self.device.type == "mps":
+            self.torch.mps.synchronize()
+
+    def _plan(self, total, index):
+        if getattr(self, "_slow_probe_enabled", False):
+            pending = self._slow_probe_state.probe
+            if pending is not None and pending.phase == index and sum(pending.expected) == total:
+                return list(pending.expected)
+        counts = _allocate(total, self._rates, index)
+        return _align_pair(counts, self._rates, self._caps) if self._align_local_pair else counts
+
+    def _first_counts(self, counts, total, cap, index):
+        """Use the ordinary step mailboxes so small, large and invalid inputs can rendezvous."""
+        base = f"{self.prefix}/{index}"
+        offer_key, result_key, ack_key = base + "/rank1", base + "/result", base + "/ack1"
+        valid_cap = cap is None or type(cap) is int and cap > 0
+        bounded_cap = min(cap, total + 1) if valid_cap and cap is not None else None
+        offer = dict(cold_offer=2, total=total, cap=bounded_cap)
+        if not valid_cap:
+            offer["error"] = "microbatch_size must be a positive integer or None"
+        try:
+            if self.rank:
+                _put(self.store, offer_key, offer, b"")
+                decision, _, chunks = _get(self.store, result_key)
+                if "error" in decision:
+                    self.store.set(ack_key, self._ack_success)
+                    raise RuntimeError(decision["error"])
+                # Retire the temporary reply before posting the actual training payload on offer_key.
+                _delete(self.store, result_key, chunks)
+                return decision["counts"]
+
+            peer, _, chunks = _get(self.store, offer_key)
+            _delete(self.store, offer_key, chunks)
+            error = offer.get("error") or peer.get("error")
+            if not error and (peer.get("total") != total or peer.get("cold_offer") != 2):
+                error = "Workers disagree on global batch size"
+            if error:
+                # A small-batch peer is already in the ordinary gradient exchange and uses this same acknowledgement.
+                chunks = _put(self.store, result_key, {"error": error}, b"")
+                self.store.get(ack_key)
+                _delete(self.store, result_key, chunks)
+                self.store.delete_key(ack_key)
+                raise RuntimeError(error)
+            counts = _cold_counts(counts, [bounded_cap, peer["cap"]], self._cold_cpu,
+                                  fill_tail=self._cold_fill_tail)
+            _put(self.store, result_key, {"counts": counts}, b"")
+            return counts
+        except Exception:
+            self._failed = True
+            raise
+
+    def step(self, global_samples, compute_loss, *, microbatch_size=None, sequence_length=None):
+        """Run one collective update over disjoint, half-open sample intervals.
+
+        Each rank can cap the samples passed to compute_loss(start, stop) per
+        call with a positive microbatch_size. Return the mean per-sample loss
+        for that interval. Gradients accumulate locally with sample weighting
+        before one reduction and optimizer update. None uses the whole local
+        allocation. Batch-dependent objectives and running buffers see each
+        microbatch separately. Replicas receive rank 0's final buffer values.
+
+        Provide the positive sequence_length for a padded token batch only if
+        changing microbatch boundaries preserves the loss, gradients and model
+        state up to floating-point roundoff. Keep other input shapes, precision
+        and execution mode stable for that length. On a participating Apple M5,
+        the trainer can then reuse recent widths for the last two microbatches
+        without changing their combined sample count or exceeding the cap.
+        """
+        if self._failed:
+            raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
+        torch = self.torch
+        index = len(self._history)
+        valid = type(global_samples) is int and global_samples >= 0
+        counts = self._plan(global_samples, index) if valid else [0] * self.world_size
+        if self._cold_cpu is not None and valid and (global_samples > 64 or self._cold_fill_tail and global_samples > 1):
+            counts = self._first_counts(counts, global_samples, microbatch_size, index)
+
+        self._host_counts = counts
+        planner = self._warm_tail if sequence_length is not None and microbatch_size is not None else None
+        executed_widths = ()
+
+        def compute():
+            nonlocal executed_widths
+            if not valid:
+                raise ValueError("global_samples must be a nonnegative integer")
+            if microbatch_size is not None and (type(microbatch_size) is not int or microbatch_size < 1):
+                raise ValueError("microbatch_size must be a positive integer or None")
+            if sequence_length is not None and (type(sequence_length) is not int or sequence_length < 1):
+                raise ValueError("sequence_length must be a positive integer or None")
+            self.model.zero_grad(set_to_none=True)
+            n = counts[self.rank]
+            value, elapsed = 0., 0.
+            team_changed = False
+            if n:
+                if self._worker_cpu_budget is not None:
+                    self._worker_cpu_budget.before_compute()
+                begin = sum(counts[:self.rank])
+                end = begin + n
+                tail_start = midpoint = None
+                if microbatch_size is not None and n > microbatch_size:
+                    starts = range(begin, end, microbatch_size)
+                    if planner is not None:
+                        full, tail = divmod(n, microbatch_size)
+                        pair = planner.pair(sequence_length, microbatch_size, tail) if tail else None
+                        if pair is None:
+                            executed_widths = (microbatch_size, tail) if tail else (microbatch_size,)
+                        else:
+                            tail_start = end - tail - microbatch_size
+                            midpoint = tail_start + pair[0]
+                            starts = chain(range(begin, tail_start, microbatch_size), (tail_start, midpoint))
+                            executed_widths = ((microbatch_size,) if full > 1 else ()) + pair
+                elif planner is not None:
+                    executed_widths = (n,)
+                threads = torch.get_num_threads() if self._watch_cpu_threads else None
+                self._sync()
+                start = time.perf_counter()
+                if microbatch_size is None or microbatch_size >= n:
+                    loss = compute_loss(begin, end)
+                    if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
+                        raise ValueError("compute_loss must return a scalar tensor")
+                    if loss.requires_grad:
+                        loss.backward()
+                    mean_loss = loss.detach()
+                else:
+                    mean_loss = None
+                    for first in starts:
+                        last = midpoint if first == tail_start else min(first + microbatch_size, end)
+                        loss = compute_loss(first, last)
+                        if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
+                            raise ValueError("compute_loss must return a scalar tensor")
+                        if loss.dtype in (torch.float16, torch.bfloat16):
+                            loss = loss.float()
+                        loss = loss * ((last - first) / n)
+                        if loss.requires_grad:
+                            loss.backward()
+                        contribution = loss.detach()
+                        mean_loss = contribution if mean_loss is None else mean_loss + contribution
+                        del loss
+                self._sync()
+                elapsed = time.perf_counter() - start
+                value = float(mean_loss)
+                if not math.isfinite(value):
+                    raise ValueError("Non-finite hybrid training loss")
+                if threads is not None and elapsed > 0 and threads == torch.get_num_threads():
+                    team_changed = self._last_cpu_threads is not None and threads != self._last_cpu_threads
+                    self._last_cpu_threads = threads
+            trainable = self._refresh()
+            mask = [p.grad is not None for p in self._trainable]
+            payload = b""
+            if self.world_size > 1 and any(mask):
+                if any(p.grad.layout != torch.strided for p in self._trainable if p.grad is not None):
+                    raise ValueError("Hybrid reduction requires dense gradients")
+                flat = torch.cat([p.grad.detach().resolve_neg().reshape(-1).float()
+                                  for p in self._trainable if p.grad is not None])
+                payload = _tensor_bytes(flat)
+            head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
+            if self._slow_probe_enabled:
+                # A cap beyond sys.maxsize cannot divide a realizable rank slice.
+                head["probe_cap"] = microbatch_size if microbatch_size is not None and microbatch_size <= sys.maxsize else None
+            if team_changed:
+                head["team_changed"] = True
+            if self._align_local_pair:
+                head["cap"] = microbatch_size
+            return head, payload
+
+        def reduce(messages):
+            losses, times, resets = [], [], []
+            for i, (head, data) in enumerate(messages):
+                if head["total"] != global_samples or head["n"] != counts[i]:
+                    raise ValueError("Workers disagree on global batch size or assigned samples")
+                if head["trainable"] != messages[0][0]["trainable"]:
+                    raise ValueError("Workers disagree on which parameters require gradients")
+                losses.append(head["loss"] * counts[i])
+                times.append(head["seconds"])
+                if head.get("team_changed"):
+                    resets.append(i)
+                if self.world_size == 1:
+                    continue
+                mask = head["mask"]
+                if len(mask) != len(self._trainable) or len(data) != 4 * sum(
+                        p.numel() for p, used in zip(self._trainable, mask) if used):
+                    raise ValueError("Unexpected hybrid gradient layout")
+            if self.world_size > 1:
+                if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
+                    self._install_individual_gradients(messages, counts, global_samples)
+            if global_samples:
+                self.optimizer.step()
+            result = dict(times_s=times, loss=sum(losses) / global_samples if global_samples else None)
+            if resets:
+                result["changed_cpu_teams"] = resets
+            if self._slow_probe_enabled:
+                result["probe_caps"] = [h.get("probe_cap") for h, _ in messages]
+            if self._align_local_pair:
+                result["caps"] = [h["cap"] for h, _ in messages]
+            return result, self._weights() if self.world_size > 1 else b""
+
+        record = self._exchange(str(index), compute, reduce)
+        if executed_widths:
+            planner.observe(sequence_length, executed_widths)
+        if global_samples:
+            self._cold_cpu = None
+        if self._align_local_pair:
+            self._caps = record.pop("caps")
+        if self._slow_probe_enabled:
+            rates_before = tuple(self._rates)
+        for i, (count, seconds) in enumerate(zip(counts, record["times_s"])):
+            self._totals[i] += count
+            if self.dynamic and count and seconds > 0:
+                speed = count / seconds
+                if i in record.get("changed_cpu_teams", ()):
+                    previous = self._rates[i]
+                    self._rates[i] = max(previous / 1.5, min(previous * 1.5, speed))
+                else:
+                    self._rates[i] = (self._rates[i] + speed) / 2 if self._observed[i] else speed
+                self._observed[i] = True
+        next_counts = self._plan(global_samples, index+1)
+        if self._slow_probe_enabled:
+            caps = record.pop("probe_caps", None)
+            if not isinstance(caps, list):
+                caps = [None] * self.world_size
+            previous_probe = self._slow_probe_state.probe
+            previous_recovery = self._slow_probe_state.recovery
+            decision = self._slow_probe_algorithm.advance(
+                self._slow_probe_state, layout=self._slow_probe_layout, phase=index,
+                counts=counts, caps=caps, times=record["times_s"],
+                changed_teams=record.get("changed_cpu_teams", ()), rates_before=rates_before,
+                rates_after=self._rates, ordinary_next=next_counts, dynamic=self.dynamic,
+                multi_node=True, negotiated=True, committed=True, recover=self._slow_rank_recovery)
+            self._slow_probe_state = decision.state
+            self._rates[:] = decision.rates
+            tracked = decision.state.probe or previous_probe
+            if decision.action in ("recovery_observed", "restore_recovered"):
+                tracked = decision.state.recovery or previous_recovery
+            record["slow_rank_probe"] = dict(action=decision.action, rank=tracked.rank if tracked else None,
+                                             caps=caps, public_next=next_counts)
+            next_counts = list(decision.next_counts)
+        record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
+        if self._history and counts != self._history[-1]["allocations"]:
+            self._changes += 1
+        self._history.append(record)
+        return record
+
+    def report(self):
+        return dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
+                    devices=list(self.devices), samples_by_rank=list(self._totals),
+                    steps=len(self._history), dispatch_changes=self._changes, history=list(self._history))
+
+    def _install_individual_gradients(self, messages, counts, total):
+        torch = self.torch
+        grads = [None] * len(self._trainable)
+        for count, (head, data) in zip(counts, messages):
+            buf = torch.frombuffer(bytearray(data), dtype=torch.float32) if data else torch.empty(0)
+            offset = 0
+            for j, (p, used) in enumerate(zip(self._trainable, head["mask"])):
+                if used:
+                    chunk = buf[offset:offset + p.numel()].view(p.shape)
+                    offset += p.numel()
+                    if grads[j] is None:
+                        grads[j] = torch.zeros_like(chunk)
+                    grads[j].add_(chunk, alpha=count / total)
+        for p, grad in zip(self._trainable, grads):
+            p.grad = None if grad is None else grad.to(device=p.device, dtype=p.dtype)
+
+    def _install_dense_gradients(self, messages, counts, total, *, merged=None):
+        torch = self.torch
+        if type(self.optimizer) is not torch.optim.AdamW:
+            return False
+        if not total or not all(counts):
+            return False
+        if merged is None:
+            nbytes = len(messages[0][1])
+            masks = (head["mask"] for head, _ in messages)
+        else:
+            # Grouped collection has already reduced and packed the final CPU gradient.
+            mask, flat = merged
+            nbytes = flat.numel() * flat.element_size()
+            masks = (mask,)
+        if not _CHUNK <= nbytes <= 16 * _CHUNK or not all(all(mask) for mask in masks):
+            return False
+        if any(group.get("foreach") is not False or group.get("fused") is not False
+               or group.get("differentiable") for group in self.optimizer.param_groups):
+            return False
+
+        params = self._trainable
+        device = params[0].device
+        sizes = [p.numel() for p in params]
+        # Aligned spans keep the FP32 additions on the same CPU vector boundaries.
+        if any(type(p) is not torch.nn.Parameter or p.device != device or p.dtype != torch.float32
+               or p.is_nested or p.layout != torch.strided or not p.is_contiguous() or p.storage_offset()
+               or p.is_neg() or p.is_conj() or any(getattr(p, "names", ()) or ()) or not size or size % 32
+               for p, size in zip(params, sizes)):
+            return False
+        if merged is None:
+            parts = [(head["mask"], data, n / total) for (head, data), n in zip(messages, counts)]
+        try:
+            if merged is None:
+                _, flat = self._sum_gradients(parts)
+            pieces = self._split_copy(flat.to(device), sizes)
+            # Split copies have independent storage. Detach removes the temporary shape view.
+            grads = [piece.view(p.shape).detach() for p, piece in zip(params, pieces)]
+        except (NotImplementedError, MemoryError, getattr(torch, "OutOfMemoryError", MemoryError)):
+            return False
+        except RuntimeError as exc:
+            if not str(exc).startswith("MPS backend out of memory"):
+                raise
+            return False
+        for p, grad in zip(params, grads):
+            p.grad = grad
+        return True
+
+    def _sum_gradients(self, parts):
+        torch = self.torch
+        sizes = [p.numel() for p in self._trainable]
+        for mask, data, _ in parts:
+            if len(mask) != len(sizes):
+                raise ValueError("Unexpected hybrid gradient mask")
+            nbytes = data.numel() * 4 if torch.is_tensor(data) else len(data)
+            if nbytes != 4 * sum(n for n, used in zip(sizes, mask) if used):
+                raise ValueError("Unexpected hybrid gradient byte count")
+        union = [any(mask[j] for mask, _, _ in parts) for j in range(len(sizes))]
+        merged = torch.zeros(sum(n for n, used in zip(sizes, union) if used),
+                             dtype=torch.float32, device="cpu")
+        for mask, data, scale in parts:
+            if not any(mask):
+                continue
+            buf = data if torch.is_tensor(data) else (
+                torch.frombuffer(bytearray(data), dtype=torch.float32) if data else torch.empty(0, device="cpu")
+            )
+            if mask == union:
+                merged.add_(buf, alpha=scale)
+                continue
+            src = dst = 0
+            for n, used, included in zip(sizes, mask, union):
+                if used:
+                    merged[dst:dst + n].add_(buf[src:src + n], alpha=scale)
+                    src += n
+                if included:
+                    dst += n
+        return union, merged
+
+    def _pack_group(self, messages):
+        for _, (head, _) in messages:
+            if "error" in head:
+                raise RuntimeError(head["error"])
+        first = messages[0][1][0]
+        total, trainable = first["total"], first["trainable"]
+        records, parts, resets = [], [], []
+        for i, (h, data) in messages:
+            if h["total"] != total or h["trainable"] != trainable:
+                raise ValueError("Host ranks disagree on batch size or trainable parameters")
+            records.append((i, h["n"], h["loss"], h["seconds"], len(data)))
+            if h.get("team_changed"):
+                resets.append(i)
+            parts.append((h["mask"], data, h["n"] / total if total else 0.))
+        mask, weighted = self._sum_gradients(parts)
+        header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if self._slow_probe_enabled:
+            header["probe_caps"] = [h.get("probe_cap") for _, (h, _) in messages]
+        if resets:
+            header["changed_cpu_teams"] = resets
+        return header, weighted if self.rank == 0 else _tensor_bytes(weighted)
+
+    def _finish_groups(self, reports):
+        for head, _ in reports:
+            if "error" in head:
+                raise RuntimeError(head["error"])
+        ref = reports[0][0]
+        total = ref["total"]
+        counts = self._host_counts
+        times = [0.] * self.world_size
+        losses = [0.] * self.world_size
+        parts, resets = [], []
+        if self._slow_probe_enabled:
+            caps = [None] * self.world_size
+        flat_bytes = host_bytes = remote_members = 0
+        for group_index, ((h, data), members) in enumerate(zip(reports, self._groups)):
+            if h["total"] != total or h["trainable"] != ref["trainable"]:
+                raise ValueError("Workers disagree on batch size or trainable parameters")
+            if [entry[0] for entry in h["members"]] != members:
+                raise ValueError("Unexpected hybrid host membership")
+            if self._slow_probe_enabled:
+                group_caps = h.get("probe_caps")
+                if isinstance(group_caps, list) and len(group_caps) == len(members):
+                    for i, cap in zip(members, group_caps):
+                        caps[i] = cap
+            for i, n, loss, elapsed, length in h["members"]:
+                if n != counts[i]:
+                    raise ValueError("Workers disagree on assigned samples")
+                times[i] = elapsed
+                losses[i] = n * loss
+                if group_index:
+                    flat_bytes += length
+                    remote_members += 1
+            resets.extend(h.get("changed_cpu_teams", ()))
+            if group_index:
+                host_bytes += len(data)
+            parts.append((h["mask"], data, 1.))
+        mask, flat = self._sum_gradients(parts)
+        if self._split_copy is None or not self._install_dense_gradients(None, counts, total, merged=(mask, flat)):
+            offset = 0
+            for p, used in zip(self._trainable, mask):
+                if used:
+                    p.grad = flat[offset:offset + p.numel()].view(p.shape).to(p.device, p.dtype)
+                    offset += p.numel()
+                else:
+                    p.grad = None
+        if total:
+            self.optimizer.step()
+        weights = self._weights()
+        traffic = dict(remote_gradient_payload_bytes=host_bytes,
+                       direct_remote_gradient_payload_bytes=flat_bytes,
+                       remote_weight_payload_bytes=len(weights) * (len(self._groups) - 1),
+                       direct_remote_weight_payload_bytes=len(weights) * remote_members)
+        result = dict(times_s=times, loss=sum(losses) / total if total else None, transport=traffic)
+        if self._slow_probe_enabled:
+            result["probe_caps"] = caps
+        if resets:
+            result["changed_cpu_teams"] = resets
+        return result, weights
+
+    def _publish_local(self, key, header, data):
+        try:
+            self._local.publish(key, header, data)
+        except Exception as exc:
+            # Even a failed writer must publish its terminal control record.
+            message = f"rank {self.rank} failed to publish local data: {type(exc).__name__}: {exc}"
+            self.store.set(key, json.dumps([{"error": message}, 0]))
+
+    def _read_local(self, key, sender):
+        try:
+            return self._local.read(key, sender)
+        except Exception as exc:
+            # A reader-side failure may happen before the sender published its notification.
+            self.store.wait([key])
+            message = f"rank {self.rank} failed to read data from rank {sender}: {type(exc).__name__}: {exc}"
+            return {"error": message}, b""
+
+    def _exchange_grouped(self, phase, local):
+        base = f"{self.prefix}/{phase}"
+        result_key = base + "/result"
+        leader = self.rank == self._leader
+        link = self._weight_link
+        frame = None
+        owner = self._retire_body_owner
+        retirement = self._retire_bodies
+        counts = [] if owner is not None and self.rank == 0 else None
+        delegate = False
+        seen_for_cleanup = failure = None
+        publication = control_s = publication_started = next_publication_wake = None
+        try:
+            try:
+                mine = local()
+            except Exception as e:
+                mine = (dict(error=f"rank {self.rank}: {type(e).__name__}: {e}"), b"")
+            if not leader:
+                self._publish_local(f"{base}/local/input-{self.rank}", *mine)
+                meta, weights = self._read_local(f"{base}/local/result-{self._leader}", self._leader)
+            else:
+                messages = [(self.rank, mine)]
+                for i in self._members[1:]:
+                    key = f"{base}/local/input-{i}"
+                    header, data = self._read_local(key, i)
+                    self.store.delete_key(key)
+                    messages.append((i, (header, data)))
+                try:
+                    packed = self._pack_group(messages)
+                except Exception as e:
+                    packed = (dict(error=f"host leader {self.rank}: {e}"), b"")
+                if self.rank:
+                    if self.rank == owner:
+                        try:
+                            receipt = retirement.retire()
+                            if receipt is not None:
+                                packed[0]["retired_bodies"] = receipt
+                        except Exception as exc:
+                            if "error" not in packed[0]:
+                                packed = (dict(error=f"host leader {self.rank} could not retire numeric frames: {exc}"), b"")
+                    if link is not None and "error" not in packed[0]:
+                        packed[0]["weight_offer"] = link.offer()
+                    self._group_gradient_put(self.store, f"{base}/host{self.rank}", *packed)
+                    try:
+                        if link is None:
+                            meta, weights, result_count = _get(self.store, result_key, None, phase)
+                        else:
+                            size = sum(t.numel() * t.element_size() for t in self._state)
+                            meta, weights, result_count = _get(self.store, result_key, link, phase, weight_size=size)
+                        if owner is not None and "error" not in meta:
+                            retire_counts = meta.pop("retire_counts", None)
+                            if self.rank == owner and retire_counts is not None:
+                                # This generation cannot be retired until the successful next step begins.
+                                retirement.remember(phase, base, self._retire_body_sources, retire_counts, result_count)
+                        if link is not None and "error" not in meta:
+                            frame = meta.pop("weight_frame")
+                    except Exception as exc:
+                        meta, weights = {"error": f"rank {self.rank} could not receive weights: {exc}"}, b""
+                else:
+                    reports = [packed]
+                    for members in self._groups[1:]:
+                        key = f"{base}/host{members[0]}"
+                        h, data, nchunks = _get(self.store, key)
+                        if counts is None:
+                            _delete(self.store, key, nchunks)
+                        else:
+                            counts.append(nchunks)
+                            if members[0] == owner:
+                                receipt = h.pop("retired_bodies", None)
+                                if receipt is not None or "error" not in h:
+                                    try:
+                                        retirement.acknowledge(receipt)
+                                    except ValueError as exc:
+                                        h, data = {"error": str(exc)}, b""
+                        reports.append((h, data))
+                    try:
+                        meta, weights = self._finish_groups(reports)
+                    except Exception as e:
+                        meta, weights = dict(error=f"{type(e).__name__}: {e}"), b""
+                    if len(self._groups) > 1:
+                        wire_header, wire = meta, weights
+                        if link is not None and "error" not in meta:
+                            try:
+                                offers = [header["weight_offer"] for header, _ in reports[1:]]
+                                started = time.perf_counter()
+                                frame, wire, info = link.prepare(phase, weights, offers, reports[0][0]["total"] > 0)
+                                info["prepare_s"] = time.perf_counter() - started
+                                meta["weight_wire"] = info
+                                wire_header = dict(meta, weight_frame=frame)
+                            except Exception as exc:
+                                meta = wire_header = {"error": f"rank 0 could not frame weights: {exc}"}
+                                weights = wire = b""
+                        if counts is not None:
+                            failure = meta.get("error")
+                            if failure is None and retirement.accepts(self._retire_body_sources, counts):
+                                wire_header = dict(wire_header, retire_counts=counts)
+                                delegate = True
+                        observe_raw = (self._observe_root_publication and frame is not None
+                                       and frame["mode"] == "raw" and meta.get("error") is None
+                                       and info["reason"] != "capability_or_size")
+                        if observe_raw:
+                            check_due = self._publication_wake and link.publication_probe_due(phase, len(wire))
+                            publication_started = time.perf_counter()
+                        global_chunks = self._group_weight_put(self.store, result_key, wire_header, wire)
+                        if observe_raw and check_due:
+                            try:
+                                present = self.store.check([result_key])
+                            except (RuntimeError, OSError):
+                                present = False
+                            if present:
+                                # Only a successful ordered check supplies a publication sample.
+                                publication = (len(wire), time.perf_counter() - publication_started)
+                if len(self._members) > 1:
+                    self._publish_local(f"{base}/local/result-{self.rank}", meta, weights)
+
+            # Keep the baseline's global application acknowledgement and terminal errors.
+            ack_keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
+            if owner is not None:
+                failure = meta.get("error")
+            if self.rank:
+                status = meta["error"].encode() if "error" in meta else self._ack_success
+                try:
+                    if "error" not in meta:
+                        self._load(weights)
+                except Exception as e:
+                    message = f"rank {self.rank} could not apply weights: {e}"
+                    if owner is not None:
+                        failure = message
+                    status = message.encode()
+                self.store.set(ack_keys[self.rank - 1], status)
+            statuses = self.store.multi_get(ack_keys)
+            if publication_started is not None:
+                # Application time bounds publication from above, but is never used as a rate.
+                next_publication_wake = time.perf_counter() - publication_started >= len(wire) / 250_000_000
+            if owner is not None:
+                for status in statuses:
+                    if status != self._ack_success:
+                        failure = status.decode(errors="replace") or "Unexpected empty hybrid acknowledgement"
+                        break
+            if leader and len(self._members) > 1:
+                key = f"{base}/local/result-{self.rank}"
+                if failure is None:
+                    self.store.delete_key(key)
+                else:
+                    with suppress(Exception):
+                        self.store.delete_key(key)
+            seen = [f"{base}/seen{i}" for i in range(1, self.world_size)]
+            if self.rank:
+                self.store.set(seen[self.rank - 1], b"1")
+            else:
+                self.store.wait(seen)
+                if counts is not None:
+                    seen_for_cleanup = (*seen, *ack_keys)
+                    if failure is not None:
+                        raise RuntimeError(failure)
+                    if delegate:
+                        retirement.remember(phase, base, self._retire_body_sources, counts, global_chunks)
+                    else:
+                        inputs = ((f"{base}/host{rank}", count)
+                                  for rank, count in zip(self._retire_body_sources, counts))
+                        delete_frames(self.store, (*inputs, (result_key, global_chunks)))
+                    counts = None
+                elif len(self._groups) > 1:
+                    _delete(self.store, result_key, global_chunks)
+                if publication is not None:
+                    # Time the first existing control deletion after all applications have finished.
+                    started = time.perf_counter()
+                    self.store.delete_key(seen[0])
+                    control_s = time.perf_counter() - started
+                    seen = seen[1:]
+                for key in (*seen, *ack_keys):
+                    self.store.delete_key(key)
+            if owner is None:
+                self._check_acks(statuses)
+                if "error" in meta:
+                    raise RuntimeError(meta["error"])
+            elif failure is not None:
+                raise RuntimeError(failure)
+            if link is not None:
+                link.commit(frame, weights)
+                if next_publication_wake is not None:
+                    self._publication_wake = next_publication_wake
+                if publication is not None:
+                    byte_count, confirmed_s = publication
+                    link.observed_publication(phase, byte_count, confirmed_s, control_s)
+            return meta
+        except BaseException as exc:
+            if owner is None:
+                self.close()
+                raise
+            if counts is not None:
+                # Only the root reads these inputs. The result can have active remote readers
+                # until every seen marker has arrived, even when an earlier operation failed.
+                consumed = [(f"{base}/host{rank}", count) for rank, count in zip(self._retire_body_sources, counts)]
+                if seen_for_cleanup is not None:
+                    consumed.append((result_key, global_chunks))
+                with suppress(BaseException):
+                    delete_frames(self.store, consumed)
+            if seen_for_cleanup is not None:
+                for key in seen_for_cleanup:
+                    with suppress(BaseException):
+                        self.store.delete_key(key)
+            with suppress(BaseException):
+                self.close()
+            if failure is not None and (not isinstance(exc, RuntimeError) or str(exc) != failure):
+                raise RuntimeError(failure) from exc
+            raise
+
+
+class _LinuxReadSlot:
+    """Read an owner's POSIX shared mapping without registering a second resource tracker."""
+
+    def __init__(self, name):
+        import mmap
+        import stat
+
+        if (not isinstance(name, str) or not name.startswith("psm_") or not 5 <= len(name) <= 36
+                or any(c not in "0123456789abcdef" for c in name[4:])):
+            raise OSError("Unrecognized Linux shared-memory name")
+        fd = os.open(Path("/dev/shm") / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or not 32 <= info.st_size <= sys.maxsize or info.st_uid != os.geteuid()
+                    or info.st_mode & 0o077 or info.st_nlink != 1):
+                raise OSError("Unusable Linux shared-memory slot")
+            self.size = info.st_size
+            try:
+                self.buf = mmap.mmap(fd, self.size, access=mmap.ACCESS_READ)
+            except (ValueError, OverflowError) as exc:
+                raise OSError("Cannot map the Linux shared-memory slot") from exc
+        finally:
+            os.close(fd)
+
+    def close(self):
+        self.buf.close()
+
+
+def _open(name=None, size=None):
+    from multiprocessing.shared_memory import SharedMemory
+
+    if os.name != "nt" and sys.version_info < (3, 13):
+        if not sys.platform.startswith("linux"):
+            raise OSError("independent shared-memory attachments unavailable")
+        if size is None:
+            return _LinuxReadSlot(name)
+    if size is None:
+        kwargs = {} if sys.version_info < (3, 13) else {"track": False}
+        return SharedMemory(name=name, **kwargs)
+    memory = SharedMemory(create=True, size=max(32, size))
+    try:
+        if sys.platform.startswith("linux"):
+            # tmpfs truncation is lazy. Reserve real pages before touching the mapping.
+            flags = os.O_RDWR | os.O_NOFOLLOW
+            fd = os.open(Path("/dev/shm") / memory.name, flags)
+            try:
+                os.posix_fallocate(fd, 0, memory.size)
+            finally:
+                os.close(fd)
+        proof = secrets.token_bytes(32)
+        memory.buf[:32] = proof
+        return memory, [memory.name, hashlib.sha256(proof).hexdigest()]
+    except BaseException:
+        memory.close()
+        memory.unlink()
+        raise
+
+
+def _attach(descriptor):
+    if not isinstance(descriptor, (list, tuple)) or len(descriptor) != 2:
+        return None
+    name, expected = descriptor
+    if not isinstance(name, str) or not name or not isinstance(expected, str) or len(expected) != 64:
+        return None
+    memory = None
+    try:
+        memory = _open(name=name)
+        proof = bytes(memory.buf[:32])
+        if len(proof) == 32 and hashlib.sha256(proof).hexdigest() == expected:
+            return memory
+    except (OSError, ImportError, AttributeError, NotImplementedError, ValueError, TypeError,
+            BufferError, OverflowError, MemoryError):
+        pass
+    if memory is not None:
+        try:
+            memory.close()
+        except (OSError, BufferError):
+            pass
+    return None
+
+
+def _groups(rows, *, group_fallback=False):
+    expected = list(range(len(rows)))
+    if group_fallback:
+        # Only identical, mutually visible sets qualify. An asymmetric set falls
+        # back to individual readers without invalidating an unrelated set.
+        reports = {}
+        for rank, visible in enumerate(rows):
+            if rank in visible:
+                reports.setdefault(tuple(visible), []).append(rank)
+        rows = [[rank] for rank in expected]
+        for visible, members in reports.items():
+            if visible == tuple(members):
+                for rank in members:
+                    rows[rank] = members
+    if any(i not in row or row != sorted(set(row)) for i, row in enumerate(rows)):
+        return None
+    groups = [row for i, row in enumerate(rows) if row[0] == i]
+    if sorted(i for row in groups for i in row) != expected:
+        return None
+    if any(rows[i] != row for row in groups for i in row):
+        return None
+    # Only activate when at least one remote host would otherwise send duplicate weights.
+    return groups if any(len(row) > 1 for row in groups[1:]) else None
+
+
+class _HostMemory:
+    def __init__(self, rank, store):
+        self.rank, self.store = rank, store
+        self.slots = {}
+        self.resources = ExitStack()
+
+    def close(self):
+        self.resources.close()
+        self.slots.clear()
+
+    def __del__(self):
+        self.close()
+
+    def publish(self, key, header, data):
+        slot = self.slots[self.rank]
+        if len(data) > slot.size:
+            raise ValueError("Payload exceeds the local slot")
+        slot.buf[:len(data)] = data
+        self.store.set(key, json.dumps([header, len(data)], separators=(",", ":"), allow_nan=False))
+
+    def read(self, key, rank):
+        header, size = json.loads(self.store.get(key))
+        if "error" in header and size == 0:
+            return header, b""
+        slot = self.slots[rank]
+        if type(size) is not int or not 0 <= size <= slot.size:
+            raise ValueError("Invalid local slot length")
+        return header, bytes(slot.buf[:size])
+
+
+def _offer(resources, size):
+    try:
+        memory, descriptor = _open(size=size)
+    except (OSError, ImportError, AttributeError, NotImplementedError, OverflowError, MemoryError):
+        return None, None
+    resources.callback(memory.unlink)
+    resources.callback(memory.close)
+    return memory, descriptor
+
+
+def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False):
+    """Prove mutual access, map one bounded slot per local sender, agree or fall back."""
+    control = f"{prefix}/host-memory-v1"
+    keys = []
+
+    def gather(label, item):
+        batch = [f"{control}/{label}/{i}" for i in range(world_size)]
+        keys.extend(batch)
+        store.set(batch[rank], json.dumps(item))
+        return [json.loads(entry) for entry in store.multi_get(batch)]
+
+    local = _HostMemory(rank, store)
+    keep = False
+    try:
+        with ExitStack() as probe:
+            _, descriptor = _offer(probe, 32)
+            offers = gather("offer", descriptor)
+            visible = []
+            for i, remote in enumerate(offers):
+                handle = _attach(remote)
+                if handle is not None:
+                    visible.append(i)
+                    handle.close()
+            # A rank with no mappings uses the Store alone. Peers still have to
+            # agree on every multi-rank group before sharing a slot.
+            groups = _groups(gather("visible", visible or [rank]), group_fallback=group_fallback)
+        if groups is not None:
+            members = next(row for row in groups if rank in row)
+            descriptor = None
+            if len(members) > 1:
+                size = weight_bytes if rank == members[0] else grad_bytes
+                own, descriptor = _offer(local.resources, size)
+                if own is not None:
+                    local.slots[rank] = own
+            slots = gather("slot", descriptor)
+            if len(members) > 1:
+                # Leaders read their followers. Followers only read their leader.
+                readers = members[1:] if rank == members[0] else members[:1]
+                for i in readers:
+                    handle = _attach(slots[i])
+                    if handle is not None:
+                        local.slots[i] = handle
+                        local.resources.callback(handle.close)
+                ready = rank in local.slots and all(i in local.slots for i in readers)
+            else:
+                ready = True
+            readiness = gather("ready", ready)
+            keep = all(readiness)
+            if group_fallback and not keep:
+                # All ranks have finished attempting their mappings. Release the
+                # failed group's slots and agree on a plan from the same votes.
+                confirmed = [[i] for i in range(world_size)]
+                for group in groups:
+                    if all(readiness[i] for i in group):
+                        for i in group:
+                            confirmed[i] = group
+                if len(confirmed[rank]) == 1:
+                    local.close()
+                groups = _groups(confirmed)
+                keep = groups is not None
+        seen = [f"{control}/seen/{i}" for i in range(1, world_size)]
+        if rank:
+            store.set(seen[rank-1], b"1")
+        else:
+            store.wait(seen)
+            for key in keys + seen:
+                store.delete_key(key)
+        if keep:
+            return groups, local
+        return None, None
+    except BaseException:
+        keep = False
+        raise
+    finally:
+        if not keep:
+            local.close()

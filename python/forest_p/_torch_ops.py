@@ -1,21 +1,62 @@
 """PyTorch training operators for CPU, Apple Silicon and NVIDIA GPUs."""
 
 import math
+import re
 
 import torch
 from torch.nn import functional as F
 
 from . import select_device
 from ._backend import EXTENSION_LOADED, backend_info as _cuda_info, supported_devices
+from ._orchestration import prefer_fused as _step_preference
+from ._orchestration import _active
+from . import _automatic_training as _automatic
+
+
+# Dynamo gained guards for ContextVar.get in 2.14. A graph without those
+# guards could cache one step's choice across subsequent training steps.
+def _legacy_preference(name, device):
+    if torch.compiler.is_compiling():
+        return True
+    return _step_preference(name, device)
+
+
+_version = re.match(r"(\d+)\.(\d+)", str(torch.__version__))
+prefer_fused = _step_preference if tuple(map(int, _version.groups())) >= (2, 14) else _legacy_preference
+
+
+def _route(name, tensor, parameter=None, *inputs):
+    compiled = torch.compiler.is_compiling()
+    if compiled and prefer_fused is _legacy_preference:
+        return True
+    if _active.get() is not None:
+        return prefer_fused(name, tensor.device)
+    if _automatic.static_dispatch:
+        return True
+    if not torch.is_grad_enabled():
+        return True
+    if compiled and parameter is not None and not isinstance(parameter, torch.nn.Parameter):
+        # Dynamo's identity guard requires a parameter or an external graph input.
+        parameter = None
+    return _automatic.automatic_preference(name, tensor, parameter, compiled, inputs)
+
+
+def _evaluation_boundary():
+    if _automatic.static_dispatch:
+        return
+    compiled = torch.compiler.is_compiling()
+    if not compiled or prefer_fused is not _legacy_preference:
+        _automatic.interrupt_evaluation(compiled)
 
 
 # Register Metal dispatch only in a build of PyTorch that includes MPS.
 if torch.backends.mps.is_built():
-    from . import _mps, _mps_attention, _mps_mlp
+    from . import _mps, _mps_attention, _mps_mlp, _mps_plain_norm
 else:
     _mps = None
     _mps_attention = None
     _mps_mlp = None
+    _mps_plain_norm = None
 
 
 if EXTENSION_LOADED:
@@ -35,10 +76,14 @@ def gelu_mlp(
     Supported MPS FP32 training shapes use Metal. Other inputs and enabled=False
     use the corresponding PyTorch layers on the input device.
     """
+    if enabled and not torch.is_grad_enabled():
+        _evaluation_boundary()
     if (enabled and x.device.type == "mps" and _mps_mlp is not None
             and torch.is_grad_enabled()
             and (x.requires_grad or up_weight.requires_grad or down_weight.requires_grad)
-            and not torch.is_autocast_enabled("mps") and _mps_mlp.supports(x, up_weight, down_weight)):
+            and not torch.is_autocast_enabled("mps") and _mps_mlp.supports(x, up_weight, down_weight)
+            and _route("gelu_mlp", x, up_weight if up_weight.requires_grad else
+                       down_weight if down_weight.requires_grad else None, up_weight, down_weight)):
         out, _, _ = torch.ops.forest_p.mps_gelu_mlp.default(x, up_weight, down_weight)
         return out
     return F.linear(F.gelu(F.linear(x, up_weight)), down_weight)
@@ -52,7 +97,10 @@ def packed_causal_attention(qkv: torch.Tensor, *, enabled: bool = True) -> torch
     """
     if qkv.ndim != 5 or qkv.size(2) != 3:
         raise ValueError("Expected packed QKV with shape [batch, sequence, 3, heads, head_dim]")
-    if enabled and _mps_attention is not None and _mps_attention.supports(qkv):
+    if enabled and not torch.is_grad_enabled():
+        _evaluation_boundary()
+    if (enabled and _mps_attention is not None and _mps_attention.supports(qkv)
+            and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
         out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
         return out
     query, key, value = qkv.permute(2, 0, 3, 1, 4).unbind(0)
@@ -98,6 +146,25 @@ def _supports_inputs(x: torch.Tensor, residual: torch.Tensor, weight: torch.Tens
     )
 
 
+def rms_norm(
+    x: torch.Tensor,
+    weight: torch.Tensor,
+    eps: float = 1e-5,
+    *,
+    enabled: bool = True,
+) -> torch.Tensor:
+    """Apply weighted RMSNorm over the final dimension using the existing scale."""
+    if enabled and not torch.is_grad_enabled():
+        _evaluation_boundary()
+    if (enabled and x.device.type == "mps" and _mps_plain_norm is not None
+            and torch.is_grad_enabled() and x.requires_grad and weight.requires_grad
+            and not torch.is_autocast_enabled("mps") and _mps_plain_norm.supports(x, weight, eps)
+            and _route("rms_norm", x, weight, weight)):
+        normalized, _ = torch.ops.forest_p.mps_rms_norm.default(x, weight, eps)
+        return normalized
+    return F.rms_norm(x, (x.shape[-1],), weight, eps)
+
+
 def residual_rms_norm(
     x: torch.Tensor,
     residual: torch.Tensor,
@@ -112,10 +179,17 @@ def residual_rms_norm(
     handle contiguous BF16 or FP32 inputs and a one-dimensional scale. Other inputs use native
     PyTorch on the original device. Setting enabled=False always selects that path.
     """
-    if enabled and EXTENSION_LOADED and _supports_inputs(x, residual, weight, eps):
+    if enabled and not torch.is_grad_enabled():
+        _evaluation_boundary()
+    training = enabled and (x.requires_grad or residual.requires_grad or weight.requires_grad)
+    if (enabled and EXTENSION_LOADED and _supports_inputs(x, residual, weight, eps)
+            and (not training or _route("residual_rms_norm", x, weight if weight.requires_grad else None,
+                                        residual, weight))):
         normalized, summed, _ = torch.ops.forest_p.residual_rms_norm.default(x, residual, weight, eps)
         return normalized, summed
-    if enabled and x.device.type == "mps" and _mps is not None and _mps.mps_supports(x, residual, weight, eps):
+    if (enabled and x.device.type == "mps" and _mps is not None and _mps.mps_supports(x, residual, weight, eps)
+            and (not training or _route("residual_rms_norm", x, weight if weight.requires_grad else None,
+                                        residual, weight))):
         return _mps.mps_residual_rms_norm(x, residual, weight, eps)
     summed = x + residual
     normalized = F.rms_norm(summed, (summed.shape[-1],), weight, eps)

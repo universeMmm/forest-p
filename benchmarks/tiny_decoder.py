@@ -14,6 +14,16 @@ from forest_p import gelu_mlp, residual_rms_norm
 from benchmarks.devices import activation_dtype
 
 
+def _measured_m5(device):
+    if device.type != "mps" or not torch.backends.mps.is_available():
+        return False
+    name = getattr(torch.backends.mps, "get_name", None)
+    try:
+        return name is not None and name() == "Apple M5"
+    except (RuntimeError, OSError):
+        return False
+
+
 @dataclass(frozen=True)
 class Workload:
     name: str
@@ -27,8 +37,16 @@ class Workload:
     target: float
     quality_cap: int | None = None
 
-    def fused_adamw(self, device):
-        return device.type == "cuda" or (self.name == "medium" and device.type == "mps")
+    def fused_adamw(self, device, dtype=None):
+        if device.type == "cuda" or (self.name == "medium" and device.type == "mps"):
+            return True
+        if self != TINY or device.type != "mps" or dtype != torch.float32:
+            return False
+        try:
+            from forest_p.optim import _supports_fused_m5
+        except ImportError:  # The previous package used single-tensor AdamW on this workload.
+            return False
+        return _supports_fused_m5(torch)
 
 
 TINY = Workload("tiny", layers=4, width=256, heads=4, ffn=1024, length=128, batch=16,
@@ -49,10 +67,12 @@ def model_source_sha256():
 
 
 class DecoderBlock(nn.Module):
-    def __init__(self, enabled, config=TINY):
+    def __init__(self, enabled, config=TINY, norm_layout="legacy"):
         super().__init__()
         self.enabled = enabled
         self.heads = config.heads
+        self.chain_residual = norm_layout in ("chain", "combined")
+        self.standalone_norm = norm_layout in ("standalone", "combined")
         self.competitor_norm = None
         self.attention_norm = nn.RMSNorm(config.width, eps=EPS)
         self.qkv = nn.Linear(config.width, config.width * 3, bias=False)
@@ -65,8 +85,16 @@ class DecoderBlock(nn.Module):
         )
 
     def forward(self, x):
+        if isinstance(x, tuple):
+            update, residual = x
+            normalized, x = residual_rms_norm(update, residual, self.attention_norm.weight,
+                                               self.attention_norm.eps, enabled=self.enabled)
+        elif self.standalone_norm and self.enabled:
+            normalized = forest_p.rms_norm(x, self.attention_norm.weight, self.attention_norm.eps)
+        else:
+            normalized = self.attention_norm(x)
         batch, length, _ = x.shape
-        qkv = self.qkv(self.attention_norm(x)).reshape(batch, length, 3, self.heads, x.shape[-1] // self.heads)
+        qkv = self.qkv(normalized).reshape(batch, length, 3, self.heads, x.shape[-1] // self.heads)
         if self.enabled and qkv.device.type == "mps" and hasattr(forest_p, "packed_causal_attention"):
             attention = forest_p.packed_causal_attention(qkv)
         else:
@@ -78,25 +106,36 @@ class DecoderBlock(nn.Module):
         else:
             normalized, residual = self.competitor_norm(update, x, self.ffn_norm_weight, EPS)
         if self.enabled and normalized.device.type == "mps":
-            return residual + gelu_mlp(normalized, self.ffn[0].weight, self.ffn[2].weight)
+            update = gelu_mlp(normalized, self.ffn[0].weight, self.ffn[2].weight)
+            if self.chain_residual:
+                return update, residual
+            return residual + update
         return residual + self.ffn(normalized)
 
 
 class TinyDecoder(nn.Module):
-    def __init__(self, vocab_size, *, enabled, activation_dtype=torch.float32, config=TINY):
+    def __init__(self, vocab_size, *, enabled, activation_dtype=torch.float32, config=TINY, norm_layout="legacy"):
         super().__init__()
         self.activation_dtype = activation_dtype
         self.config = config
         self.tokens = nn.Embedding(vocab_size, config.width)
         self.positions = nn.Embedding(config.length, config.width)
-        self.blocks = nn.Sequential(*(DecoderBlock(enabled, config) for _ in range(config.layers)))
+        self.blocks = nn.Sequential(*(DecoderBlock(enabled, config, norm_layout) for _ in range(config.layers)))
         self.final_norm = nn.RMSNorm(config.width, eps=EPS)
         self.head = nn.Linear(config.width, vocab_size, bias=False)
 
     def forward(self, ids):
         position_ids = torch.arange(ids.shape[1], device=ids.device)
         x = (self.tokens(ids) + self.positions(position_ids)).to(self.activation_dtype)
-        return self.head(self.final_norm(self.blocks(x)))
+        x = self.blocks(x)
+        if isinstance(x, tuple):
+            update, residual = x
+            normalized, _ = residual_rms_norm(update, residual, self.final_norm.weight, self.final_norm.eps)
+        elif self.blocks[-1].standalone_norm and self.blocks[-1].enabled:
+            normalized = forest_p.rms_norm(x, self.final_norm.weight, self.final_norm.eps)
+        else:
+            normalized = self.final_norm(x)
+        return self.head(normalized)
 
 
 class Corpus:
@@ -119,20 +158,43 @@ class Corpus:
 
 
 class Training:
-    def __init__(self, corpus, *, seed, enabled=True, device="auto", compiled=False, dtype=None, competitor=None):
+    def __init__(self, corpus, *, seed, enabled=True, device="auto", compiled=False, dtype=None, competitor=None,
+                 norm_layout="auto", adamw="workload"):
         torch.manual_seed(seed)
         self.generator = torch.Generator().manual_seed(seed + 1)
         self.corpus = corpus
         self.config = corpus.config
         self.device = forest_p.select_device(device)
         self.dtype = dtype if dtype is not None else activation_dtype(self.device)
-        self.model = TinyDecoder(len(corpus.alphabet), enabled=enabled,
-                                 activation_dtype=self.dtype, config=self.config).to(self.device)
+        if norm_layout not in ("auto", "legacy", "standalone", "chain", "combined"):
+            raise ValueError(f"Unknown decoder normalization layout: {norm_layout}")
+        if not enabled or competitor or self.device.type != "mps":
+            norm_layout = "legacy"
+        elif norm_layout == "auto":
+            measured = (not compiled and self.config == TINY and self.dtype == torch.float32
+                        and hasattr(forest_p, "rms_norm") and _measured_m5(self.device))
+            norm_layout = "standalone" if measured else "legacy"
+        self.norm_layout = norm_layout
+        self.model = TinyDecoder(len(corpus.alphabet), enabled=enabled, activation_dtype=self.dtype,
+                                 config=self.config, norm_layout=norm_layout).to(self.device)
         self.competitor_info = None
         if competitor:
             from benchmarks.competitors import configure_competitor
             self.competitor_info = configure_competitor(self.model, competitor)
-        self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=LR, fused=self.config.fused_adamw(self.device))
+        if (adamw == "workload" and enabled and not competitor and self.config == TINY
+                and self.device.type == "mps" and self.config.fused_adamw(self.device, self.dtype)):
+            adamw = "forest-p"
+        if adamw == "forest-p":
+            from forest_p.optim import adamw as build_adamw
+            self.optimizer = build_adamw(self.model.parameters(), lr=LR)
+        elif adamw == "workload":
+            self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=LR,
+                                               fused=self.config.fused_adamw(self.device, self.dtype))
+        elif adamw in ("single", "foreach", "fused"):
+            self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=LR, fused=adamw == "fused",
+                                               foreach=adamw == "foreach")
+        else:
+            raise ValueError(f"Unknown AdamW implementation: {adamw}")
         self.forward = torch.compile(self.model, fullgraph=True) if compiled else self.model
 
     def autocast(self):

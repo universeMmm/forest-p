@@ -2,7 +2,7 @@
 
 import torch
 
-from ._mps_attention_shader import get_kernels
+from ._mps_attention_shader import get_kernels, get_short_kernel, get_variable_kernels
 
 
 @torch.compiler.assume_constant_result
@@ -10,11 +10,27 @@ def _available():
     return get_kernels() is not None
 
 
+@torch.compiler.assume_constant_result
+def _variable_available():
+    return get_variable_kernels() is not None
+
+
+def _short_tile(length):
+    if length == 128:
+        return 32
+    if 16 <= length < 128 and length % 16 == 0:
+        return 16
+    return None
+
+
 def _compatible(qkv):
-    return (qkv.device.type == "mps" and qkv.layout == torch.strided
-            and qkv.dtype == torch.float32 and qkv.is_contiguous()
-            and qkv.ndim == 5 and 1 <= qkv.size(0) <= 4
-            and qkv.shape[1:] == (512, 3, 8, 64) and _available())
+    if (qkv.device.type != "mps" or qkv.layout != torch.strided
+            or qkv.dtype != torch.float32 or not qkv.is_contiguous() or qkv.ndim != 5):
+        return False
+    if qkv.size(0) == 16 and qkv.shape[2:] == (3, 4, 64):
+        tile = _short_tile(qkv.size(1))
+        return tile is not None and _available() and (tile == 32 or _variable_available())
+    return 1 <= qkv.size(0) <= 4 and qkv.shape[1:] == (512, 3, 8, 64) and _available()
 
 
 def supports(qkv):
@@ -34,13 +50,30 @@ def _scores(packed, dout, prob=None):
     return data
 
 
+def _short_scores(kernel, packed, dout, prob, scores, output, *, backward):
+    b, s, _, h, _ = packed.shape
+    kernel(packed, dout, prob, scores, output, h, int(backward), s,
+           threads=(128, s // _short_tile(s), b * h), group_size=(128, 1, 1))
+
+
+def _short_kernel(length):
+    tile = _short_tile(length)
+    if tile == 16:
+        return get_variable_kernels().short_scores
+    return get_short_kernel() if tile == 32 else None
+
+
 def _forward(x):
     if not _compatible(x):
         raise ValueError("Unsupported packed MPS attention input")
     b, s, _, h, d = x.shape
     x = x.resolve_neg()
-    prob = _scores(x, x)
     y = x.new_empty((b, s, h, d))
+    if (kernel := _short_kernel(s)) is not None:
+        prob = x.new_empty((b, h, s, s))
+        _short_scores(kernel, x, x, prob, prob, y, backward=False)
+        return y, prob
+    prob = _scores(x, x)
     get_kernels().product(x, x, prob, prob, y, s, h, 0, threads=(64, s // 32, b * h),
                           group_size=(64, 1, 1))
     return y, prob
@@ -55,9 +88,15 @@ def _backward_kernel(dout, x, prob):
             or dout.layout != torch.strided or prob.layout != torch.strided or not prob.is_contiguous()):
         raise ValueError("Invalid MPS attention gradient or probabilities")
     x, dout, prob = x.resolve_neg(), dout.resolve_neg().contiguous(), prob.resolve_neg()
-    ds = _scores(x, dout, prob)
+    if (kernel := _short_kernel(s)) is not None:
+        ds = torch.empty_like(prob)
+        _short_scores(kernel, x, dout, prob, ds, dout, backward=True)
+    else:
+        ds = _scores(x, dout, prob)
     dx = torch.empty_like(x)
-    get_kernels().product(x, dout, ds, prob, dx, s, h, 1, threads=(3 * 64, s // 32, b * h),
+    tile = _short_tile(s) or 32
+    lib = get_variable_kernels() if tile == 16 else get_kernels()
+    lib.product(x, dout, ds, prob, dx, s, h, 1, threads=(3 * 64, s // tile, b * h),
                           group_size=(64, 1, 1))
     return dx
 

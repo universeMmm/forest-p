@@ -7,17 +7,20 @@ from typing import TYPE_CHECKING
 from . import _detect
 from ._detect import detect_environment
 from ._optional import require_torch
+from ._orchestration import TrainingOrchestrator
+from ._automatic_training import training_report
 
 
 if TYPE_CHECKING:
     import torch
-    from ._torch_ops import gelu_mlp, packed_causal_attention, residual_rms_norm
+    from ._torch_ops import gelu_mlp, packed_causal_attention, residual_rms_norm, rms_norm
     device: torch.device | str
     environment: dict
 
 
-_OPERATORS = ("residual_rms_norm", "gelu_mlp", "packed_causal_attention")
-__all__ = ["device", "environment", "detect_environment", "backend_info", "select_device", *_OPERATORS]
+_OPERATORS = ("residual_rms_norm", "gelu_mlp", "packed_causal_attention", "rms_norm")
+__all__ = ["device", "environment", "detect_environment", "backend_info", "select_device",
+           "TrainingOrchestrator", "training_report", *_OPERATORS]
 
 
 def __getattr__(name):
@@ -100,5 +103,8 @@ if _detect.pytorch_status()["available"]:
     except (ImportError, OSError, AttributeError, RuntimeError):
         pass  # An explicit tensor operation will surface the adapter's load error.
     else:
+        from ._automatic_training import register_optimizer_hooks
+
+        register_optimizer_hooks()
         for _name in _OPERATORS:
             globals()[_name] = getattr(_torch_ops, _name)

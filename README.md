@@ -1,6 +1,6 @@
 # forest-p
 
-forest-p 是一个面向模型训练的 Python 库。首次导入时，框架自动识别硬件和可用的训练后端，为当前进程选定计算设备。它为 PyTorch 模型提供残差归一化、GELU 前馈层和因果自注意力三个可单独接入的算子。模型继续使用原有权重、自动求导和优化器。专用内核在满足条件的 GPU 上执行，其余输入在原设备上使用 PyTorch 实现。
+forest-p 是一个面向模型训练的 Python 库。首次导入时，框架自动识别硬件和可用的训练后端，为当前进程选定计算设备。它为 PyTorch 模型提供独立 RMSNorm、残差归一化、GELU 前馈层和因果自注意力。模型继续使用原有权重、自动求导和优化器。有多种实现可用时，框架默认根据此前训练步的实测耗时为后续更新选择实现。其余输入在原设备上使用 PyTorch 实现。
 
 ## 安装与自动设备选择
 
@@ -28,9 +28,9 @@ Python 训练适配层使用 PyTorch 2.7+。可以复用已有安装，也可以
 
 | 训练设备 | 算子执行方式 | 验证范围 |
 | --- | --- | --- |
-| CPU | 三个算子均使用原生 PyTorch | macOS 已验证训练、梯度和双进程数据并行 |
+| CPU | 三个算子均使用原生 PyTorch | macOS 已验证训练、梯度和双进程数据并行。Ubuntu 22.04 x86-64 已验证 CPU 训练，以及与 Mac 的 M5 GPU 和 CPU 共同完成严格同步训练 |
 | Apple GPU（macOS） | 通过 MPS 运行。支持的输入使用 Metal 残差归一化内核，M5 另有前馈层与注意力内核 | M5 已验证单卡训练、编译、反向传播和检查点恢复 |
-| NVIDIA GPU（Linux、Windows） | CUDA 版 PyTorch 执行模型。加载匹配的 forest-p 扩展后，支持的残差归一化使用 CUDA 内核，前馈层与注意力沿用 PyTorch | 已实现两种系统的扩展构建和派发，真机性能及多卡训练待验证 |
+| NVIDIA GPU（Linux、Windows） | CUDA 版 PyTorch 执行模型。加载匹配的 forest-p 扩展后，支持的残差归一化使用 CUDA 内核，前馈层与注意力沿用 PyTorch | Windows 11 + RTX 4080 已验证 FP32／BF16 单卡训练与检查点恢复。Linux CUDA、多卡与厂商对照待实测 |
 
 Metal 内核在首次使用时通过 MPS 编译并缓存。NVIDIA 扩展按目标机的 PyTorch、CUDA 和 GPU 架构构建，内核在输入张量所属设备的当前 CUDA 流上执行。三个训练算子都接受 `enabled=False`，便于在相同输入和权重上切换回原生实现。
 
@@ -70,15 +70,217 @@ loss.backward()
 
 模型已有 `torch.nn.RMSNorm` 时，可以从 `forest_p.nn` 导入 `ResidualRMSNorm`，通过 `ResidualRMSNorm.from_rms_norm(norm)` 复用权重。优化器仍引用同一个参数。
 
+### 独立 RMSNorm
+
+`forest_p.rms_norm(x, weight, eps=1e-5)` 沿最后一维做带权 RMSNorm，可直接传入原有的归一化权重。M5 训练内核处理连续、按 16 字节对齐的 FP32 输入和权重，宽度为 256，展平后的行数为 256 至 2,048 之间的 256 整倍数。输入和权重均需要梯度、关闭自动混合精度且 epsilon 为正的正规 FP32 值时，编排器可选择 Metal。其他情况走 PyTorch。支持二阶梯度和全图编译。
+
 ### Apple M5 前馈层
 
-`gelu_mlp(x, up_weight, down_weight)` 计算两个无偏置线性投影及中间的精确 GELU。M5 的 FP32 训练内核在升维投影时保存激活和导数，反向时将隐藏层梯度的矩阵乘法与 GELU 导数相乘合并。专用路径接受连续张量，输入的前置维度展平后至少有 128 行。对于 256 → 1024 → 256 和 512 → 2048 → 512 两种配置，行数分别须为 32 和 64 的倍数。其他宽度、自动混合精度和无梯度推理使用 PyTorch 的线性层和 GELU。
+`gelu_mlp(x, up_weight, down_weight)` 计算两个无偏置线性投影及中间的精确 GELU。M5 的 FP32 训练内核在升维投影时保存激活和导数，反向时将隐藏层梯度的矩阵乘法与 GELU 导数相乘合并。专用路径接受连续张量，输入的前置维度展平后至少有 128 行。对于 256 → 1024 → 256 和 512 → 2048 → 512 两种配置，行数分别须为 32 和 64 的倍数。宽度为 256、行数是 256 至 2,048 之间的 256 整倍数，且三组梯度均有需求时，反向用一次 Metal 派发计算输入梯度和两组权重梯度。对于宽度 256、512 至 2,048 行的 256 整倍数，降维投影可直接读取存储为 `[width, hidden]` 的权重，按 32 × 64 分块执行矩阵乘。该内核不可用时调用 PyTorch 线性层。其他宽度、自动混合精度和无梯度推理使用 PyTorch 的线性层和 GELU。
 
 ### Apple M5 因果注意力
 
-`packed_causal_attention(qkv)` 接收形状为 `[B, S, 3, H, D]` 的张量，其中第三维依次是查询、键和值。输出形状为 `[B, S, H, D]`。M5 内核支持连续 FP32 输入，批量 `B` 为 1–4，序列长度 `S=512`，头数 `H=8`，头维度 `D=64`。内核跳过因果掩码上三角的矩阵乘法，反向时直接写回 Q、K、V 的梯度。其他有效配置使用 PyTorch 的缩放点积注意力，同样采用因果掩码和零 dropout。
+`packed_causal_attention(qkv)` 接收形状为 `[B, S, 3, H, D]` 的张量，其中第三维依次是查询、键和值。输出形状为 `[B, S, H, D]`。M5 内核接受连续 FP32 输入，头维度为 64。批量为 16、头数为 4 时，支持 16 至 128 之间的 16 倍数序列长度。批量为 1–4、头数为 8 时，支持序列长度 512。
+
+长度 16–112 共用同一融合内核，每个 Metal 线程组处理 16 个查询及对应的全部因果键。长度 128 的融合内核每组处理 32 个查询。两者均在一次前向派发中完成缩放点积、因果 softmax 和对 V 的加权求和，保存概率矩阵以便反向分两次派发计算 Q、K、V 的梯度。长度 512 采用 32 token 分块，分别派发算分、归一化和值的加权求和。
+
+长度 16–112 的融合内核不可用时，框架使用 PyTorch 缩放点积注意力（SDPA）。长度 128 的融合内核不可用时，优先使用通用的 32 token 分块 Metal 内核。通用内核不可用、输入不符合上述条件或启用 MPS 自动混合精度时，均使用 PyTorch SDPA。所有实现使用因果掩码和零 dropout。
+
+## 训练步动态编排
+
+模型接入 forest-p 算子后，普通 PyTorch 训练循环会自动学习可用实现的耗时。标准优化器的第一次更新用于识别设备和训练会话。之后，框架在相同设备、相同输入规模上比较经过资格检查的融合实现与原生实现，保持原来的参数、自动求导及优化器更新次数。以下示例中的模型已接入 forest-p 算子。
+
+```python
+import forest_p
+from torch.nn import functional as F
+
+for inputs, targets in loader:
+    inputs, targets = inputs.to(forest_p.device), targets.to(forest_p.device)
+    optimizer.zero_grad(set_to_none=True)
+    loss = F.cross_entropy(model(inputs), targets)
+    loss.backward()
+    optimizer.step()
+
+print(forest_p.training_report(optimizer))
+```
+
+框架每次比较一种算子，其余算子保持当前选择。在支持的 eager 序列训练中，首次比较先跑候选再跑当前实现，并用 GPU 事件计时。预热后颠倒顺序，对完整更新计时。两次分别计算候选与当前实现的耗时比。若两次都慢至少 10%，或两次都慢至少 5% 且两个耗时比相差不超过较小值的 5%，便提前保留当前实现。两次均慢至少 5% 但幅度不一致时，还可复用最近 32 次更新内比较其他算子时测得的整步基准，要求形状和当前选择相同。只有两次当前实现的整步耗时相差不超过 5%，且暖后候选比其中较慢者还慢至少 5%，才提前结束。首用事件在已有的暖后同步结束时读回。事件不可用时，按预热后的完整更新继续比较。最多比较四对。候选至少赢三对、耗时比中位数不超过 0.98 且累计耗时更短，才会改选。已无法取得三胜时结束本轮。
+
+稳定运行时每八次更新观测一个设备窗口。连续两窗比基线慢至少 20% 会触发提前复评。慢候选在监测正常时最迟于 1,024 次同负载更新后重新进入队列，监测中断时恢复常规间隔。若相同形状下的梯度需求、权重或调用结构改变，编排立即结束跨结构采样，重新预热并用新负载比较。若首次比较仍保留原实现，经过 16 次本地访问后再排队确认一次。
+
+在 eager 训练中，校准计时从首个符合条件的算子到成功的优化器更新结束。状态按优化器及首个可调算子的形状、类型区分，再校验每对训练步内各候选的调用情况。报告保留决策、原始毫秒数和提前停止原因。CPU、没有等价候选的输入，以及显式设置 `enabled=False` 的算子沿用既有实现。PyTorch 2.7–2.13 的编译图使用静态规则，从 2.14 起编译图也可按上下文选路，编译训练的候选区间以相邻成功更新为边界。使用闭包的优化器更新、跨设备优化器以及无法归属的步骤跳过自动校准。需要自定义训练步边界的循环仍可使用 `TrainingOrchestrator.step()`。
+
+在变长 eager 训练中，框架仍按精确形状保存选择。当两个长度相差至多一倍，且批量、精度、参与求导的输入和权重、可调算子的调用情况及内核分支相同时，后出现的长度可以复用近期直接测得的选择。三维序列输入还须具有相同的特征宽度。五维打包注意力按头数、头维和 QKV 是否需要梯度匹配，长度 16–112 可以在同一短序列内核内复用，长度 128 和 512 各自独立。来源须有直接配对计时，其他算子的选择也须一致。报告中的 `neighbor` 会列出来源长度及其计时证据。没有明确证据时，低频长度最多等待自身累计 32 次更新再开始排队实测。当来源长度上的候选每对都慢至少 5%，或来源已经实测并改选时，借用后的本地复评最迟在接收长度再出现 64 次时进入队列。如果两种先后顺序的有效观测都支持保留当前实现、相对候选的耗时节省中位数达到 2%，可以仅为同一选择暂缓试探，最多延后 48 次本地访问。报告以 `hold_only` 标记这种复用。如果两个顺序均未显示候选快过切换门槛、候选耗时比的中位数至少为 1.01 且累计更慢，也可为相同选择暂缓试探，最长 32 次本地访问。连续出现 3 次、调用结构改变或设备监测到负载变慢，都会提前安排本地比较。
+
+### M5 变长训练结果
+
+在 Apple M5、PyTorch 2.15.0 上，四层 TinyDecoder（321 万参数、FP32 eager）用自然变长的 Tiny Shakespeare 台词训练。12 个种子各跑 384 步，各配置使用相同的初始权重和批次。两边均使用融合 AdamW。表中吞吐为整段有效预测字符数除以训练时间，包含取数、试探和参数更新。
+
+| 配置 | 吞吐中位数（有效 token/s） | 台词验证损失中位数（nats/字符） |
+| --- | ---: | ---: |
+| 原生 PyTorch | 58,163 | 2.380876923 |
+| forest-p 固定派发 | 97,592 | 2.380876914 |
+| forest-p 默认在线编排 | 97,894 | 2.380876902 |
+
+默认 forest-p 相对原生 PyTorch 的整段吞吐提高 **70.33%**，按种子配对的 95% 区间为 **[68.06%, 72.76%]**，台词验证损失最大配对差小于 2.63 × 10⁻⁸ nats/字符。归一化单独对照中，在注意力输入和模型输出使用独立 RMSNorm，使整段吞吐提高 18.42% [14.64%, 23.15%]。
+
+单看编排，普通训练中在线相对固定派发为 **+0.83% [−1.63%, +3.71%]**，4,608 步中有 370 步试探、0 次改选。另一组逐步匹配 GPU 事件和同步位置，在线相对固定为 **−1.92% [−5.87%, +1.69%]**，试探 379 步、0 次改选。两项对照都未测得稳定的选路增益。这些数据适用于这台 M5 和该模型。
+
+安装训练适配层后，在 M5 源码目录运行以下命令。第一项训练对照给两组显式指定融合 AdamW，第二项使用 forest-p 的 AdamW 工厂，分别运行在线捕获、同路径重放和固定派发。每次复测使用新的输出目录。
+
+```sh
+python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
+python benchmarks/compare_orchestration.py --native-baseline --device mps --variable-length --adamw fused --steps 384 --tail-steps 64 --pairs 12 --seed 101 --data .training/tiny-shakespeare.txt --output .training/m5-native-fused
+python benchmarks/compare_orchestration.py --matched-events --indexed-trace --verify-hooks --device mps --variable-length --adamw forest-p --steps 384 --tail-steps 64 --pairs 12 --seed 101 --data .training/tiny-shakespeare.txt --output .training/m5-matched
+```
+
+### Windows 单卡 CUDA 训练结果
+
+在 Windows 11、RTX 4080 和 PyTorch 2.10.0+cu128 上，首轮 CUDA 扩展将四层 TinyDecoder 的残差加法与 RMSNorm 融合。模型使用固定长度 128、批量 16、FP32 参数和融合 AdamW。两种精度分别运行六对种子，每组训练 1,000 步。结果按同一种子配对，方括号为 95% 区间。
+
+| 激活精度 | 原生 → forest-p 稳态有效 token/s（中位数） | 吞吐变化 | 达到验证损失 ≤ 2.50 的时间节省 |
+| --- | ---: | ---: | ---: |
+| BF16 | 333,114 → 362,375 | +10.01% [+6.30%, +13.95%] | +2.29% [+1.61%, +3.02%] |
+| FP32 | 540,786 → 533,850 | −3.11% [−5.91%, −0.22%] | −0.57% [−2.08%, +0.86%] |
+
+每对训练都在相同更新步达到目标。BF16 的吞吐与达标时间均有改善，FP32 的稳态吞吐下降。这组结果属于首轮 Windows 单卡实现。
+
+## AdamW
+
+`forest_p.optim.adamw` 返回标准的 `torch.optim.AdamW`。构造时按各参数组的设备、精度、张量数量和大小选择实现。在已注册 MPS 融合内核的 PyTorch 构建中，符合已测条件的 M5 稠密 FP32 参数组可启用融合更新。自动选中的参数组遇到非连续梯度、延迟取负视图或从检查点恢复的不兼容历史矩时，会在更新前切回原生默认实现。显式传入的 `fused` 和 `foreach` 优先，CPU 和 CUDA 使用 PyTorch 的默认选择。学习率调度、参数组和检查点可使用原有接口。
+
+```python
+from forest_p.optim import adamw
+
+optimizer = adamw(model.parameters(), lr=3e-4)
+```
 
 ## 分布式训练与作业执行
+
+**集群设备池。** 每台参与主机调用一次 `forest_p.cluster.launch`。启动器登记该主机的 CPU、每张对 PyTorch 可见的 CUDA GPU 和可用的 MPS 设备。各主机确认同一份清单后，每个设备启动一个训练进程。CPU 进程可以使用多个线程，每张 CUDA 卡使用自己的本机序号。主机编号与设备序号共同标识设备，因此不同主机的 `cuda:0` 各有独立的全局 rank。本次作业在启动时确定成员。
+
+下面的脚本可以直接在单机运行。多机运行时，各主机使用相同的 `NUM_NODES`、`MASTER_ADDR`、`MASTER_PORT` 和本轮独有的 `RUN_ID`，分别设置从零开始的 `NODE_RANK`。`MASTER_ADDR` 指向所有成员可达的第 0 台主机。所有设备使用同一全局批次顺序，回调只加载分给本设备的区间。
+
+已有 PyTorch `TCPStore` 的应用也可以在各主机调用 `launch(..., store=store)` 并省略 `master_addr` 和 `master_port`。全局 rank 0 负责更新优化器，Store 可以运行在另一台参与主机上。运行 Store 的进程需要持有服务，直到各主机的启动器都完成。该位置决定哪些设备需要通过网络读写同步消息。
+
+worker 异常退出时，启动器停止本机的其余 worker。由框架托管 TCPStore 时，服务端会给其他启动器留出读取原始错误的时间，收到回执即可关闭服务。这个等待仅在故障退出时发生，最长为 5 秒，作业配置了更短超时时按该超时执行。
+
+各训练进程在初始化时自动协商权重应用确认协议。所有进程都支持时，接收端每步应用权重后向 Store 写入单字节成功确认，避免部分 TCPStore 实现读取空值时的额外等待。混合版本集群沿用原有协议。权重应用失败时，各进程收到错误并终止本次训练。
+
+```python
+import os
+import torch
+from forest_p.cluster import launch
+
+
+def train(ctx):
+    model = torch.nn.Linear(8, 1).to(ctx.device)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.01) if ctx.rank == 0 else None
+    trainer = ctx.trainer(model, optimizer)
+    data = torch.Generator().manual_seed(17)
+    try:
+        if ctx.rank == 0:
+            print([(r.rank, r.host, r.device) for r in ctx.devices])
+        for _ in range(10):
+            x = torch.randn(64, 8, generator=data)
+            y = x.sum(dim=1, keepdim=True)
+
+            def loss(start, stop):
+                output = model(x[start:stop].to(ctx.device))
+                return (output - y[start:stop].to(ctx.device)).square().mean()
+
+            step = trainer.step(len(x), loss)
+            if ctx.rank == 0:
+                print(step["allocations"], step["times_s"], step["loss"])
+    finally:
+        trainer.close()
+
+
+if __name__ == "__main__":
+    port = os.getenv("MASTER_PORT")
+    launch(train, node_rank=int(os.getenv("NODE_RANK", "0")),
+           num_nodes=int(os.getenv("NUM_NODES", "1")),
+           master_addr=os.getenv("MASTER_ADDR"), master_port=int(port) if port else None,
+           prefix=os.environ.get("RUN_ID", "linear-example"))
+```
+
+训练器按所有设备近期实测的前向与反向耗时直接调整下一批的样本数，主机之间的份额也随之变化。全局批量足够时，每个设备至少处理一个样本。批量小于设备数时，训练器按步轮换，未获分片的设备仍参加同步。所有进程按实际样本数归并梯度，rank 0 执行一次更新并同步权重。已经自行启动各设备进程的应用也可向 `forest_p.hybrid.HybridTrainer` 传入全局 rank、设备总数、Store 和作业前缀。
+
+至少三个设备参与的动态多节点训练中，所有工作进程确认支持且提供微批上限时，训练器会用可比的前反向计时识别个别设备的异常降速。下一步给该设备一个实际训练样本，其余设备分担剩余样本。训练器根据该步计时恢复份额或采用刚测得的降速速率。持续降速的设备随后出现恢复迹象时，全员支持新版的训练器会用普通派发得到的完整微批确认恢复，再提高该设备的速率估计。计算回调须支持单个样本。
+
+每个进程先将模型放到自己的设备。只有 rank 0 需要创建优化器，其他 rank 可以传入 `None`。梯度按 FP32 汇总，各副本随后应用 rank 0 更新后的参数和注册缓冲区。依赖全批次统计量的损失和归一化层需要自行实现跨分片统计。训练报告列出每步分配、各设备用时和实际样本总数。
+
+Apple M5 担任 rank 0、至少三个进程参与且使用 `AdamW(foreach=False, fused=False)` 时，训练器可将完整的 1–16 MiB FP32 梯度一次传入 MPS，再为每个参数生成独立梯度。逐 rank 同步在 CPU 按 rank 顺序整块加权。按主机分组同步使用已经归并好的 CPU 梯度。缺少所需 PyTorch 算子、分片为空、参数布局不匹配或临时缓冲分配失败时，训练器逐参数安装梯度。
+
+集群按设备耗时分配样本。算子实现的自动比较则由本地优化器更新触发。在上述训练循环中，担任 rank 0 的 GPU 可以积累算子耗时记录。其他 GPU 进程仍执行分到的前向和反向计算，并使用符合输入条件的默认算子实现。
+
+自定义训练可在每台主机的 `forest_p.cluster.launch(...)` 调用中传入 `cpu_thread_budget=4`，由框架管理它启动的 Linux CPU 工作进程的算子内线程。`ctx.trainer(...).step(...)` 在有样本要计算时重新读取 CPU 亲和性。实际线程数受给定上限、父子进程原有的 PyTorch 线程数及可用逻辑 CPU 数共同约束。已有 OpenMP、MKL 等线程环境配置时，框架沿用应用设置。工作进程内的应用自行改变线程数后，框架将控制权交还应用。正常或异常退出时，仍由框架管理的线程数恢复为该工作进程进入时的值。
+
+省略 `cpu_thread_budget` 时，线程数由应用管理。可在 `train(ctx)` 内按 `ctx.device.type == "cpu"` 调用 `torch.set_num_threads(n)`。多机动态训练中，各 rank 确认相同的节点布局并支持线程变化检测后，CPU worker 会读取前反向计算前后的实际线程数。如果两次读数相同，且与上一次有效计算的读数不同，训练器在该步完成后用刚测得的样本处理速度更新该 rank 的估计。单次调整限于前次估计的 ⅔ 到 1.5 倍，下一步据此分片。相关 rank 记录在该步的 `changed_cpu_teams` 中。常规步骤以及混用旧版本的作业继续按每步实际耗时平滑更新。
+
+如果分给某个设备的样本超过它的显存或内存预算，该进程可调用 `trainer.step(len(global_batch), loss_for_slice, microbatch_size=16)`。上限按进程设置，可以为 CPU 和 GPU 选不同的大小。训练器在本机逐片反向，按每片的实际样本数加权。所有分片完成后才汇总梯度，每个全局批次做一次优化器更新。回调需返回分片内逐样本损失的均值。BatchNorm 或会在前向中修改状态的层会为每个微批分别更新其状态。
+
+同机 CPU 与 GPU 各用一个进程时，训练器在启动时验证它们能否访问同一段共享内存。动态训练的首个非空批次超过 64 个样本时，两端交换本次微批上限。若 GPU 上限较大，且全局批量至少是两端上限之和的四倍，首批按上限比例分配，GPU 与 CPU 的初始权重比最高为 4∶1。随后各批次按实测前向、反向耗时更新份额。
+
+同机 M5 与 CPU 的两个进程都支持首批微批对齐时，只要首个非空批次有至少两个样本，就先交换上限。若 GPU 上限大于 CPU 上限且不超过其四倍，按比例分配可从两端上限之和的两倍开始。如果把部分 CPU 样本移入 GPU 最后一个微批能省下至少一次 CPU 微批调用，且 GPU 分片相对按比例计算的样本数增幅不超过 1/8，训练器就填满该 GPU 微批。任一端未设置上限时仍按原有份额训练。
+
+四层 TinyDecoder 的 M5 与 CPU 微批上限分别为 16 和 8。全局批量 64 时，首批分为 48／16，批量 512 时分为 352／160。与原先的 32／32 和 341／171 相比，独立两种子的六步训练吞吐分别提高 2.54% 和 5.18%，24 步分别提高 1.88% 和 2.04%。计入进程启动、数据载入及验证后，批量 64 的六步作业总耗时略有增加。RTX 4080 与 Windows CPU 在微批上限 32／8、全局批量 512 时首批分为 410／102。与首批均分相比，四个种子的六步吞吐提高 67.47%，这组计时包含训练器构造和末步同步。
+
+同机 M5 与 CPU 还有一步微批对齐。两个进程都提供上限时，训练器可在速率分配的基础上调整下一批的分界，减少不足一个微批的尾片。`trainer.report()["microbatch_alignment"]` 表示该会话是否支持这种分配。
+
+对于逐样本计算、最后取平均的序列损失，可以调用 `trainer.step(batch_size, loss, microbatch_size=16, sequence_length=tokens.shape[1])`。这里的 `tokens` 是传入模型的输入张量，序列长度对应补齐后的输入。Apple M5 工作进程会记录同一序列长度最近执行过的微批大小。若最后一个微批的大小近期未执行过，训练器可把最后两个微批重分为两个已执行过的大小。各设备处理的样本、微批调用次数和微批上限保持一致。仅当改变微批边界对损失、梯度和模型状态的影响限于浮点舍入时提供此参数。使用批次统计或依赖微批边界的回调应省略它。
+
+在一台 Mac 上用 M5 GPU 和两个 CPU 工作进程复放四组 TinyDecoder 分片时，重排发生在 96 步中的 19 步。正式训练接口的吞吐几何平均提高 9.13%，计入进程启动和退出后提高 2.06%，配对验证损失最大差为 2.38×10⁻⁷。此对照固定了每步各设备的样本数，用于隔离微批边界的影响。
+
+在四层 TinyDecoder 上，MPS 和 CPU 的微批上限分别为 16 和 8。与仅按实测速率分配相比，四个种子的整段训练吞吐在全局批量 64 和 512 时分别提高 11.02% 和 2.35%。从正式源码导入后，两个新种子的配对增幅分别为 10.65% 和 2.49%，验证损失逐对相同。Windows RTX 4080 与 CPU 继续使用速率分配。相同候选在 Windows 的批量 64 下慢了 3.86%，批量 512 下快了 7.42%。
+
+微批上限也能用于控制显存。Windows 同机混合训练中，每步给 RTX 4080 和 CPU 各分 128 个样本，固定 CPU 微批上限为 8。将 GPU 微批上限从 128 调为 32，三个种子测得的 PyTorch 活跃显存峰值均从 1,159.7 MiB 降到 342.7 MiB。配对吞吐变化为 +3.66%，95% 区间为 −0.33% 至 +9.96%，尚未确认速度收益。
+
+三个或更多进程参与且模型参数和缓冲区合计至少 285,712 字节时，训练器会自动探测哪些进程可以互访同一段操作系统共享内存。能互访的远端进程先在本机汇总梯度，每次更新后共同下载一份权重。如果某组只能单向访问，或有成员未能建立训练所需的共享区，该组各进程分别通过 Store 通信。所有进程都支持按组回退时，其他通过双向验证的组继续共享。小模型、同机训练或没有可共享的远端组时沿用逐进程通信。
+
+在采用 CPython 3.10–3.12 的 Linux 上，共享区由创建它的训练进程负责分配和回收。读取进程先核对 `/dev/shm` 中的名称、文件类型、所有者和权限，再建立只读映射。双方验证共享区内的随机标记后才交换训练数据。读取进程可以独立退出。容器使用不同的共享内存命名空间、系统无法建立映射，或对端给出的共享区信息未通过验证时，受影响的进程会通过 Store 通信。
+
+跨节点同步时，训练器会在启动握手中确认每个进程使用的 Store 能接受的单值大小。各端都支持时，至少 1 MiB、加上消息头后不超过 4 MiB 的数值载荷可一次写入、读取和回收。主机分组训练对组间梯度和原始权重使用这一路径。逐进程训练根据已确认的节点布局，对远端梯度和全体共读的权重使用该路径。小帧、较大的分块帧和已有的权重压缩协议沿用各自的发送方式。
+
+通过调用方创建的 TCPStore 启动跨机训练时，可以在每台主机的 `launch(..., store=store, store_node_rank=1)` 中声明 Store 所在节点。这里的 `1` 是主机编号，调用方应保持监听进程存活，直到所有 `launch` 返回。所有 rank 同意同一个节点，它的组代表位于优化器根之外时，框架会让 Store 所在组回收之前已读完的梯度和权重数据键。权重应用确认顺序保持一致，根工作进程返回前会清理剩余已确认的数据。省略声明、位置与根相同或协商未通过时，训练器即时回收数据键。
+
+当主机代表需要交换至少 4 MiB、长度可按四字节分组的权重及缓冲区时，首步传完整状态。远端代表测量已发布数据块的实际下载速度，通过下一次梯度消息回报结果。各代表均支持无损编码并提供近期有效测量，其中至少一个不高于 24 MB/s 时，发送端可基于上一份全组已确认的状态尝试对整个差分做 RLE。对于少量权重变化的模型，所有接收端也可协商仅对变化的 4 KiB 块编码。在较快链路上，稀疏方案的预计最迟完成时间须优于原始传输才会启用。各方案预算计入发送端编码和接收端解码。接收端核对前驱和还原后的完整状态。连续使用压缩时，每隔八步用完整帧重测链路。梯度仍按 FP32 汇总。训练器在缺少 NumPy 时直接传完整状态。已协商该协议的会话在每步的 `weight_wire` 中记录有效负载字节数和选择依据。
+
+在 Wi‑Fi 等吞吐会波动的链路上，`weight_wire["remote_samples"]` 可按 `sample_phase` 对应到前一次已完成的下载。对 `sample_s > 0` 的记录，用 `sample_bytes / sample_s` 可计算应用读取已发布权重块的速度，再与各设备的前向、反向耗时和全局训练步墙钟时间对照。每一步仍需完成全组更新与确认，调整样本分配后，同步时间仍可能占整步的大部分。
+
+Store 在接收组时，原生 TCPStore 路径也可测量优化器所在进程把权重发布到 Store 的速度。框架只在应用确认已经表明有测量价值时抽查全量帧，用同连接的有序确认校准，并扣除固定往返开销。最近两次确认一致后，压缩预算会同时计入一次根端发布和最慢接收端的下载。`weight_wire["publication"]` 记录根端的采样及用于选路的速率，接收端的原始读块观测继续单独记录。
+
+在 M5 与 RTX 4080 两台主机、两颗 CPU 和两张 GPU 共同训练的 TinyDecoder 上，固定样本分配与算子路径后，无损传输使四个种子的四步训练吞吐提高 10.41%，配对 95% 区间为 [4.06%, 16.99%]。改用普通入口、开启动态分配后，两个新种子的十步训练分别快 18.16% 和慢 8.25%，验证损失逐对相同。合计上传和下载的跨机 Store 消息值均减少约 12.7%。在线训练的稳定提速仍待验证。
+
+`benchmarks/hybrid_decoder_scaling.py` 可在同一个四层 TinyDecoder 上复核强扩展。下面的 Windows 或 Linux 单机示例使用同一份初始权重和 Tiny Shakespeare 样本，比较 RTX 单设备训练与 RTX、CPU 共同训练。Apple Silicon 可将 `cuda` 换成 `mps`。两组报告都包含完整训练步吞吐、留出集损失以及每个进程实际处理的样本区间。
+
+```sh
+python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
+python benchmarks/hybrid_decoder_scaling.py --make-fixture --batch 64 --steps 6 --fixture .training/decoder64.pt
+python benchmarks/hybrid_decoder_scaling.py --mode native --devices cuda --microbatches 32 --batch 64 --steps 6 --fixture .training/decoder64.pt --output .training/decoder-gpu.json
+python benchmarks/hybrid_decoder_scaling.py --mode hybrid --devices cuda,cpu --microbatches 32,8 --batch 64 --steps 6 --fixture .training/decoder64.pt --output .training/decoder-mixed.json
+```
+
+使用 `--mode cluster` 可比较每台主机各自训练与所有主机共同训练。先在每台参与主机使用同一份测试文件测量本机的 CPU 和 GPU。在双机测量中，只需主机 0 读取测试文件并保存报告。将示例中的 `HOST0` 替换为两端均可访问的主机 0 地址，每次作业在两端使用相同的新前缀。
+
+```sh
+# 单机基线，各主机分别运行
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --batch 64 --steps 6 --fixture .training/decoder64.pt --output .training/local64.json
+# 双机训练，主机 0
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 0 --master-addr HOST0 --master-port 29500 --store-prefix decoder64-run1 --batch 64 --steps 6 --fixture .training/decoder64.pt --output .training/cluster64.json
+# 双机训练，主机 1
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 1 --master-addr HOST0 --master-port 29500 --store-prefix decoder64-run1 --batch 64 --steps 6
+```
+
+TinyDecoder 的 `cluster` 训练入口自动向启动器请求最多四个 PyTorch 算子内线程，沿用已有的外部线程约束。手动启动的 `hybrid` 入口也会在 Linux CPU 工作进程中按核心数调整默认四线程。允许的核心收紧时减少线程，恢复后可升回原上限。首次读取失败时使用初始线程预算，此后读取失败则沿用最近确认的线程数。其他设备默认使用初始配置。
+
+每台主机可用 `--cpu-threads N` 显式固定线程数，或用 `--cpu-thread-change` 指定变更计划，这两类设置均优先于自动调整。例如，可在其中一台主机的 48 步训练命令中加入 `--cpu-threads 4 --cpu-thread-change 13=8 --cpu-thread-change 25=4 --cpu-thread-change 37=8`。该主机的 CPU worker 在指定步开始前调整线程数，切换耗时计入整段训练。每个 worker 的 `cpu_thread_history` 按「起始步、实测线程数」记录配置。顶层 `cpu_threads_by_rank` 给出训练结束时各 rank 的实测值，`cpu_threads` 为主进程初始配置。验证阶段使用主进程初始线程数。
+
+对比时先核对 `fixture_identity` 和验证损失，再比较 `tokens_per_second`。报告给出各设备实际处理的样本数、计算秒数、每步跨主机梯度与权重的消息值字节数，以及主进程运行每个训练步的墙钟时间。每个远端接收进程分别记录已发布权重块的实际读取时间，含最后一帧。等待块清单的时间可能包含其他设备的计算，单独排除。不同进程的计时可以重叠。整段吞吐覆盖第一步到最后一次同步，初始化与验证单独执行。
+
+同一个 321 万参数 TinyDecoder 在 M5 与 RTX 4080 两台机器上完成了八种设备组合的测试。全局批量 512、序列长度 128、六次 AdamW 更新时，三个种子的整段吞吐中位数分别为 RTX 4080 单卡 541,420 token/s、跨机两张 GPU 合计 6,089 token/s、跨机两张 GPU 加两颗 CPU 合计 5,607 token/s。这些数值包含第一步和最后一次同步，两台机器通过局域网和 SSH 隧道交换 FP32 梯度与权重。
+
+在 Mac M5 和 Windows i7-13700KF／RTX 4080 上，残差 MLP 的首轮 88 次对照覆盖了单设备、同机和跨机训练。隐藏宽度 256、全局批量 2,048 时，单个 M5 CPU 进程和单张 RTX 4080 的吞吐中位数分别为 970,652 和 759,269 样本/s。四设备逐进程通信为 3,388 样本/s。在四个新种子的动态分配对照中，主机内先合并梯度将 64 步耗时中位数从 46.73 秒降至 27.31 秒，跨机模型消息字节约减半。该负载的单机计算仍快于跨机同步训练。
 
 **PyTorch 数据并行。** `forest_p.distributed.distributed_session` 管理进程组。每个 GPU 进程按本地 rank 绑定设备，`session.wrap(model)` 将模型封装为 `DistributedDataParallel`。CUDA 优先采用 NCCL，也可在具备所需通信能力的环境使用 Gloo。分布式训练示例按 rank 切分全局批量，按有效 token 数归并验证损失，并保存模型、优化器、采样器和各进程的随机状态。可选的 DeepSpeed ZeRO-2 对照使用 CUDA、NCCL 和分片检查点。
 
@@ -92,7 +294,7 @@ loss.backward()
 
 ```sh
 python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
-python benchmarks/train.py compare --quick --engines eager --pairs 1 --data .training/tiny-shakespeare.txt --output .training/tiny-compare
+python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt
 ```
 
 以下为 forest-p 0.4.0 在单张 Apple M5 GPU 上的测量。模型为 8 层 Transformer，含 25,503,232 个参数，序列长度 512，批量 4。两组均使用 PyTorch 2.15.0、FP32、`torch.compile(fullgraph=True)` 和融合 AdamW。

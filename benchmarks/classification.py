@@ -20,10 +20,10 @@ VALID_SIZE = 256
 BATCH = 64
 
 
-def dataset(seed):
+def dataset(seed, *, train_size=TRAIN_SIZE, valid_size=VALID_SIZE):
     """Multiclass linear teacher with independent Gaussian label noise before argmax."""
     rng = torch.Generator().manual_seed(seed)
-    x = torch.randn(TRAIN_SIZE + VALID_SIZE, FEATURES, generator=rng)
+    x = torch.randn(train_size + valid_size, FEATURES, generator=rng)
     teacher = torch.randn(FEATURES, CLASSES, generator=rng)
     noise = torch.randn(len(x), CLASSES, generator=rng)
     labels = (x @ teacher + 0.15 * noise).argmax(-1)
@@ -32,12 +32,12 @@ def dataset(seed):
 
 
 class ResidualMLP(nn.Module):
-    def __init__(self):
+    def __init__(self, width=32):
         super().__init__()
-        self.input = nn.Linear(FEATURES, 32)
-        self.hidden = nn.Linear(32, 32)
-        self.weight = nn.Parameter(torch.ones(32))
-        self.classifier = nn.Linear(32, CLASSES)
+        self.input = nn.Linear(FEATURES, width)
+        self.hidden = nn.Linear(width, width)
+        self.weight = nn.Parameter(torch.ones(width))
+        self.classifier = nn.Linear(width, CLASSES)
         self.enabled = False
 
     def forward(self, x):

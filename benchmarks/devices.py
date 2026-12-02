@@ -4,9 +4,11 @@ import os
 import platform
 import subprocess
 import sys
+from contextlib import nullcontext
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
+from unittest.mock import patch
 
 import forest_p
 import torch
@@ -50,14 +52,22 @@ def profile(session, enabled, competitor=None):
     from torch.profiler import ProfilerActivity
 
     device = session.device
-    session.step()  # Exclude compilation-generated events.
-    sync(device)
     activities = [ProfilerActivity.CPU]
     if device.type == "cuda":
         activities.append(ProfilerActivity.CUDA)
-    with torch.profiler.profile(activities=activities) as trace:
-        session.step()
+    routes = nullcontext()
+    if enabled and device.type == "mps":
+        ops = import_module("forest_p._torch_ops")
+        if hasattr(ops, "_route"):
+            # This untimed backend probe verifies every eligible kernel even when
+            # the session's live learner would currently choose a native candidate.
+            routes = patch.object(ops, "_route", lambda *args: True)
+    with routes:
+        session.step()  # Exclude compilation-generated events.
         sync(device)
+        with torch.profiler.profile(activities=activities) as trace:
+            session.step()
+            sync(device)
     events = trace.events()
     if device.type == "cuda":
         durations = {}
@@ -90,6 +100,30 @@ def profile(session, enabled, competitor=None):
         block = session.model.blocks[0]
         x = block.ffn[0].weight.new_empty((config.batch, config.length, config.width), dtype=session.dtype,
                                          requires_grad=True)
+        layout = getattr(session, "norm_layout", "legacy")
+        plain_count = 0
+        if enabled and layout in ("standalone", "combined"):
+            from forest_p._mps_plain_norm import supports as supports_plain_norm
+
+            input_grad = session.model.tokens.weight.requires_grad or session.model.positions.weight.requires_grad
+            for layer in session.model.blocks:
+                norm = layer.attention_norm
+                plain_count += input_grad and norm.weight.requires_grad and supports_plain_norm(x, norm.weight, norm.eps)
+                if layout == "combined":
+                    break  # Every subsequent norm consumes a carried residual.
+                input_grad = input_grad or any(p.requires_grad for p in layer.parameters())
+            if layout == "standalone":
+                norm = session.model.final_norm
+                plain_count += input_grad and norm.weight.requires_grad and supports_plain_norm(x, norm.weight, norm.eps)
+        plain_name = "forest_p::mps_rms_norm"
+        hits[plain_name] = sum(event.name == plain_name for event in events)
+        if hits[plain_name] != plain_count:
+            raise RuntimeError(f"Expected {plain_count} MPS RMSNorm forward calls in {layout}, observed {hits[plain_name]}")
+        # Plain and residual RMSNorm share the same backward dispatcher op.
+        if (all(p.requires_grad for p in session.model.parameters())
+                and hits["forest_p::mps_residual_rms_norm_backward"] != hits["forest_p::mps_residual_rms_norm"] + plain_count):
+            raise RuntimeError(f"MPS RMSNorm forward and backward call counts differ: {hits}")
+        evidence.update(norm_layout=layout, dispatch="fixed eligible operators" if enabled else "native")
         count = config.layers if enabled and supports(x, block.ffn[0].weight, block.ffn[2].weight) else 0
         if any(hit != count for hit in mlp_hits.values()):
             raise RuntimeError(f"Expected {count} MPS FFN calls per direction, observed {mlp_hits}")
