@@ -51,10 +51,11 @@ def _evaluation_boundary():
 
 # Register Metal dispatch only in a build of PyTorch that includes MPS.
 if torch.backends.mps.is_built():
-    from . import _mps, _mps_attention, _mps_mlp, _mps_plain_norm
+    from . import _mps, _mps_attention, _mps_attention_d16, _mps_mlp, _mps_plain_norm
 else:
     _mps = None
     _mps_attention = None
+    _mps_attention_d16 = None
     _mps_mlp = None
     _mps_plain_norm = None
 
@@ -102,6 +103,10 @@ def packed_causal_attention(qkv: torch.Tensor, *, enabled: bool = True) -> torch
     if (enabled and _mps_attention is not None and _mps_attention.supports(qkv)
             and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
         out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
+        return out
+    if (enabled and _mps_attention_d16 is not None and _mps_attention_d16.supports(qkv)
+            and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
+        out, _ = torch.ops.forest_p.mps_packed_causal_attention_d16.default(qkv)
         return out
     query, key, value = qkv.permute(2, 0, 3, 1, 4).unbind(0)
     out = F.scaled_dot_product_attention(query, key, value, is_causal=True)
