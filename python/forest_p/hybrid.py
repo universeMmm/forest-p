@@ -26,6 +26,9 @@ from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _
 
 _CHUNK = 1024 * 1024
 _MAX_INLINE_VALUE = 4 * 1024 * 1024  # Entire Store value, including the tag and JSON.
+_MAX_PAIR_SLOT_BYTES = 16 * _CHUNK
+_PAIR_SLOT = "pair_slot_v1"
+_PAIR_BYTES = "pair_bytes"
 # Smallest full model state in the acceptance workload with a repeatable large-transfer gain.
 _MIN_HOST_STATE_BYTES = 285_712
 _UPLINK_SAMPLE = "uplink_sample_v1"
@@ -170,6 +173,31 @@ def _native_tcp_connection(store, dist):
         except (AttributeError, RuntimeError):
             return False
     return type(store) is dist.TCPStore
+
+
+def _pair_frame(pair, header, payload):
+    if len(payload) < _CHUNK or "error" in header:
+        return header, payload
+    slot = pair.slots[pair.rank]
+    if len(payload) > slot.size:
+        return header, payload
+    try:
+        slot.buf[:len(payload)] = payload
+    except (BufferError, MemoryError, OSError, TypeError, ValueError):
+        # No Store notification has been sent. The original payload can still be used.
+        return header, payload
+    return {**header, _PAIR_BYTES: len(payload)}, b""
+
+
+def _pair_payload(pair, header, data, sender):
+    if _PAIR_BYTES not in header:
+        return data
+    size = header.pop(_PAIR_BYTES)
+    slot = pair.slots[sender]
+    if data or type(size) is not int or not _CHUNK <= size <= slot.size:
+        raise ValueError("Invalid local pair payload length")
+    # The peer can reuse this slot once the receiver acknowledges the step.
+    return bytes(slot.buf[:size])
 
 
 def _put(store, key, header, payload):
@@ -334,7 +362,7 @@ class HybridTrainer:
         self._parameter_ids = tuple(id(p) for p in model.parameters())
         self._schema = self._current_schema()
 
-        self._groups = self._local = self._weight_link = None
+        self._groups = self._local = self._weight_link = self._pair = None
         self._retire_body_owner = self._retire_bodies = None
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
@@ -352,8 +380,13 @@ class HybridTrainer:
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
+        same_node_pair = world_size == 2 and (nodes is None or (
+            type(nodes) is tuple and len(nodes) == 2 and all(type(node) is int and node >= 0 for node in nodes)
+            and nodes[0] == nodes[1]))
+        pair_sizes = None
 
         def describe():
+            nonlocal pair_sizes
             if self.device.type not in ("cpu", "cuda", "mps"):
                 raise ValueError("Hybrid training requires a CPU, MPS or CUDA device")
             if rank == 0 and (optimizer is None or not set(self._parameter_ids).issuperset(
@@ -372,9 +405,15 @@ class HybridTrainer:
                       for kind, entries in (("p", model.named_parameters()), ("b", model.named_buffers()))
                       for name, t in entries]
             sig = hashlib.sha256(json.dumps(layout).encode()).hexdigest()
-            state_bytes = sum(t.numel() * t.element_size() for t in self._state) if world_size > 2 or multinode else 0
+            state_bytes = sum(t.numel() * t.element_size() for t in self._state) if world_size > 1 else 0
             info = dict(layout=sig, dynamic=self.dynamic, device=str(self.device),
                         host_protocol=int(world_size > 2 and state_bytes >= _MIN_HOST_STATE_BYTES))
+            if same_node_pair and _CHUNK <= state_bytes <= _MAX_PAIR_SLOT_BYTES:
+                # A frozen floating parameter can be enabled after initialization.
+                grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+                if grad_bytes <= _MAX_PAIR_SLOT_BYTES:
+                    pair_sizes = state_bytes, grad_bytes
+                    info[_PAIR_SLOT] = 1
             if multinode and self.dynamic:
                 info["cpu_rate_v1"] = layout_id
                 if world_size >= 3:
@@ -436,6 +475,8 @@ class HybridTrainer:
                 type(h.get("ack_protocol")) is int and h["ack_protocol"] == 1 for h, _ in messages))
             coalesced = compatible and all(type(h.get("coalesced_frame")) is int and h["coalesced_frame"] == 1
                                           for h, _ in messages)
+            pair_slot = same_node_pair and all(type(h.get(_PAIR_SLOT)) is int and h[_PAIR_SLOT] == 1
+                                               for h, _ in messages)
             flat = layout_id is not None and all(h.get("flat_frame_v1") == layout_id for h, _ in messages)
             thread_rates = multinode and self.dynamic and all(h.get("cpu_rate_v1") == layout_id for h, _ in messages)
             slow_probe = thread_rates and world_size >= 3 and all(
@@ -449,6 +490,7 @@ class HybridTrainer:
                 [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({_PAIR_SLOT: 1} if pair_slot else {}),
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
                         **({"slow_rank_probe_v1": layout_id} if slow_probe else {}),
                         **({"slow_rank_recovery_v1": layout_id} if recover else {}),
@@ -493,6 +535,8 @@ class HybridTrainer:
         self._cold_cpu = meta.get("cold_cpu")
         self._cold_fill_tail = meta.get("cold_fill_tail", False)
         self._caps = (None, None)
+        if pair_sizes is not None and type(meta.get(_PAIR_SLOT)) is int and meta[_PAIR_SLOT] == 1:
+            _, self._pair = _discover_host_memory(store, self.prefix, rank, world_size, *pair_sizes, pair=True)
         if meta.get("host_protocol"):
             weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
             grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
@@ -537,7 +581,8 @@ class HybridTrainer:
                                           and _native_tcp_connection(store, self.torch.distributed))
         self._publication_wake = False
         self._split_copy = (_m5_split_copy(self.torch)
-                            if rank == 0 and world_size > 2 and self.device.type == "mps" else None)
+                            if rank == 0 and self.device.type == "mps" and (world_size > 2 or self._pair is not None)
+                            else None)
 
     def _can_use_startup_codec(self):
         optimizer = self.optimizer
@@ -552,6 +597,7 @@ class HybridTrainer:
         error = None
         for cleanup in (self._weight_link.close if self._weight_link is not None else None,
                         self._local.close if self._local is not None else None,
+                        self._pair.close if self._pair is not None else None,
                         self._retire_bodies.retire if self.rank == 0 and self._retire_bodies is not None else None):
             if cleanup is not None:
                 try:
@@ -610,13 +656,17 @@ class HybridTrainer:
         base = f"{self.prefix}/{phase}"
         result_key = base + "/result"
         keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
-        put = self._flat_put if phase.isdecimal() else _put
+        step = phase.isdecimal()
+        put = self._flat_put if step else _put
+        pair = self._pair if step else None
         try:
             try:
                 mine = local()
             except Exception as exc:
                 mine = (dict(error=f"rank {self.rank}: {type(exc).__name__}: {exc}"), b"")
             if self.rank:
+                if pair is not None:
+                    mine = _pair_frame(pair, *mine)
                 put(self.store, f"{base}/rank{self.rank}", *mine)
                 init_sample = self._startup_sample if phase == "init" else None
                 if init_sample is not None:
@@ -626,6 +676,8 @@ class HybridTrainer:
                 status = self._ack_success
                 try:
                     if "error" not in meta:
+                        if pair is not None:
+                            data = _pair_payload(pair, meta, data, 0)
                         self._load(data)
                 except Exception as exc:
                     status = f"rank {self.rank} could not apply weights: {exc}".encode()
@@ -641,10 +693,15 @@ class HybridTrainer:
                     for header, _ in messages:
                         if "error" in header:
                             raise RuntimeError(header["error"])
+                    if pair is not None:
+                        header, data = messages[1]
+                        messages[1] = header, _pair_payload(pair, header, data, 1)
                     meta, data = combine(messages)
                 except Exception as exc:
                     meta, data = dict(error=f"{type(exc).__name__}: {exc}"), b""
                 if self.world_size > 1:
+                    if pair is not None:
+                        meta, data = _pair_frame(pair, meta, data)
                     chunks = put(self.store, result_key, meta, data)
             if keys:
                 if self.world_size == 2:
@@ -671,6 +728,9 @@ class HybridTrainer:
             return meta
         except BaseException:
             self._failed = True
+            if pair is not None:
+                with suppress(BaseException):
+                    self.close()
             raise
 
     def _sync(self):
@@ -725,6 +785,9 @@ class HybridTrainer:
             return counts
         except Exception:
             self._failed = True
+            if self._pair is not None:
+                with suppress(BaseException):
+                    self.close()
             raise
 
     def step(self, global_samples, compute_loss, *, microbatch_size=None, sequence_length=None,
@@ -1616,7 +1679,7 @@ def _offer(resources, size):
     return memory, descriptor
 
 
-def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False):
+def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False, pair=False):
     """Prove mutual access, map one bounded slot per local sender, agree or fall back."""
     control = f"{prefix}/host-memory-v1"
     keys = []
@@ -1641,7 +1704,11 @@ def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_by
                     handle.close()
             # A rank with no mappings uses the Store alone. Peers still have to
             # agree on every multi-rank group before sharing a slot.
-            groups = _groups(gather("visible", visible or [rank]), group_fallback=group_fallback)
+            rows = gather("visible", visible or [rank])
+            if pair:
+                groups = [[0, 1]] if rows == [[0, 1], [0, 1]] else None
+            else:
+                groups = _groups(rows, group_fallback=group_fallback)
         if groups is not None:
             members = next(row for row in groups if rank in row)
             descriptor = None

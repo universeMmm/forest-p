@@ -66,6 +66,16 @@ def model_source_sha256():
     return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
+_qkv_projection = getattr(forest_p, "qkv_projection", None)
+
+
+class _QKVLinear(nn.Linear):
+    def forward(self, input):
+        if self.bias is None and self.training and input.device.type == "mps":
+            return _qkv_projection(input, self.weight)
+        return super().forward(input)
+
+
 class DecoderBlock(nn.Module):
     def __init__(self, enabled, config=TINY, norm_layout="legacy"):
         super().__init__()
@@ -75,7 +85,8 @@ class DecoderBlock(nn.Module):
         self.standalone_norm = norm_layout in ("standalone", "combined")
         self.competitor_norm = None
         self.attention_norm = nn.RMSNorm(config.width, eps=EPS)
-        self.qkv = nn.Linear(config.width, config.width * 3, bias=False)
+        qkv_linear = _QKVLinear if enabled and _qkv_projection is not None and config == TINY else nn.Linear
+        self.qkv = qkv_linear(config.width, config.width * 3, bias=False)
         self.proj = nn.Linear(config.width, config.width, bias=False)
         self.ffn_norm_weight = nn.Parameter(torch.ones(config.width))
         self.ffn = nn.Sequential(

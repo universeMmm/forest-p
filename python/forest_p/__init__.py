@@ -13,12 +13,12 @@ from ._automatic_training import training_report
 
 if TYPE_CHECKING:
     import torch
-    from ._torch_ops import gelu_mlp, packed_causal_attention, residual_rms_norm, rms_norm
+    from ._torch_ops import gelu_mlp, packed_causal_attention, qkv_projection, residual_rms_norm, rms_norm
     device: torch.device | str
     environment: dict
 
 
-_OPERATORS = ("residual_rms_norm", "gelu_mlp", "packed_causal_attention", "rms_norm")
+_OPERATORS = ("residual_rms_norm", "gelu_mlp", "packed_causal_attention", "rms_norm", "qkv_projection")
 __all__ = ["device", "environment", "detect_environment", "backend_info", "select_device",
            "TrainingOrchestrator", "training_report", *_OPERATORS]
 

@@ -51,13 +51,14 @@ def _evaluation_boundary():
 
 # Register Metal dispatch only in a build of PyTorch that includes MPS.
 if torch.backends.mps.is_built():
-    from . import _mps, _mps_attention, _mps_attention_d16, _mps_mlp, _mps_plain_norm
+    from . import _mps, _mps_attention, _mps_attention_d16, _mps_mlp, _mps_plain_norm, _mps_qkv
 else:
     _mps = None
     _mps_attention = None
     _mps_attention_d16 = None
     _mps_mlp = None
     _mps_plain_norm = None
+    _mps_qkv = None
 
 
 if EXTENSION_LOADED:
@@ -88,6 +89,26 @@ def gelu_mlp(
         out, _, _ = torch.ops.forest_p.mps_gelu_mlp.default(x, up_weight, down_weight)
         return out
     return F.linear(F.gelu(F.linear(x, up_weight)), down_weight)
+
+
+def qkv_projection(
+    x: torch.Tensor,
+    weight: torch.Tensor,
+    *,
+    enabled: bool = True,
+) -> torch.Tensor:
+    """Apply a bias-free packed QKV projection with a weight of shape [3 * width, width].
+
+    On Apple M5, eligible eager FP32 training uses one Metal dispatch for the
+    input and weight gradients. The forward and other training configurations
+    use the native PyTorch linear operator.
+    """
+    if (enabled and _mps_qkv is not None and not torch.compiler.is_compiling()
+            and x.device.type == "mps"):
+        projected = _mps_qkv.project(x, weight)
+        if projected is not None:
+            return projected
+    return F.linear(x, weight)
 
 
 def packed_causal_attention(qkv: torch.Tensor, *, enabled: bool = True) -> torch.Tensor:
