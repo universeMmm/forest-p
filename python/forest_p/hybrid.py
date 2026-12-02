@@ -14,7 +14,7 @@ from pathlib import Path
 import struct
 import time
 
-from . import _warm_allocation
+from . import _uplink_dispatch, _warm_allocation
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
 from ._startup_link import (
@@ -28,6 +28,10 @@ _CHUNK = 1024 * 1024
 _MAX_INLINE_VALUE = 4 * 1024 * 1024  # Entire Store value, including the tag and JSON.
 # Smallest full model state in the acceptance workload with a repeatable large-transfer gain.
 _MIN_HOST_STATE_BYTES = 285_712
+_UPLINK_SAMPLE = "uplink_sample_v1"
+_UPLINK_PLAN = "uplink_plan_v1"
+_UPLINK_COUNTS = "uplink_counts_v1"
+_UPLINK_WAKE = "uplink_wake_v1"
 
 
 def _cpu_capacity(threads):
@@ -301,7 +305,7 @@ class HybridTrainer:
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
-                 _retire_body_owner=None):
+                 _retire_body_owner=None, _native_libuv=False):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -332,6 +336,19 @@ class HybridTrainer:
 
         self._groups = self._local = self._weight_link = None
         self._retire_body_owner = self._retire_bodies = None
+        self._uplink_bytes = 0
+        self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
+        self._uplink_wake = False
+        uplink_groups, uplink_bytes = None, 0
+        if (multinode and world_size >= 3 and self.dynamic and _native_libuv is True and proposed_owner is None
+                and _native_tcp_connection(store, self.torch.distributed)):
+            uplink_bytes = sum(p.numel() * 4 for p in self._trainable)
+            if _uplink_dispatch.supported_size(uplink_bytes):
+                members = {}
+                for i, node in enumerate(nodes):
+                    members.setdefault(node, []).append(i)
+                if 2 <= len(members) <= 3:
+                    uplink_groups = list(members.values())
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
@@ -371,6 +388,8 @@ class HybridTrainer:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
                 info["group_fallback"] = 1
+                if uplink_groups is not None:
+                    info[_uplink_dispatch.CAPABILITY] = _uplink_dispatch.VERSION
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
             if (info["host_protocol"] and nodes is None) or multinode:
@@ -426,6 +445,8 @@ class HybridTrainer:
                 h.get("retire_body_v1") == retirement_offer for h, _ in messages)
             startup_codec = compatible and layout_id is not None and all(
                 h.get(_STARTUP_CODEC) == layout_id for h, _ in messages)
+            uplink = compatible and slow_probe and uplink_groups is not None and _uplink_dispatch.negotiate(
+                [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
@@ -435,6 +456,7 @@ class HybridTrainer:
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
                         **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
+                        **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
@@ -500,6 +522,16 @@ class HybridTrainer:
                 self._group_gradient_put = _put_coalesced if self._coalesced_frame else _put
                 # WeightLink uses public chunk download observations even for compressed weights.
                 self._group_weight_put = self._group_gradient_put if self._weight_link is None else _put
+                if (uplink_groups == self._groups
+                        and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
+                        and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
+                    self._uplink_bytes = uplink_bytes
+                    if rank == 0:
+                        self._uplink_dispatcher = _uplink_dispatch.Dispatch(self._groups, uplink_bytes,
+                                                                          verified_native=True)
+                    elif rank == self._leader:
+                        self._uplink_sender = _uplink_dispatch.Sender(uplink_bytes, verified_native=True,
+                                                                      dual=len(self._groups) == 3)
         self._observe_root_publication = (rank == 0 and self._retire_body_owner is not None
                                           and self._weight_link is not None
                                           and _native_tcp_connection(store, self.torch.distributed))
@@ -731,6 +763,12 @@ class HybridTrainer:
             planned = pending.for_step(index, global_samples, sequence_length, microbatch_size)
             if planned is not None:
                 counts = planned
+        pending_uplink = self._pending_uplink
+        if pending_uplink is not None:
+            phase, total, planned_caps, planned_counts = pending_uplink
+            if (valid and index == phase and global_samples == total and type(microbatch_size) is int
+                    and microbatch_size == planned_caps[self.rank]):
+                counts = list(planned_counts)
 
         self._host_counts = counts
         planner = self._warm_tail if sequence_length is not None and microbatch_size is not None else None
@@ -828,6 +866,8 @@ class HybridTrainer:
                           and sequence_length <= sys.maxsize else None)
                 head[warm_key] = _warm_allocation.offer(counts, sequence_length, microbatch_size,
                                                        next_sequence_length, widths)
+            if pending_uplink is not None:
+                head[_UPLINK_COUNTS] = counts
             return head, payload
 
         def reduce(messages):
@@ -867,6 +907,7 @@ class HybridTrainer:
 
         record = self._exchange(str(index), compute, reduce)
         warm = record.pop(warm_key, None)
+        uplink = record.pop(_UPLINK_PLAN, None)
         if executed_widths:
             planner.observe(sequence_length, executed_widths)
         if warm is not None and warm["observed_widths"]:
@@ -889,6 +930,7 @@ class HybridTrainer:
                 self._observed[i] = True
         next_counts = self._plan(global_samples, index+1)
         ordinary_dispatch = True
+        caps = None
         if self._slow_probe_enabled:
             caps = record.pop("probe_caps", None)
             if not isinstance(caps, list):
@@ -910,6 +952,7 @@ class HybridTrainer:
                                              caps=caps, public_next=next_counts)
             next_counts = list(decision.next_counts)
             ordinary_dispatch = decision.action == "public" and decision.state.probe is None
+        self._pending_uplink = None
         self._pending_warm_allocation = None
         if ordinary_dispatch and warm is not None and warm["next_length"] is not None:
             length, cap = warm["next_length"], warm["cap"]
@@ -920,6 +963,17 @@ class HybridTrainer:
                                                                          replacement)
                 record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=cap)
                 next_counts = list(replacement)
+        if uplink is not None:
+            delays, early_group = uplink
+            before = next_counts
+            if (ordinary_dispatch and self._pending_warm_allocation is None
+                    and self._slow_probe_state.recovery is None and caps is not None and any(delays)):
+                next_counts = _uplink_dispatch.apply(global_samples, index + 1, self._rates, self._groups,
+                                                       delays, before, caps)
+                if next_counts != before:
+                    self._pending_uplink = index + 1, global_samples, tuple(caps), tuple(next_counts)
+            record["uplink_dispatch"] = dict(delays_s=delays, early_group=early_group, ordinary=before,
+                                              applied=self._pending_uplink is not None)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
@@ -1033,6 +1087,9 @@ class HybridTrainer:
         for _, (head, _) in messages:
             if "error" in head:
                 raise RuntimeError(head["error"])
+        pending_uplink = self._pending_uplink is not None
+        if pending_uplink and any(head.get(_UPLINK_COUNTS) != self._host_counts for _, (head, _) in messages):
+            raise ValueError("Workers disagree on the uplink sample plan")
         first = messages[0][1][0]
         total, trainable = first["total"], first["trainable"]
         records, parts, resets = [], [], []
@@ -1050,6 +1107,8 @@ class HybridTrainer:
         key = _warm_allocation.CAPABILITY
         if any(key in h for _, (h, _) in messages):
             header[key] = [h.get(key) for _, (h, _) in messages]
+        if pending_uplink:
+            header[_UPLINK_COUNTS] = self._host_counts
         if resets:
             header["changed_cpu_teams"] = resets
         return header, weighted if self.rank == 0 else _tensor_bytes(weighted)
@@ -1068,12 +1127,15 @@ class HybridTrainer:
             caps = [None] * self.world_size
         warm_key = _warm_allocation.CAPABILITY
         warm_offers = [None] * self.world_size if getattr(self, "_warm_allocation_rank", None) is not None else None
+        pending_uplink = getattr(self, "_pending_uplink", None) is not None
         flat_bytes = host_bytes = remote_members = 0
         for group_index, ((h, data), members) in enumerate(zip(reports, self._groups)):
             if h["total"] != total or h["trainable"] != ref["trainable"]:
                 raise ValueError("Workers disagree on batch size or trainable parameters")
             if [entry[0] for entry in h["members"]] != members:
                 raise ValueError("Unexpected hybrid host membership")
+            if pending_uplink and h.get(_UPLINK_COUNTS) != counts:
+                raise ValueError("Workers disagree on the uplink sample plan")
             if self._slow_probe_enabled:
                 group_caps = h.get("probe_caps")
                 if isinstance(group_caps, list) and len(group_caps) == len(members):
@@ -1140,6 +1202,31 @@ class HybridTrainer:
             message = f"rank {self.rank} failed to read data from rank {sender}: {type(exc).__name__}: {exc}"
             return {"error": message}, b""
 
+    def _full_uplink(self, header, payload):
+        return (len(payload) == self._uplink_bytes and header.get("total", 0) >= self.world_size
+                and bool(header.get("mask")) and all(used is True for used in header["mask"])
+                and all(n > 0 for _, n, *_ in header["members"])
+                and all(type(cap) is int and cap > 0 for cap in header["probe_caps"]))
+
+    def _publish_uplink(self, key, header, payload, phase):
+        sender = self._uplink_sender
+        full_raw = self._full_uplink(header, payload)
+        if full_raw:
+            offer = sender.offer(phase)
+            if offer is not None:
+                header[_UPLINK_SAMPLE] = offer
+        started = time.perf_counter() if full_raw and sender.due(phase, wake=self._uplink_wake) else None
+        self._group_gradient_put(self.store, key, header, payload)
+        if started is not None:
+            try:
+                present = self.store.check([key])
+            except (RuntimeError, OSError):
+                present = None
+            if type(present) is bool:
+                # False also confirms ordered execution when the reader retired the key.
+                return full_raw, _uplink_dispatch.Receipt(phase, len(payload), time.perf_counter() - started)
+        return full_raw, None
+
     def _exchange_grouped(self, phase, local):
         base = f"{self.prefix}/{phase}"
         result_key = base + "/result"
@@ -1152,6 +1239,10 @@ class HybridTrainer:
         delegate = False
         seen_for_cleanup = failure = None
         publication = control_s = publication_started = next_publication_wake = None
+        dispatcher, sender = self._uplink_dispatcher, self._uplink_sender
+        uplink_phase = int(phase) if dispatcher is not None or sender is not None else None
+        root_started = time.perf_counter() if dispatcher is not None else None
+        uplink_decision = uplink_sample = uplink_published = None
         try:
             try:
                 mine = local()
@@ -1182,7 +1273,11 @@ class HybridTrainer:
                                 packed = (dict(error=f"host leader {self.rank} could not retire numeric frames: {exc}"), b"")
                     if link is not None and "error" not in packed[0]:
                         packed[0]["weight_offer"] = link.offer()
-                    self._group_gradient_put(self.store, f"{base}/host{self.rank}", *packed)
+                    key = f"{base}/host{self.rank}"
+                    if sender is None:
+                        self._group_gradient_put(self.store, key, *packed)
+                    else:
+                        full_raw, uplink_sample = self._publish_uplink(key, *packed, uplink_phase)
                     try:
                         if link is None:
                             meta, weights, result_count = _get(self.store, result_key, None, phase)
@@ -1203,6 +1298,8 @@ class HybridTrainer:
                     for members in self._groups[1:]:
                         key = f"{base}/host{members[0]}"
                         h, data, nchunks = _get(self.store, key)
+                        if dispatcher is not None and members is self._groups[-1]:
+                            gradient_done = time.perf_counter()
                         if counts is None:
                             _delete(self.store, key, nchunks)
                         else:
@@ -1217,6 +1314,19 @@ class HybridTrainer:
                         reports.append((h, data))
                     try:
                         meta, weights = self._finish_groups(reports)
+                        if dispatcher is not None:
+                            compute_s = max(meta["times_s"])
+                            gradient_s = gradient_done - root_started - compute_s
+                            probe = self._slow_probe_state
+                            uplink_decision = dispatcher.prepare(
+                                uplink_phase, [h.get(_UPLINK_SAMPLE) for h, _ in reports[1:]],
+                                [self._full_uplink(h, data) for h, data in reports[1:]],
+                                prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
+                                precedence=bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams")))
+                            if any(uplink_decision.delays):
+                                meta[_UPLINK_PLAN] = [list(uplink_decision.delays), uplink_decision.early]
+                            if len(self._groups) == 3 and _uplink_dispatch.needs_dual_sample(gradient_s, compute_s):
+                                meta[_UPLINK_WAKE] = True
                     except Exception as e:
                         meta, weights = dict(error=f"{type(e).__name__}: {e}"), b""
                     if len(self._groups) > 1:
@@ -1244,6 +1354,8 @@ class HybridTrainer:
                             check_due = self._publication_wake and link.publication_probe_due(phase, len(wire))
                             publication_started = time.perf_counter()
                         global_chunks = self._group_weight_put(self.store, result_key, wire_header, wire)
+                        if uplink_decision is not None:
+                            uplink_published = time.perf_counter()
                         if observe_raw and check_due:
                             try:
                                 present = self.store.check([result_key])
@@ -1325,6 +1437,15 @@ class HybridTrainer:
                 if publication is not None:
                     byte_count, confirmed_s = publication
                     link.observed_publication(phase, byte_count, confirmed_s, control_s)
+            wake = meta.pop(_UPLINK_WAKE, False)
+            if sender is not None:
+                compute = max(meta["times_s"]) if uplink_sample is not None else None
+                sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake)
+                self._uplink_wake = wake is True
+            if uplink_decision is not None:
+                dispatcher.commit(uplink_decision)
+                self._uplink_clock = _uplink_dispatch.RootClock(uplink_phase, compute_s, gradient_s,
+                                                               time.perf_counter() - uplink_published)
             return meta
         except BaseException as exc:
             if owner is None:

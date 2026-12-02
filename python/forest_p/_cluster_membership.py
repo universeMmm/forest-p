@@ -1,6 +1,6 @@
 """Discover a host's training devices and assign one global process rank per device."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import re
 import socket
@@ -23,6 +23,7 @@ class ClusterMembership:
     num_nodes: int
     node_rank: int
     ranks: tuple[ClusterRank, ...]
+    _native_libuv: bool = field(default=False, kw_only=True, repr=False, compare=False)
 
     @property
     def world_size(self):
@@ -109,7 +110,7 @@ def _layout(first, read):
 
 
 def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
-                     devices=None, host: str | None = None) -> ClusterMembership:
+                     devices=None, host: str | None = None, _managed_libuv=None) -> ClusterMembership:
     """Call once on each host, before starting its device workers, using a fresh session prefix.
 
     The first arrival coordinates admission. All advertised nodes confirm the same ordered manifest.
@@ -126,6 +127,10 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
         store.set(stem + key, json.dumps(value, allow_nan=False, separators=(",", ":")).encode())
 
     offer = _offer(num_nodes, node_rank, devices, host)
+    if type(_managed_libuv) is bool and "error" not in offer:
+        offer["managed_store_v1"] = True
+        if node_rank == 0:
+            offer["owner_libuv"] = _managed_libuv
     ticket = store.add(stem + "arrivals", 1)
     if ticket == 1:
         write("offer/1", offer)
@@ -163,4 +168,7 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
     for entry in nodes:
         for local_rank, device in enumerate(entry["devices"]):
             lanes.append(ClusterRank(len(lanes), local_rank, entry["node_rank"], entry["host"], device))
-    return ClusterMembership(len(nodes), node_rank, tuple(lanes))
+    native_libuv = (len(nodes) > 1 and nodes[0].get("owner_libuv") is True
+                    and all(node.get("managed_store_v1") is True for node in nodes)
+                    and all("owner_libuv" not in node for node in nodes[1:]))
+    return ClusterMembership(len(nodes), node_rank, tuple(lanes), _native_libuv=native_libuv)

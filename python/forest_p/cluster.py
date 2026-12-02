@@ -118,13 +118,48 @@ class ClusterContext:
             nodes = ()  # Without a consistent membership, keep the public flat framing.
         trainer = HybridTrainer(model, optimizer, self.store, rank=self.rank, world_size=self.world_size,
                                 device=self.device, prefix=prefix, dynamic=dynamic, _cluster_nodes=nodes,
-                                _retire_body_owner=self._retire_body_owner)
+                                _retire_body_owner=self._retire_body_owner, _native_libuv=self.membership._native_libuv)
         if self._cpu_thread_budget is not None:
             trainer._worker_cpu_budget = self._cpu_thread_budget
         if self._retirement_flushes is not None and trainer._retire_bodies is not None:
             # Retain only the Store cleanup, so dropping a trainer releases its model.
             self._retirement_flushes.append(trainer._retire_bodies.retire)
         return trainer
+
+
+# These exact TCPStore constructor checks occur before native socket adoption.
+# PyTorch 2.4 uses "build without" and "an listen fd" in its diagnostics.
+_LIBUV_PRE_ADOPTION_ERRORS = frozenset((
+    "use_libuv was requested but PyTorch was build without libuv support",
+    "use_libuv was requested but PyTorch was built without libuv support",
+    "use_libuv was requested but PyTorch was built without libuv support, run with USE_LIBUV=0 to disable it.",
+    "The libuv TCPStore backend does not support initialization with an listen fd. "
+    'Please switch to the legacy TCPStore by setting environment variable USE_LIBUV to "0".',
+))
+
+
+def _managed_server(dist, listener, address, port, timeout, prefer_libuv):
+    if prefer_libuv:
+        deadline = time.monotonic() + timeout.total_seconds()
+        # Retain Python ownership *only* on an explicit pre-adoption rejection.
+        # For every other result native code may have adopted or closed this fd.
+        rejected = False
+        try:
+            return dist.TCPStore(address, port, None, True, timeout, wait_for_workers=False,
+                                 use_libuv=True, master_listen_fd=listener.fileno())
+        except RuntimeError as exc:
+            rejected = str(exc) in _LIBUV_PRE_ADOPTION_ERRORS
+            if not rejected:
+                raise
+        finally:
+            if not rejected:
+                listener.detach()
+        remaining = deadline - time.monotonic()
+        if remaining < .001:
+            raise TimeoutError("Managed Store startup deadline expired")
+        timeout = timedelta(seconds=remaining)
+    return dist.TCPStore(address, port, None, True, timeout, wait_for_workers=False,
+                         use_libuv=False, master_listen_fd=listener.detach())
 
 
 def _open_store(dist, store, num_nodes, node_rank, address, port, timeout):
@@ -154,8 +189,7 @@ def _open_store(dist, store, num_nodes, node_rank, address, port, timeout):
                 listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             listener.bind(bind_address)
             port = listener.getsockname()[1]
-            server = dist.TCPStore(address, port, None, True, timeout, wait_for_workers=False,
-                                   use_libuv=False, master_listen_fd=listener.detach())
+            server = _managed_server(dist, listener, address, port, timeout, os.name == "posix" and num_nodes > 1)
         return server, _Endpoint("tcp", address, port)
     endpoint = _Endpoint("tcp", address, port)
     return endpoint.connect(dist, timeout), endpoint
@@ -278,7 +312,15 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     conn, endpoint = _open_store(dist, store, num_nodes, node_rank, master_addr, master_port,
                                  timedelta(seconds=timeout_seconds))
     scope = dist.PrefixStore(prefix, conn)
-    membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host)
+    # Only this managed node-zero connection is a server object. Reconnected
+    # clients report their own configured backend even when the server differs.
+    owner_libuv = None
+    if store is None and num_nodes > 1 and endpoint.kind == "tcp":
+        owner_libuv = (node_rank == 0 and os.name == "posix" and type(conn) is dist.TCPStore
+                       and conn.port == endpoint.port
+                       and getattr(conn, "libuvBackend", None) is True)
+    membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host,
+                                  _managed_libuv=owner_libuv)
     spawn = multiprocessing.get_context("spawn")
     processes = []
     await_failure_readers = False
