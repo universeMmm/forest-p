@@ -14,7 +14,7 @@ from pathlib import Path
 import struct
 import time
 
-from . import _uplink_dispatch, _warm_allocation
+from . import _gradient_uplink, _uplink_dispatch, _warm_allocation
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
 from ._startup_link import (
@@ -326,6 +326,8 @@ class HybridTrainer:
     Move each model to its local device before constructing its optimizer. Rank 0
     owns the optimizer and broadcasts parameters and registered buffers after each
     update; other ranks may pass optimizer=None. Gradients are reduced in FP32.
+    With approximate_gradients enabled, compatible workers can send a rounded
+    BF16 representation across a previously measured slow grouped uplink.
     The loss callback returns the mean of per-sample losses over its assigned
     slice. Batch-coupled objectives and global BatchNorm statistics require their
     own cross-shard implementation. Registered buffers use rank 0's local state.
@@ -334,7 +336,7 @@ class HybridTrainer:
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
-                 _retire_body_owner=None, _native_libuv=False, approximate_weights=False):
+                 _retire_body_owner=None, _native_libuv=False, approximate_weights=False, approximate_gradients=False):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -365,6 +367,7 @@ class HybridTrainer:
 
         self._groups = self._local = self._weight_link = self._pair = None
         self._block8_active = False
+        self._gradient_grant = None
         self._retire_body_owner = self._retire_bodies = None
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
@@ -379,6 +382,10 @@ class HybridTrainer:
                     members.setdefault(node, []).append(i)
                 if 2 <= len(members) <= 3:
                     uplink_groups = list(members.values())
+        gradient_backend = None
+        if (approximate_gradients is True and uplink_groups is not None and len(uplink_groups) == 2
+                and all(p.dtype == self.torch.float32 for p in self._trainable)):
+            gradient_backend = _gradient_uplink.array_backend()
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
@@ -431,6 +438,8 @@ class HybridTrainer:
                 info["group_fallback"] = 1
                 if uplink_groups is not None:
                     info[_uplink_dispatch.CAPABILITY] = _uplink_dispatch.VERSION
+                if gradient_backend is not None:
+                    info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
             if (info["host_protocol"] and nodes is None) or multinode:
@@ -495,6 +504,9 @@ class HybridTrainer:
                 h.get(_quantized_weight.CAPABILITY) == layout_id for h, _ in messages)
             uplink = compatible and slow_probe and uplink_groups is not None and _uplink_dispatch.negotiate(
                 [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
+            gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
+                _gradient_uplink.matches(h.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes)
+                for h, _ in messages))
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
                         **({_PAIR_SLOT: 1} if pair_slot else {}),
@@ -507,6 +519,8 @@ class HybridTrainer:
                         **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
                         **({_quantized_weight.CAPABILITY: layout_id} if block8_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
+                        **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
+                           if gradient_bf16 else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
@@ -585,6 +599,14 @@ class HybridTrainer:
                         and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
                         and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
                     self._uplink_bytes = uplink_bytes
+                    if gradient_backend is not None and _gradient_uplink.matches(
+                            meta.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes):
+                        self._gradient_grant = _gradient_uplink.Grant()
+                        self._gradient_backend = gradient_backend
+                        self._gradient_trainable = tuple(p.requires_grad for p in model.parameters())
+                        self._gradient_mask_size = len(self._trainable)
+                        self._gradient_receipt = self._gradient_previous = None
+                        self._gradient_cost = _gradient_uplink.Cost()
                     if rank == 0:
                         self._uplink_dispatcher = _uplink_dispatch.Dispatch(self._groups, uplink_bytes,
                                                                           verified_native=True)
@@ -1186,6 +1208,11 @@ class HybridTrainer:
             parts.append((h["mask"], data, h["n"] / total if total else 0.))
         mask, weighted = self._sum_gradients(parts)
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if self._gradient_grant is not None:
+            header[_gradient_uplink.COMPLETE] = all(
+                h["n"] > 0 and len(data) == self._uplink_bytes
+                and _gradient_uplink.complete_mask(h["mask"], self._gradient_mask_size)
+                for _, (h, data) in messages)
         if self._block8_active and total:
             header[_quantized_weight.STEP_ELIGIBLE] = all(
                 h.get(_quantized_weight.STEP_ELIGIBLE) is True for _, (h, _) in messages)
@@ -1290,29 +1317,78 @@ class HybridTrainer:
             return {"error": message}, b""
 
     def _full_uplink(self, header, payload):
-        return (len(payload) == self._uplink_bytes and header.get("total", 0) >= self.world_size
+        return (_gradient_uplink.MARKER not in header
+                and len(payload) == self._uplink_bytes and header.get("total", 0) >= self.world_size
                 and bool(header.get("mask")) and all(used is True for used in header["mask"])
                 and all(n > 0 for _, n, *_ in header["members"])
                 and all(type(cap) is int and cap > 0 for cap in header["probe_caps"]))
 
+    def _gradient_complete(self, header):
+        members = header.get("members")
+        return (header.get(_gradient_uplink.COMPLETE) is True
+                and _gradient_uplink.matching_trainable(header.get("trainable"), self._gradient_trainable)
+                and _gradient_uplink.complete_mask(header.get("mask"), self._gradient_mask_size)
+                and type(members) is list and bool(members)
+                and all(type(entry) in (list, tuple) and len(entry) == 5
+                        and type(entry[1]) is int and entry[1] > 0 and type(entry[4]) is int
+                        and entry[4] == self._uplink_bytes for entry in members))
+
+    def _receive_gradient(self, reports, phase):
+        header, payload = reports[1]
+        remote = self._groups[1][0]
+        wire = dict(rank=remote, mode="raw-fp32", bytes=len(payload), decoded_bytes=len(payload))
+        if _gradient_uplink.MARKER in header:
+            marker = header[_gradient_uplink.MARKER]
+            if (type(marker) is not int or marker != phase or not self._gradient_grant.allows(phase)
+                    or _UPLINK_SAMPLE in header or not self._gradient_complete(header)):
+                raise ValueError("Unnegotiated or ineligible grouped BF16 gradient")
+            decoded, checksum = _gradient_uplink.decode(
+                self._gradient_backend, phase, remote, self._uplink_bytes, payload)
+            reports[1] = header, decoded
+            wire.update(mode="bf16", decoded_bytes=len(decoded), checksum=checksum)
+        return wire
+
     def _publish_uplink(self, key, header, payload, phase):
         sender = self._uplink_sender
         full_raw = self._full_uplink(header, payload)
+        grant = self._gradient_grant
+        if grant is not None and self._gradient_receipt is not None and "error" not in header:
+            header[_gradient_uplink.RECEIPT] = self._gradient_receipt.to_wire()
+        if (grant is not None and grant.allows(phase) and full_raw and self._gradient_complete(header)
+                and not header.get("changed_cpu_teams")):
+            sample = grant.samples(phase)
+            encode_started = time.perf_counter() if sample else None
+            try:
+                encoded = _gradient_uplink.encode(self._gradient_backend, phase, self.rank, payload)
+            except (MemoryError, ValueError, OSError, ArithmeticError):
+                pass  # Keep the ordinary RAW frame when BF16 conversion is unavailable for it.
+            else:
+                header[_gradient_uplink.MARKER] = phase
+                started = time.perf_counter() if sample else None
+                self._group_gradient_put(self.store, key, header, encoded)
+                confirmed = self._confirmed_upload(key, started)
+                measurement = None if confirmed is None else _gradient_uplink.Receipt(
+                    phase, len(encoded), _gradient_uplink.body_seal(encoded), started-encode_started, confirmed)
+                return False, None, True, measurement
         if full_raw:
             offer = sender.offer(phase)
             if offer is not None:
                 header[_UPLINK_SAMPLE] = offer
         started = time.perf_counter() if full_raw and sender.due(phase, wake=self._uplink_wake) else None
         self._group_gradient_put(self.store, key, header, payload)
-        if started is not None:
-            try:
-                present = self.store.check([key])
-            except (RuntimeError, OSError):
-                present = None
-            if type(present) is bool:
-                # False also confirms ordered execution when the reader retired the key.
-                return full_raw, _uplink_dispatch.Receipt(phase, len(payload), time.perf_counter() - started)
-        return full_raw, None
+        confirmed = self._confirmed_upload(key, started)
+        receipt = None if confirmed is None else _uplink_dispatch.Receipt(phase, len(payload), confirmed)
+        return full_raw, receipt, False, None
+
+    def _confirmed_upload(self, key, started):
+        if started is None:
+            return None
+        try:
+            present = self.store.check([key])
+        except (RuntimeError, OSError):
+            return None
+        # False also confirms ordered execution when the reader retired the key.
+        return time.perf_counter() - started if type(present) is bool else None
 
     def _exchange_grouped(self, phase, local):
         base = f"{self.prefix}/{phase}"
@@ -1330,6 +1406,8 @@ class HybridTrainer:
         uplink_phase = int(phase) if dispatcher is not None or sender is not None else None
         root_started = time.perf_counter() if dispatcher is not None else None
         uplink_decision = uplink_sample = uplink_published = None
+        gradient_grant, next_grant = self._gradient_grant, None
+        uplink_compressed, bf16_sample = False, None
         try:
             try:
                 mine = local()
@@ -1364,7 +1442,8 @@ class HybridTrainer:
                     if sender is None:
                         self._group_gradient_put(self.store, key, *packed)
                     else:
-                        full_raw, uplink_sample = self._publish_uplink(key, *packed, uplink_phase)
+                        full_raw, uplink_sample, uplink_compressed, bf16_sample = self._publish_uplink(
+                            key, *packed, uplink_phase)
                     try:
                         if link is None:
                             meta, weights, result_count = _get(self.store, result_key, None, phase)
@@ -1400,17 +1479,45 @@ class HybridTrainer:
                                         h, data = {"error": str(exc)}, b""
                         reports.append((h, data))
                     try:
+                        if gradient_grant is not None:
+                            gradient_wire = self._receive_gradient(reports, uplink_phase)
+                            uplink_compressed = gradient_wire["mode"] == "bf16"
+                            observed = _gradient_uplink.read_receipt(
+                                reports[1][0].get(_gradient_uplink.RECEIPT), uplink_phase, self._gradient_previous)
+                            bf16_cost = self._gradient_cost.observe(observed)
+                        elif any(_gradient_uplink.MARKER in h for h, _ in reports[1:]):
+                            raise ValueError("Unnegotiated grouped BF16 gradient")
                         meta, weights = self._finish_groups(reports)
                         if dispatcher is not None:
                             compute_s = max(meta["times_s"])
                             gradient_s = gradient_done - root_started - compute_s
                             probe = self._slow_probe_state
+                            precedence = bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams"))
+                            full_raw_hosts = [self._full_uplink(h, data) for h, data in reports[1:]]
                             uplink_decision = dispatcher.prepare(
                                 uplink_phase, [h.get(_UPLINK_SAMPLE) for h, _ in reports[1:]],
-                                [self._full_uplink(h, data) for h, data in reports[1:]],
+                                full_raw_hosts,
                                 prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
-                                precedence=bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams")))
-                            if any(uplink_decision.delays):
+                                precedence=precedence, compressed=uplink_compressed)
+                            if gradient_grant is not None:
+                                eligible = (not precedence and (uplink_compressed or full_raw_hosts[0])
+                                            and all(self._gradient_complete(h) for h, _ in reports))
+                                next_grant = gradient_grant.next(
+                                    uplink_phase, sent_bf16=uplink_compressed,
+                                    eligible=eligible, confirmed_slow=uplink_decision.confirmed_slow)
+                                budget = _gradient_uplink.budget(
+                                    uplink_phase, next_grant, bf16_cost, dispatcher.single_raw,
+                                    uplink_decision.single_raw, uplink_decision, compressed=uplink_compressed,
+                                    expiring=gradient_grant.remaining == 1, compute_s=compute_s, eligible=eligible)
+                                meta[_gradient_uplink.GRANT] = next_grant.to_wire()
+                                meta["gradient_wire"] = [gradient_wire]
+                                meta["transport"]["remote_gradient_payload_bytes"] = gradient_wire["bytes"]
+                                if budget is not None:
+                                    early = uplink_decision.early if budget.source == "native_raw" else None
+                                    meta[_UPLINK_PLAN] = [[0., budget.seconds], early]
+                                    meta["gradient_budget"] = dict(mode=budget.mode, source_phase=budget.phase,
+                                                                   source=budget.source, seconds=budget.seconds)
+                            elif any(uplink_decision.delays):
                                 meta[_UPLINK_PLAN] = [list(uplink_decision.delays), uplink_decision.early]
                             if len(self._groups) == 3 and _uplink_dispatch.needs_dual_sample(gradient_s, compute_s):
                                 meta[_UPLINK_WAKE] = True
@@ -1471,6 +1578,11 @@ class HybridTrainer:
 
             # Keep the baseline's global application acknowledgement and terminal errors.
             ack_keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
+            if gradient_grant is not None and "error" not in meta:
+                try:
+                    next_grant = gradient_grant.accept(int(phase), meta.pop(_gradient_uplink.GRANT, None))
+                except ValueError as exc:
+                    meta, weights = {"error": f"rank {self.rank} could not accept the next gradient grant: {exc}"}, b""
             if owner is not None:
                 failure = meta.get("error")
             if self.rank:
@@ -1542,12 +1654,21 @@ class HybridTrainer:
             wake = meta.pop(_UPLINK_WAKE, False)
             if sender is not None:
                 compute = max(meta["times_s"]) if uplink_sample is not None else None
-                sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake)
+                sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake,
+                              compressed=uplink_compressed)
                 self._uplink_wake = wake is True
             if uplink_decision is not None:
                 dispatcher.commit(uplink_decision)
-                self._uplink_clock = _uplink_dispatch.RootClock(uplink_phase, compute_s, gradient_s,
-                                                               time.perf_counter() - uplink_published)
+                self._uplink_clock = (None if uplink_compressed else _uplink_dispatch.RootClock(
+                    uplink_phase, compute_s, gradient_s, time.perf_counter() - uplink_published))
+            if next_grant is not None:
+                self._gradient_grant = next_grant
+                if sender is not None:
+                    self._gradient_receipt = bf16_sample
+                if dispatcher is not None:
+                    self._gradient_previous = ((uplink_phase, gradient_wire["bytes"], gradient_wire["checksum"])
+                                               if uplink_compressed and gradient_grant.samples(uplink_phase) else None)
+                    self._gradient_cost = bf16_cost
             return meta
         except BaseException as exc:
             if owner is None:

@@ -135,10 +135,16 @@ class Sender:
     def offer(self, phase):
         return self._receipt.to_wire() if _phase(phase) and phase == self._phase + 1 and self._receipt else None
 
-    def commit(self, phase, receipt, compute_s, *, full_raw=True, wake=False):
+    def commit(self, phase, receipt, compute_s, *, full_raw=True, wake=False, compressed=False):
         """Call only after the ordinary application acknowledgement succeeds."""
         if not _phase(phase) or phase != self._phase + 1:
             raise ValueError("Out of order grouped uplink sender commit")
+        if compressed:
+            if self._fast_interval != 3 or full_raw is not False or receipt is not None:
+                raise ValueError("Compressed grouped upload cannot confirm a raw transfer")
+            # A deliberate BF16 upload carries no raw sample. Keep the raw probe cadence.
+            self._receipt, self._phase = None, phase
+            return
         if full_raw is not True or receipt is not None and not _receipt_ok(receipt, phase, self.raw_bytes):
             self._state = _Estimate()
             receipt = None
@@ -214,6 +220,15 @@ class Decision:
     _fast: tuple[Receipt, RootClock] | None = field(repr=False)
     _owner: object = field(repr=False, compare=False)
 
+    @property
+    def confirmed_slow(self):
+        return (len(self._states) == 1 and self._states[0].slow
+                and self._states[0].phase == self.phase - 1)
+
+    @property
+    def single_raw(self):
+        return self._states[0]
+
 
 class Dispatch:
     """Bounded root policy for one or two remote representatives."""
@@ -229,12 +244,18 @@ class Dispatch:
         self._phase = -1
         self._owner = object()
 
-    def prepare(self, phase, offers, full_raw, *, prior_clock, compute_s, gradient_residual_s, precedence=False):
+    def prepare(self, phase, offers, full_raw, *, prior_clock, compute_s, gradient_residual_s, precedence=False,
+                compressed=False):
         """Stage this result's next-step budget. Do not advance memory before all ACKs."""
         if not _phase(phase) or phase != self._phase + 1:
             raise ValueError("Out of order grouped uplink dispatch")
         if len(offers) != len(self._states) or len(full_raw) != len(self._states):
             raise ValueError("Unexpected grouped uplink representative count")
+        if compressed:
+            if len(self._states) != 1 or full_raw[0] is not False or offers[0] is not None:
+                raise ValueError("Compressed grouped upload cannot confirm a raw transfer")
+            # Preserve the raw estimates but omit a new budget and discard the fast baseline.
+            return Decision(phase, (0., 0.), None, self._states, None, self._owner)
         previous = phase - 1
         previous_compute = _clock_compute(prior_clock, previous)
         receipts, states = [], []
@@ -262,6 +283,10 @@ class Dispatch:
                 or decision.phase != self._phase + 1):
             raise ValueError("Out of order grouped uplink decision commit")
         self._states, self._fast, self._phase = decision._states, decision._fast, decision.phase
+
+    @property
+    def single_raw(self):
+        return self._states[0]
 
 
 def _within_limits(total, phase, rates, floors, capacities):
