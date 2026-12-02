@@ -48,6 +48,23 @@ def sync(device):
         torch.mps.synchronize()
 
 
+def _mps_attention_operator(qkv):
+    for suffix in ("", "_d16"):
+        module = "forest_p._mps_attention" + suffix
+        try:
+            attention = import_module(module)
+        except ModuleNotFoundError as exc:
+            if exc.name != module:
+                raise
+            continue  # Previous wheels can lack one or both Metal routes.
+        if attention.supports(qkv):
+            s512_training = getattr(attention, "s512_training", None)
+            if s512_training is not None and s512_training(qkv):
+                suffix = "_s512"
+            return "forest_p::mps_packed_causal_attention" + suffix
+    return None
+
+
 def profile(session, enabled, competitor=None):
     from torch.profiler import ProfilerActivity
 
@@ -128,22 +145,19 @@ def profile(session, enabled, competitor=None):
         if any(hit != count for hit in mlp_hits.values()):
             raise RuntimeError(f"Expected {count} MPS FFN calls per direction, observed {mlp_hits}")
         hits.update(mlp_hits)
-        names = ("forest_p::mps_packed_causal_attention", "forest_p::mps_packed_causal_attention_backward")
-        attention_hits = {name: sum(event.name == name for event in events) for name in names}
-        count = 0
+        operator = None
         if enabled:
-            # A previous wheel can be used to profile the pre-optimization model.
-            try:
-                attention = import_module("forest_p._mps_attention")
-            except ModuleNotFoundError as exc:
-                if exc.name != "forest_p._mps_attention":
-                    raise
-            else:
-                qkv = x.new_empty((config.batch, config.length, 3, config.heads, config.width // config.heads),
-                                  requires_grad=True)
-                count = config.layers if attention.supports(qkv) else 0
-        if any(hit != count for hit in attention_hits.values()):
-            raise RuntimeError(f"Expected {count} MPS attention calls per direction, observed {attention_hits}")
+            qkv = x.new_empty((config.batch, config.length, 3, config.heads, config.width // config.heads),
+                              requires_grad=True)
+            operator = _mps_attention_operator(qkv)
+        expected_attention = {}
+        for suffix in ("", "_s512", "_d16"):
+            name = "forest_p::mps_packed_causal_attention" + suffix
+            calls = config.layers if name == operator else 0
+            expected_attention[name] = expected_attention[name + "_backward"] = calls
+        attention_hits = {name: sum(event.name == name for event in events) for name in expected_attention}
+        if attention_hits != expected_attention:
+            raise RuntimeError(f"MPS attention call mismatch: expected {expected_attention}, observed {attention_hits}")
         hits.update(attention_hits)
     if competitor:
         from benchmarks.competitors import check_competitor_trace

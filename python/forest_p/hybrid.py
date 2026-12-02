@@ -37,6 +37,7 @@ _UPLINK_PLAN = "uplink_plan_v1"
 _UPLINK_COUNTS = "uplink_counts_v1"
 _UPLINK_WAKE = "uplink_wake_v1"
 _UPLINK_SHAPE = "uplink_shape_v1"
+_ROOT_PAIR_GRADIENTS = "root_pair_gradients_v1"
 
 
 def _cpu_capacity(threads):
@@ -417,6 +418,10 @@ class HybridTrainer:
         if (approximate_gradients is True and uplink_groups is not None and len(uplink_groups) == 2
                 and all(p.dtype == self.torch.float32 for p in self._trainable)):
             gradient_backend = _gradient_uplink.array_backend()
+        # Historically grouping only benefited a host with multiple remote readers.
+        # This additional topology is only useful here as an opt-in BF16 upload.
+        root_pair_offer = (layout_id if gradient_backend is not None and approximate_weights is False
+                           and uplink_groups == [[0, 1], [2]] else None)
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
@@ -473,6 +478,8 @@ class HybridTrainer:
                     info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
+                if root_pair_offer is not None:
+                    info[_ROOT_PAIR_GRADIENTS] = root_pair_offer
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
             if (info["host_protocol"] and nodes is None) or multinode:
@@ -544,6 +551,8 @@ class HybridTrainer:
             gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
                 _gradient_uplink.matches(h.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes)
                 for h, _ in messages))
+            root_pair = (gradient_bf16 and root_pair_offer is not None and kinds == ["mps", "cpu", "cpu"]
+                         and all(h.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer for h, _ in messages))
             duplex = uplink and not gradient_bf16 and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages)
             tail_rank = None
             if duplex and len(uplink_groups) == 3 and all(
@@ -569,6 +578,7 @@ class HybridTrainer:
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
+                        **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
@@ -612,9 +622,11 @@ class HybridTrainer:
         if meta.get("host_protocol"):
             weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
             grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+            root_pair = root_pair_offer is not None and meta.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer
             self._groups, self._local = _discover_host_memory(
                 store, self.prefix, rank, world_size, weight_bytes, grad_bytes,
-                group_fallback=meta.get("group_fallback", False))
+                group_fallback=meta.get("group_fallback", False),
+                **({"allow_root_pair": True} if root_pair else {}))
             if self._groups is not None:
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
@@ -630,6 +642,8 @@ class HybridTrainer:
                             self._retire_bodies = BodyRetirement(store, max_chunks)
                 weight_links = len(self._groups) > 1 and all(
                     group[0] in meta.get("weight_peers", ()) for group in self._groups)
+                if root_pair and self._groups == uplink_groups:
+                    weight_links = False
                 self._block8_active = (weight_links and layout_id is not None
                                        and meta.get(_quantized_weight.CAPABILITY) == layout_id)
                 if rank == self._leader and weight_links:
@@ -1868,7 +1882,7 @@ def _attach(descriptor):
     return None
 
 
-def _groups(rows, *, group_fallback=False):
+def _groups(rows, *, group_fallback=False, allow_root_pair=False):
     expected = list(range(len(rows)))
     if group_fallback:
         # Only identical, mutually visible sets qualify. An asymmetric set falls
@@ -1889,8 +1903,11 @@ def _groups(rows, *, group_fallback=False):
         return None
     if any(rows[i] != row for row in groups for i in row):
         return None
-    # Only activate when at least one remote host would otherwise send duplicate weights.
-    return groups if any(len(row) > 1 for row in groups[1:]) else None
+    # Ordinary grouping saves duplicate remote weights. A root pair is only
+    # useful for its separately negotiated BF16-gradient path.
+    if any(len(row) > 1 for row in groups[1:]) or allow_root_pair and groups == [[0, 1], [2]]:
+        return groups
+    return None
 
 
 class _HostMemory:
@@ -1933,7 +1950,8 @@ def _offer(resources, size):
     return memory, descriptor
 
 
-def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False, pair=False):
+def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False, pair=False,
+                          allow_root_pair=False):
     """Prove mutual access, map one bounded slot per local sender, agree or fall back."""
     control = f"{prefix}/host-memory-v1"
     keys = []
@@ -1962,7 +1980,7 @@ def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_by
             if pair:
                 groups = [[0, 1]] if rows == [[0, 1], [0, 1]] else None
             else:
-                groups = _groups(rows, group_fallback=group_fallback)
+                groups = _groups(rows, group_fallback=group_fallback, allow_root_pair=allow_root_pair)
         if groups is not None:
             members = next(row for row in groups if rank in row)
             descriptor = None
@@ -1995,7 +2013,7 @@ def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_by
                             confirmed[i] = group
                 if len(confirmed[rank]) == 1:
                     local.close()
-                groups = _groups(confirmed)
+                groups = _groups(confirmed, allow_root_pair=allow_root_pair)
                 keep = groups is not None
         seen = [f"{control}/seen/{i}" for i in range(1, world_size)]
         if rank:
