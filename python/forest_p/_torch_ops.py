@@ -123,7 +123,10 @@ def packed_causal_attention(qkv: torch.Tensor, *, enabled: bool = True) -> torch
         _evaluation_boundary()
     if (enabled and _mps_attention is not None and _mps_attention.supports(qkv)
             and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
-        out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
+        if _mps_attention.s512_training(qkv):
+            out, _ = torch.ops.forest_p.mps_packed_causal_attention_s512.default(qkv)
+        else:
+            out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
         return out
     if (enabled and _mps_attention_d16 is not None and _mps_attention_d16.supports(qkv)
             and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
