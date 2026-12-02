@@ -1,2 +1,2 @@
 include csrc/residual_rms_norm.cu
-include benchmarks/*.py
+include csrc/exponent_rice.c

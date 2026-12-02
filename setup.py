@@ -4,7 +4,8 @@ import re
 import sys
 from pathlib import Path
 
-from setuptools import setup
+from setuptools import Extension, setup
+from setuptools.command.build_ext import build_ext
 from setuptools.command.build_py import build_py
 
 
@@ -14,6 +15,13 @@ torch_requirement = "torch>=2.7"
 extensions = []
 commands = {}
 options = {}
+build_rice = os.environ.get("FOREST_P_BUILD_RICE") == "1"
+rice_name = "forest_p._exponent_rice"
+
+if build_rice:
+    if sys.implementation.name != "cpython":
+        raise RuntimeError("Building the optional Rice codec requires CPython.")
+    extensions.append(Extension(rice_name, ["csrc/exponent_rice.c"]))
 
 if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
     if sys.platform not in {"linux", "win32"}:
@@ -54,14 +62,11 @@ if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
     # Keep distinct targets and Linux libstdc++ ABIs in separate wheel and build paths.
     if "cxx11_abi" in build_info:
         version += f".abi{int(build_info['cxx11_abi'])}"
-    options["build"] = {"build_base": f"build/{version}"}
-    extensions = [
-        CUDAExtension(
-            "forest_p._C",
-            ["csrc/residual_rms_norm.cu"],
-            extra_compile_args={"nvcc": ["-O3"]},
-        )
-    ]
+    extensions.append(CUDAExtension(
+        "forest_p._C",
+        ["csrc/residual_rms_norm.cu"],
+        extra_compile_args={"nvcc": ["-O3"]},
+    ))
 
     class CudaBuildPy(build_py):
         def run(self):
@@ -73,11 +78,19 @@ if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
         def get_export_symbols(self, ext):
             # Windows setuptools normally requests PyInit__C. The dispatcher is
             # registered by static initializers when torch.ops.load_library loads the DLL.
-            if sys.platform == "win32":
+            if sys.platform == "win32" and ext.name == "forest_p._C":
                 return ext.export_symbols
+            if ext.name == rice_name:
+                return build_ext.get_export_symbols(self, ext)
             return super().get_export_symbols(ext)
 
     commands = {"build_ext": DispatcherBuildExt, "build_py": CudaBuildPy}
+
+# Separate build paths keep optional binaries out of subsequent pure-Python builds.
+if build_rice:
+    version += ".rice" if "+" in version else "+rice"
+if "+" in version:
+    options["build"] = {"build_base": f"build/{version}"}
 
 setup(version=version, extras_require={"torch": [torch_requirement]}, ext_modules=extensions,
       cmdclass=commands, options=options)

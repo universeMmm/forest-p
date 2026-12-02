@@ -22,7 +22,7 @@ from ._startup_link import (
 )
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
-from . import _quantized_weight
+from . import _quantized_weight, _rice_weight
 
 
 _CHUNK = 1024 * 1024
@@ -238,21 +238,35 @@ def _frame_header(data):
 def _get_weight_chunks(store, key, count, link, phase, size):
     seconds = 0.
     body_bytes = 0
+    bounded = isinstance(link, _rice_weight.RiceWeightLink)
+    rice_bounds = None
 
     def fetch(index):
         nonlocal seconds, body_bytes
         begin = time.perf_counter()
         chunk = store.get(f"{key}/{index}")
         seconds += time.perf_counter() - begin
-        body_bytes += len(chunk)
+        length = len(chunk)
+        if bounded and (not 0 < length <= _CHUNK or (index < count - 1 and length != _CHUNK)):
+            raise ValueError("Invalid multipart weight chunk size")
+        body_bytes += length
         return chunk
 
     first = fetch(0)
-    if len(first) >= 4 and struct.unpack_from("<I", first)[0] <= len(first) - 4:
+    complete_header = len(first) >= 4 and struct.unpack_from("<I", first)[0] <= len(first) - 4
+    if bounded and not complete_header:
+        raise ValueError("Incomplete header in first multipart weight chunk")
+    if complete_header:
         header, end = _frame_header(first)
         if isinstance(header, dict) and "error" not in header:
+            frame = header.get("weight_frame")
+            if bounded and isinstance(frame, dict) and frame.get("mode") == _rice_weight.MODE:
+                minimum, maximum = link.multipart_bounds(phase, frame, size)
+                rice_bounds = end + minimum, end + maximum
+                if count * _CHUNK < rice_bounds[0] or (count - 1) * _CHUNK >= rice_bounds[1]:
+                    raise ValueError("Invalid multipart Rice chunk count")
             started = time.perf_counter()
-            decoder = link.stream(phase, header.get("weight_frame"), size)
+            decoder = link.stream(phase, frame, size)
             if decoder is not None:
                 piece = memoryview(first)[end:]
                 decoder.feed(piece)
@@ -269,7 +283,17 @@ def _get_weight_chunks(store, key, count, link, phase, size):
                 return header, weights, count
 
     chunks = [first]
-    chunks.extend(fetch(i) for i in range(1, count))
+    if rice_bounds is None:
+        chunks.extend(fetch(i) for i in range(1, count))
+    else:
+        minimum, maximum = rice_bounds
+        for i in range(1, count):
+            chunk = fetch(i)
+            if body_bytes > maximum:
+                raise ValueError("Multipart Rice frame exceeds expected size")
+            chunks.append(chunk)
+        if body_bytes < minimum:
+            raise ValueError("Truncated multipart Rice frame")
     started = time.perf_counter()
     data = b"".join(chunks)
     seconds += time.perf_counter() - started
@@ -287,6 +311,11 @@ def _get(store, key, download=None, phase=None, *, weight_size=None):
         data, count = data[1:], 0
     elif data[:1] == b"C" and len(data) == 9:
         count, = struct.unpack("<Q", data[1:])
+        if weight_size is not None and isinstance(download, _rice_weight.RiceWeightLink):
+            # The optional Rice link requires the header inside its first chunk.
+            maximum_count = 1 + (weight_size + _CHUNK - 1) // _CHUNK
+            if not 2 <= count <= maximum_count:
+                raise ValueError("Invalid multipart weight manifest count")
         if weight_size is not None and count >= 2:
             return _get_weight_chunks(store, key, count, download, phase, weight_size)
         start = time.perf_counter() if download is not None else None
@@ -465,6 +494,8 @@ class HybridTrainer:
                 if (approximate_weights is True and multinode
                         and _quantized_weight.supports(self.torch, model, optimizer, rank, state_bytes)):
                     info[_quantized_weight.CAPABILITY] = layout_id
+                if multinode and _rice_weight.supports(self.torch, self._state, state_bytes):
+                    info[_rice_weight.CAPABILITY] = layout_id
                 if (multinode and sys.byteorder == "little" and state_bytes <= _STARTUP_LIMIT
                         and all(t.dtype == self.torch.float32 for t in self._state)
                         and (rank != 0 or self._can_use_startup_codec())):
@@ -506,6 +537,8 @@ class HybridTrainer:
                 h.get(_STARTUP_CODEC) == layout_id for h, _ in messages)
             block8_codec = compatible and layout_id is not None and all(
                 h.get(_quantized_weight.CAPABILITY) == layout_id for h, _ in messages)
+            rice_codec = compatible and ack_protocol == 1 and _rice_weight.negotiate(
+                [h for h, _ in messages], layout_id)
             uplink = compatible and slow_probe and uplink_groups is not None and _uplink_dispatch.negotiate(
                 [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
             gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
@@ -532,6 +565,7 @@ class HybridTrainer:
                         **({"retire_body_v1": retirement_offer} if retire else {}),
                         **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
                         **({_quantized_weight.CAPABILITY: layout_id} if block8_codec else {}),
+                        **({_rice_weight.CAPABILITY: layout_id} if rice_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
@@ -601,6 +635,11 @@ class HybridTrainer:
                 if rank == self._leader and weight_links:
                     if self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
+                        if init_weights is not None:
+                            self._weight_link.arm(init_weights, init_sample)
+                    elif (len(self._groups) == 2 and layout_id is not None
+                          and meta.get(_rice_weight.CAPABILITY) == layout_id):
+                        self._weight_link = _rice_weight.RiceWeightLink()
                         if init_weights is not None:
                             self._weight_link.arm(init_weights, init_sample)
                     elif init_weights is not None:
