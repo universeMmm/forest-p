@@ -14,6 +14,7 @@ from pathlib import Path
 import struct
 import time
 
+from . import _warm_allocation
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
 from ._warm_tail import WarmTailPlanner
@@ -360,6 +361,10 @@ class HybridTrainer:
                     info["slow_rank_recovery_v1"] = layout_id
             if world_size > 1:
                 info["ack_protocol"] = 1
+            if world_size == 3 and self.dynamic:
+                info[_warm_allocation.CAPABILITY] = 1
+                if self._warm_tail is not None:
+                    info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
                 info["group_fallback"] = 1
                 if retirement_offer is not None:
@@ -410,6 +415,7 @@ class HybridTrainer:
             recover = slow_probe and all(h.get("slow_rank_recovery_v1") == layout_id for h, _ in messages)
             retire = compatible and retirement_offer is not None and all(
                 h.get("retire_body_v1") == retirement_offer for h, _ in messages)
+            warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
                         **({"slow_rank_probe_v1": layout_id} if slow_probe else {}),
@@ -417,6 +423,7 @@ class HybridTrainer:
                         **({"flat_frame_v1": layout_id} if flat else {}),
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
+                        **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
                         cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
@@ -433,6 +440,9 @@ class HybridTrainer:
         self._flat_put = _put_coalesced if self._flat_coalesced else _put
         self._coalesced_frame = type(meta.get("coalesced_frame")) is int and meta["coalesced_frame"] == 1
         self.devices = meta["devices"]
+        self._warm_allocation_rank = meta.get(_warm_allocation.CAPABILITY)
+        self._warm_allocation_history = WarmTailPlanner() if self._warm_allocation_rank is not None else None
+        self._pending_warm_allocation = None
         self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
         self._last_cpu_threads = None
         self._slow_probe_enabled = bool(multinode and self.dynamic and world_size >= 3
@@ -654,7 +664,8 @@ class HybridTrainer:
             self._failed = True
             raise
 
-    def step(self, global_samples, compute_loss, *, microbatch_size=None, sequence_length=None):
+    def step(self, global_samples, compute_loss, *, microbatch_size=None, sequence_length=None,
+             next_sequence_length=None):
         """Run one collective update over disjoint, half-open sample intervals.
 
         Each rank can cap the samples passed to compute_loss(start, stop) per
@@ -670,6 +681,11 @@ class HybridTrainer:
         and execution mode stable for that length. On a participating Apple M5,
         the trainer can then reuse recent widths for the last two microbatches
         without changing their combined sample count or exceeding the cap.
+
+        If all ranks know the next padded length, also pass next_sequence_length.
+        In a compatible M5 and two-CPU session, the dispatcher can reuse known
+        M5 widths by slightly adjusting the next allocation. It checks the
+        next step's global sample count, length and cap before applying it.
         """
         if self._failed:
             raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
@@ -679,9 +695,16 @@ class HybridTrainer:
         counts = self._plan(global_samples, index) if valid else [0] * self.world_size
         if self._cold_cpu is not None and valid and (global_samples > 64 or self._cold_fill_tail and global_samples > 1):
             counts = self._first_counts(counts, global_samples, microbatch_size, index)
+        pending = self._pending_warm_allocation
+        if pending is not None:
+            planned = pending.for_step(index, global_samples, sequence_length, microbatch_size)
+            if planned is not None:
+                counts = planned
 
         self._host_counts = counts
         planner = self._warm_tail if sequence_length is not None and microbatch_size is not None else None
+        warm_rank = self._warm_allocation_rank
+        warm_key = _warm_allocation.CAPABILITY
         executed_widths = ()
 
         def compute():
@@ -692,6 +715,8 @@ class HybridTrainer:
                 raise ValueError("microbatch_size must be a positive integer or None")
             if sequence_length is not None and (type(sequence_length) is not int or sequence_length < 1):
                 raise ValueError("sequence_length must be a positive integer or None")
+            if next_sequence_length is not None and (type(next_sequence_length) is not int or next_sequence_length < 1):
+                raise ValueError("next_sequence_length must be a positive integer or None")
             self.model.zero_grad(set_to_none=True)
             n = counts[self.rank]
             value, elapsed = 0., 0.
@@ -766,6 +791,12 @@ class HybridTrainer:
                 head["team_changed"] = True
             if self._align_local_pair:
                 head["cap"] = microbatch_size
+            if warm_rank is not None and (pending is not None or next_sequence_length is not None or executed_widths):
+                widths = (_warm_allocation.pack_widths(n, microbatch_size, executed_widths)
+                          if executed_widths and n <= sys.maxsize and microbatch_size <= sys.maxsize
+                          and sequence_length <= sys.maxsize else None)
+                head[warm_key] = _warm_allocation.offer(counts, sequence_length, microbatch_size,
+                                                       next_sequence_length, widths)
             return head, payload
 
         def reduce(messages):
@@ -785,6 +816,8 @@ class HybridTrainer:
                 if len(mask) != len(self._trainable) or len(data) != 4 * sum(
                         p.numel() for p, used in zip(self._trainable, mask) if used):
                     raise ValueError("Unexpected hybrid gradient layout")
+            warm = self._collect_warm_allocation([head.get(warm_key) for head, _ in messages], counts) if (
+                warm_rank is not None) else None
             if self.world_size > 1:
                 if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
                     self._install_individual_gradients(messages, counts, global_samples)
@@ -797,11 +830,16 @@ class HybridTrainer:
                 result["probe_caps"] = [h.get("probe_cap") for h, _ in messages]
             if self._align_local_pair:
                 result["caps"] = [h["cap"] for h, _ in messages]
+            if warm is not None:
+                result[warm_key] = warm
             return result, self._weights() if self.world_size > 1 else b""
 
         record = self._exchange(str(index), compute, reduce)
+        warm = record.pop(warm_key, None)
         if executed_widths:
             planner.observe(sequence_length, executed_widths)
+        if warm is not None and warm["observed_widths"]:
+            self._warm_allocation_history.observe(warm["observed_length"], warm["observed_widths"])
         if global_samples:
             self._cold_cpu = None
         if self._align_local_pair:
@@ -819,6 +857,7 @@ class HybridTrainer:
                     self._rates[i] = (self._rates[i] + speed) / 2 if self._observed[i] else speed
                 self._observed[i] = True
         next_counts = self._plan(global_samples, index+1)
+        ordinary_dispatch = True
         if self._slow_probe_enabled:
             caps = record.pop("probe_caps", None)
             if not isinstance(caps, list):
@@ -839,11 +878,27 @@ class HybridTrainer:
             record["slow_rank_probe"] = dict(action=decision.action, rank=tracked.rank if tracked else None,
                                              caps=caps, public_next=next_counts)
             next_counts = list(decision.next_counts)
+            ordinary_dispatch = decision.action == "public" and decision.state.probe is None
+        self._pending_warm_allocation = None
+        if ordinary_dispatch and warm is not None and warm["next_length"] is not None:
+            length, cap = warm["next_length"], warm["cap"]
+            replacement = _warm_allocation.choose(next_counts, cap, self._warm_allocation_history.known_widths(length),
+                                                  warm_rank)
+            if replacement is not None:
+                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, cap,
+                                                                         replacement)
+                record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=cap)
+                next_counts = list(replacement)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
         self._history.append(record)
         return record
+
+    def _collect_warm_allocation(self, offers, counts):
+        pending = self._pending_warm_allocation is not None
+        if pending or any(offer is not None for offer in offers):
+            return _warm_allocation.collect(offers, counts, self._warm_allocation_rank, pending=pending)
 
     def report(self):
         return dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
@@ -961,6 +1016,9 @@ class HybridTrainer:
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
         if self._slow_probe_enabled:
             header["probe_caps"] = [h.get("probe_cap") for _, (h, _) in messages]
+        key = _warm_allocation.CAPABILITY
+        if any(key in h for _, (h, _) in messages):
+            header[key] = [h.get(key) for _, (h, _) in messages]
         if resets:
             header["changed_cpu_teams"] = resets
         return header, weighted if self.rank == 0 else _tensor_bytes(weighted)
@@ -977,6 +1035,8 @@ class HybridTrainer:
         parts, resets = [], []
         if self._slow_probe_enabled:
             caps = [None] * self.world_size
+        warm_key = _warm_allocation.CAPABILITY
+        warm_offers = [None] * self.world_size if getattr(self, "_warm_allocation_rank", None) is not None else None
         flat_bytes = host_bytes = remote_members = 0
         for group_index, ((h, data), members) in enumerate(zip(reports, self._groups)):
             if h["total"] != total or h["trainable"] != ref["trainable"]:
@@ -988,6 +1048,12 @@ class HybridTrainer:
                 if isinstance(group_caps, list) and len(group_caps) == len(members):
                     for i, cap in zip(members, group_caps):
                         caps[i] = cap
+            if warm_offers is not None and warm_key in h:
+                offers = h[warm_key]
+                if not isinstance(offers, list) or len(offers) != len(members):
+                    raise ValueError("Unexpected warm allocation host membership")
+                for i, offer in zip(members, offers):
+                    warm_offers[i] = offer
             for i, n, loss, elapsed, length in h["members"]:
                 if n != counts[i]:
                     raise ValueError("Workers disagree on assigned samples")
@@ -1000,6 +1066,7 @@ class HybridTrainer:
             if group_index:
                 host_bytes += len(data)
             parts.append((h["mask"], data, 1.))
+        warm = self._collect_warm_allocation(warm_offers, counts) if warm_offers is not None else None
         mask, flat = self._sum_gradients(parts)
         if self._split_copy is None or not self._install_dense_gradients(None, counts, total, merged=(mask, flat)):
             offset = 0
@@ -1021,6 +1088,8 @@ class HybridTrainer:
             result["probe_caps"] = caps
         if resets:
             result["changed_cpu_teams"] = resets
+        if warm is not None:
+            result[warm_key] = warm
         return result, weights
 
     def _publish_local(self, key, header, data):

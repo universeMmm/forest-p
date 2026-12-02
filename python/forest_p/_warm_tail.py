@@ -7,6 +7,11 @@ class WarmTailPlanner:
     def __init__(self):
         self._sequences = OrderedDict()
 
+    def known_widths(self, sequence_length):
+        """Return the widths actually observed for this length without refreshing them."""
+        context = self._sequences.get(sequence_length)
+        return frozenset(context[1]) if context is not None else frozenset()
+
     def pair(self, sequence_length, cap, tail):
         """Split one full microbatch and its cold tail into two known widths."""
         context = self._sequences.get(sequence_length)

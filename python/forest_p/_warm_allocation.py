@@ -1,0 +1,189 @@
+"""Negotiate and plan bounded sample reallocations using committed M5 widths."""
+
+from dataclasses import dataclass
+import sys
+
+
+CAPABILITY = "warm_allocation_v1"
+M5_CAPABILITY = "warm_allocation_m5"
+_RANKS = 3
+_RADIUS = 4
+
+
+def _positive(value):
+    return type(value) is int and 0 < value <= sys.maxsize
+
+
+def _counts(values):
+    if (not isinstance(values, (list, tuple)) or len(values) != _RANKS
+            or any(type(n) is not int or n < 0 for n in values)):
+        raise ValueError("Invalid warm allocation sample counts")
+    return tuple(values)
+
+
+def _rank(mps_rank):
+    if type(mps_rank) is not int or not 0 <= mps_rank < _RANKS:
+        raise ValueError("Invalid warm allocation M5 rank")
+
+
+def negotiate(headers):
+    """Return the one M5 rank after unanimous protocol and topology agreement."""
+    if len(headers) != _RANKS or any(not isinstance(h, dict) or type(h.get(CAPABILITY)) is not int
+                                     or h[CAPABILITY] != 1 for h in headers):
+        return None
+    devices = [h.get("device") for h in headers]
+    if any(not isinstance(device, str) for device in devices):
+        return None
+    kinds = [device.partition(":")[0] for device in devices]
+    if kinds.count("mps") != 1 or kinds.count("cpu") != 2:
+        return None
+    rank = kinds.index("mps")
+    if any(h.get(M5_CAPABILITY, False) is not (i == rank) for i, h in enumerate(headers)):
+        return None
+    return rank
+
+
+def _waves(count, cap):
+    return (count + cap - 1) // cap
+
+
+def _unpack_widths(proof, count, cap):
+    if (not _positive(count) or not _positive(cap)
+            or not isinstance(proof, (list, tuple)) or len(proof) != 2):
+        raise ValueError("Invalid warm allocation M5 widths")
+    prefix, tails = proof
+    if (type(prefix) is not int or not 0 <= prefix <= count // cap
+            or not isinstance(tails, (list, tuple)) or len(tails) > 2
+            or any(not _positive(width) or width >= cap for width in tails)
+            or (len(tails) == 2 and tails[0] < tails[1])
+            or prefix * cap + sum(tails) != count or prefix + len(tails) != _waves(count, cap)):
+        raise ValueError("Invalid warm allocation M5 widths")
+    return ([cap] if prefix else []) + list(tails)
+
+
+def pack_widths(count, cap, executed_widths):
+    """Convert the local planner's compact executed widths to a checked wire proof."""
+    if not executed_widths:
+        return None
+    if (not _positive(count) or not _positive(cap) or not isinstance(executed_widths, (list, tuple))
+            or any(not _positive(width) for width in executed_widths)):
+        raise ValueError("Invalid warm allocation M5 widths")
+    has_prefix = executed_widths[0] == cap
+    tails = list(executed_widths[1:] if has_prefix else executed_widths)
+    prefix = _waves(count, cap) - len(tails)
+    if has_prefix != (prefix > 0):
+        raise ValueError("Invalid warm allocation M5 widths")
+    proof = [prefix, tails]
+    if _unpack_widths(proof, count, cap) != list(executed_widths):
+        raise ValueError("Invalid warm allocation M5 widths")
+    return proof
+
+
+def offer(counts, sequence_length, microbatch_size, next_sequence_length, widths=None):
+    """Build one rank's metadata. Oversized legacy caps and lengths carry no hint."""
+    return dict(counts=list(_counts(counts)), sequence_length=sequence_length if _positive(sequence_length) else None,
+                cap=microbatch_size if _positive(microbatch_size) else None,
+                next_sequence_length=next_sequence_length if _positive(next_sequence_length) else None,
+                widths=widths)
+
+
+def collect(offers, counts, mps_rank, *, pending=False):
+    """Check full selections before the optimizer step and return shared evidence."""
+    selected = _counts(counts)
+    _rank(mps_rank)
+    if not isinstance(offers, (list, tuple)) or len(offers) != _RANKS:
+        raise ValueError("Invalid warm allocation offers")
+    sequences, caps, next_lengths = [], [], []
+    observed_length, observed_widths = None, []
+    for rank, supplied in enumerate(offers):
+        if supplied is None and not pending:
+            continue
+        if not isinstance(supplied, dict) or _counts(supplied.get("counts")) != selected:
+            raise ValueError("Workers disagree on the warm allocation sample plan")
+        length, cap, next_length = (supplied.get(key) for key in ("sequence_length", "cap", "next_sequence_length"))
+        if any(value is not None and not _positive(value) for value in (length, cap, next_length)):
+            raise ValueError("Invalid warm allocation sequence length or microbatch cap")
+        sequences.append(length)
+        caps.append(cap)
+        next_lengths.append(next_length)
+        proof = supplied.get("widths")
+        if proof is not None:
+            if rank != mps_rank or length is None:
+                raise ValueError("Unexpected warm allocation M5 widths")
+            observed_widths = _unpack_widths(proof, selected[rank], cap)
+            observed_length = length
+    common = (bool(observed_widths) and len(sequences) == _RANKS and _positive(sum(selected))
+              and len(set(sequences)) == len(set(caps)) == len(set(next_lengths)) == 1
+              and None not in (sequences[0], caps[0], next_lengths[0]) and min(selected) > 0)
+    return dict(observed_length=observed_length, observed_widths=observed_widths,
+                next_length=next_lengths[0] if common else None, cap=caps[0] if common else None)
+
+
+def _all_known(count, cap, known):
+    full, tail = divmod(count, cap)
+    if not tail or tail in known:
+        return not full or cap in known
+    if not full or full > 1 and cap not in known:
+        return False
+    total = cap + tail
+    return any(total - width in known for width in known)
+
+
+def _cpu_share(total, first, second):
+    weight = first + second
+    low, remainder = divmod(total * first, weight)
+    twice = 2 * remainder
+    return low + int(twice > weight or twice == weight and low % 2 != 0)
+
+
+def choose(counts, cap, known, mps_rank):
+    """Replace a cold M5 shard if nearby known widths fit the existing wave bounds."""
+    counts = _counts(counts)
+    _rank(mps_rank)
+    total = sum(counts)
+    if not _positive(cap) or not _positive(total) or min(counts) <= 0 or not known:
+        return None
+    known = {width for width in known if _positive(width) and width <= cap}
+    gpu = counts[mps_rank]
+    if not known or _all_known(gpu, cap, known):
+        return None
+    first, second = (i for i in range(_RANKS) if i != mps_rank)
+    gpu_waves = _waves(gpu, cap)
+    cpu_waves = _waves(counts[first], cap), _waves(counts[second], cap)
+    candidates = []
+    for rows in range(max(1, gpu - _RADIUS), min(total - 2, gpu + _RADIUS) + 1):
+        if _waves(rows, cap) != gpu_waves or not _all_known(rows, cap, known):
+            continue
+        cpu0 = _cpu_share(total - rows, counts[first], counts[second])
+        cpu1 = total - rows - cpu0
+        if min(cpu0, cpu1) > 0 and _waves(cpu0, cap) <= cpu_waves[0] and _waves(cpu1, cap) <= cpu_waves[1]:
+            candidates.append((abs(rows - gpu), rows, cpu0, cpu1))
+    if not candidates:
+        return None
+    _, rows, cpu0, cpu1 = min(candidates)
+    selected = [0] * _RANKS
+    selected[mps_rank], selected[first], selected[second] = rows, cpu0, cpu1
+    return tuple(selected)
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    phase: int
+    total: int
+    sequence_length: int
+    cap: int
+    counts: tuple[int, int, int]
+
+    def __post_init__(self):
+        counts = _counts(self.counts)
+        if (type(self.phase) is not int or self.phase < 0 or not _positive(self.total)
+                or not _positive(self.sequence_length) or not _positive(self.cap)
+                or min(counts) <= 0 or sum(counts) != self.total):
+            raise ValueError("Invalid pending warm allocation plan")
+        object.__setattr__(self, "counts", counts)
+
+    def for_step(self, phase, total, sequence_length, cap):
+        actual = phase, total, sequence_length, cap
+        if all(type(value) is int for value in actual) and actual == (self.phase, self.total, self.sequence_length, self.cap):
+            return list(self.counts)
+        return None
