@@ -22,6 +22,7 @@ from ._startup_link import (
 )
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
+from . import _quantized_weight
 
 
 _CHUNK = 1024 * 1024
@@ -333,7 +334,7 @@ class HybridTrainer:
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
-                 _retire_body_owner=None, _native_libuv=False):
+                 _retire_body_owner=None, _native_libuv=False, approximate_weights=False):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -363,6 +364,7 @@ class HybridTrainer:
         self._schema = self._current_schema()
 
         self._groups = self._local = self._weight_link = self._pair = None
+        self._block8_active = False
         self._retire_body_owner = self._retire_bodies = None
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
@@ -447,6 +449,9 @@ class HybridTrainer:
                     _, info["local_probe"] = _offer(probe, 32)
             if info["host_protocol"] and state_bytes >= _MIN_WEIGHT_BYTES:
                 info["weight_protocol"] = 3
+                if (approximate_weights is True and multinode
+                        and _quantized_weight.supports(self.torch, model, optimizer, rank, state_bytes)):
+                    info[_quantized_weight.CAPABILITY] = layout_id
                 if (multinode and sys.byteorder == "little" and state_bytes <= _STARTUP_LIMIT
                         and all(t.dtype == self.torch.float32 for t in self._state)
                         and (rank != 0 or self._can_use_startup_codec())):
@@ -486,6 +491,8 @@ class HybridTrainer:
                 h.get("retire_body_v1") == retirement_offer for h, _ in messages)
             startup_codec = compatible and layout_id is not None and all(
                 h.get(_STARTUP_CODEC) == layout_id for h, _ in messages)
+            block8_codec = compatible and layout_id is not None and all(
+                h.get(_quantized_weight.CAPABILITY) == layout_id for h, _ in messages)
             uplink = compatible and slow_probe and uplink_groups is not None and _uplink_dispatch.negotiate(
                 [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
@@ -498,6 +505,7 @@ class HybridTrainer:
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
                         **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
+                        **({_quantized_weight.CAPABILITY: layout_id} if block8_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
@@ -556,9 +564,16 @@ class HybridTrainer:
                             # continue using immediate cleanup for this generation.
                             max_chunks = (grad_bytes + _MAX_INLINE_VALUE + _CHUNK - 1) // _CHUNK
                             self._retire_bodies = BodyRetirement(store, max_chunks)
-                if (rank == self._leader and len(self._groups) > 1 and
-                        all(group[0] in meta.get("weight_peers", ()) for group in self._groups)):
-                    if init_weights is not None:
+                weight_links = len(self._groups) > 1 and all(
+                    group[0] in meta.get("weight_peers", ()) for group in self._groups)
+                self._block8_active = (weight_links and layout_id is not None
+                                       and meta.get(_quantized_weight.CAPABILITY) == layout_id)
+                if rank == self._leader and weight_links:
+                    if self._block8_active:
+                        self._weight_link = _quantized_weight.QuantizedWeightLink()
+                        if init_weights is not None:
+                            self._weight_link.arm(init_weights, init_sample)
+                    elif init_weights is not None:
                         self._weight_link = StartupWeightLink()
                         self._weight_link.arm(init_weights, init_sample)
                     else:
@@ -907,6 +922,8 @@ class HybridTrainer:
                     team_changed = self._last_cpu_threads is not None and threads != self._last_cpu_threads
                     self._last_cpu_threads = threads
             trainable = self._refresh()
+            if self._block8_active and not _quantized_weight.parameters_safe_layout(torch, self._state):
+                raise ValueError(_quantized_weight.LAYOUT_ERROR)
             mask = [p.grad is not None for p in self._trainable]
             payload = b""
             if self.world_size > 1 and any(mask):
@@ -916,6 +933,10 @@ class HybridTrainer:
                                   for p in self._trainable if p.grad is not None])
                 payload = _tensor_bytes(flat)
             head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
+            if self._block8_active and global_samples:
+                head[_quantized_weight.STEP_ELIGIBLE] = (
+                    all(trainable) and (self.rank != 0
+                                       or _quantized_weight.optimizer_eligible(torch, self.optimizer, self._trainable)))
             if self._slow_probe_enabled:
                 # A cap beyond sys.maxsize cannot divide a realizable rank slice.
                 head["probe_cap"] = microbatch_size if microbatch_size is not None and microbatch_size <= sys.maxsize else None
@@ -1165,6 +1186,9 @@ class HybridTrainer:
             parts.append((h["mask"], data, h["n"] / total if total else 0.))
         mask, weighted = self._sum_gradients(parts)
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if self._block8_active and total:
+            header[_quantized_weight.STEP_ELIGIBLE] = all(
+                h.get(_quantized_weight.STEP_ELIGIBLE) is True for _, (h, _) in messages)
         if self._slow_probe_enabled:
             header["probe_caps"] = [h.get("probe_cap") for _, (h, _) in messages]
         key = _warm_allocation.CAPABILITY
@@ -1398,7 +1422,22 @@ class HybridTrainer:
                             try:
                                 offers = [header["weight_offer"] for header, _ in reports[1:]]
                                 started = time.perf_counter()
-                                frame, wire, info = link.prepare(phase, weights, offers, reports[0][0]["total"] > 0)
+                                has_samples = reports[0][0]["total"] > 0
+                                if isinstance(link, _quantized_weight.QuantizedWeightLink):
+                                    # Optimizer hooks may have changed root storage after the collective inputs.
+                                    if has_samples and not _quantized_weight.parameters_safe_layout(self.torch, self._state):
+                                        raise ValueError(_quantized_weight.LAYOUT_ERROR)
+                                    complete = (has_samples and all(
+                                        h.get(_quantized_weight.STEP_ELIGIBLE) is True
+                                        and bool(h["mask"]) and all(h["mask"]) for h, _ in reports)
+                                        and _quantized_weight.optimizer_eligible(self.torch, self.optimizer, self._trainable))
+                                    frame, wire, info, canonical = link.prepare_update(
+                                        phase, weights, offers, has_samples, complete)
+                                    if canonical is not weights:
+                                        self._load(canonical)
+                                        weights = canonical
+                                else:
+                                    frame, wire, info = link.prepare(phase, weights, offers, has_samples)
                                 info["prepare_s"] = time.perf_counter() - started
                                 meta["weight_wire"] = info
                                 wire_header = dict(meta, weight_frame=frame)

@@ -108,8 +108,12 @@ class ClusterContext:
     def devices(self):
         return self.membership.ranks
 
-    def trainer(self, model, optimizer=None, *, dynamic=True):
-        """Construct the same global collective on every worker, in the same call order."""
+    def trainer(self, model, optimizer=None, *, dynamic=True, approximate_weights=False):
+        """Construct the same global collective on every worker, in the same call order.
+
+        The optional approximate weight mode changes training numerics. Compatible
+        grouped jobs require all participants to opt in before using it.
+        """
         prefix = f"training/{self._trainers}"
         self._trainers += 1
         nodes = tuple(lane.node_rank for lane in self.membership.ranks)
@@ -118,7 +122,8 @@ class ClusterContext:
             nodes = ()  # Without a consistent membership, keep the public flat framing.
         trainer = HybridTrainer(model, optimizer, self.store, rank=self.rank, world_size=self.world_size,
                                 device=self.device, prefix=prefix, dynamic=dynamic, _cluster_nodes=nodes,
-                                _retire_body_owner=self._retire_body_owner, _native_libuv=self.membership._native_libuv)
+                                _retire_body_owner=self._retire_body_owner, _native_libuv=self.membership._native_libuv,
+                                approximate_weights=approximate_weights)
         if self._cpu_thread_budget is not None:
             trainer._worker_cpu_budget = self._cpu_thread_budget
         if self._retirement_flushes is not None and trainer._retire_bodies is not None:
