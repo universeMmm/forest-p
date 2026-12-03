@@ -16,6 +16,7 @@ import struct
 import time
 
 from . import _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
+from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
 from ._startup_link import (
@@ -332,12 +333,38 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
     return header, payload, count
 
 
-def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weight_chunks=False):
+def _get_gradient_chunks(store, key, count, gradient_clock=None):
+    """Read the pieces of an already published multipart gradient in bounded windows."""
+    started = time.perf_counter() if gradient_clock is not None else None
+    batch = True
+    for start in range(0, count, 4):
+        keys = [f"{key}/{index}" for index in range(start, min(start + 4, count))]
+        if batch and len(keys) > 1:
+            try:
+                values = store.multi_get(keys)
+            except NotImplementedError:
+                batch = False
+            else:
+                if len(values) != len(keys):
+                    raise ValueError("Incomplete grouped gradient chunk window")
+                yield from values
+                del values
+                continue
+        for part in keys:
+            yield store.get(part)
+    if started is not None:
+        gradient_clock.append(time.perf_counter() - started)
+
+
+def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weight_chunks=False,
+         batch_gradient_chunks=0, gradient_clock=None, strict_gradient_bound=False):
     data = store.get(key)
     if data[:1] == b"I":
         data, count = data[1:], 0
     elif data[:1] == b"C" and len(data) == 9:
         count, = struct.unpack("<Q", data[1:])
+        if strict_gradient_bound and not 1 <= count <= batch_gradient_chunks:
+            raise ValueError("Invalid speculative gradient chunk count")
         if weight_size is not None and isinstance(download, _rice_weight.RiceWeightLink):
             # The optional Rice link requires the header inside its first chunk.
             maximum_count = 1 + (weight_size + _CHUNK - 1) // _CHUNK
@@ -346,7 +373,10 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
         if weight_size is not None and count >= 2:
             return _get_weight_chunks(store, key, count, download, phase, weight_size, batch_weight_chunks)
         start = time.perf_counter() if download is not None else None
-        data = b"".join(store.get(f"{key}/{i}") for i in range(count))
+        if 1 < count <= batch_gradient_chunks:
+            data = b"".join(_get_gradient_chunks(store, key, count, gradient_clock))
+        else:
+            data = b"".join(store.get(f"{key}/{i}") for i in range(count))
         if download is not None:
             download.observed_download(len(data), time.perf_counter() - start, phase)
     else:
@@ -426,6 +456,8 @@ class HybridTrainer:
         self._groups = self._local = self._weight_link = self._pair = None
         self._block8_active = False
         self._gradient_grant = None
+        self._batch_gradient_chunks = 0
+        self._gradient_prefetch = None
         self._retire_body_owner = self._retire_bodies = None
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
@@ -680,6 +712,15 @@ class HybridTrainer:
             if self._groups is not None:
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
+                if rank == 0 and len(self._groups) > 1 and _native_tcp_connection(store, self.torch.distributed):
+                    # Allow bounded metadata beyond the largest possible FP32 gradient.
+                    self._batch_gradient_chunks = (grad_bytes + _MAX_INLINE_VALUE + _CHUNK - 1) // _CHUNK
+                    if multinode and len(set(nodes)) == 2 and len(self._groups) == 2 and _CHUNK <= grad_bytes <= 16 * _CHUNK:
+                        local = [i for i, node in enumerate(nodes) if node == nodes[0]]
+                        remote = [i for i, node in enumerate(nodes) if node != nodes[0]]
+                        if self._groups == [local, remote]:
+                            self._gradient_prefetch = GroupGradientPrefetch(store, remote[0],
+                                                                          self._batch_gradient_chunks)
                 if (protected_pair and self._groups == [[0], [1, 2]] and self._leader == 1
                         and meta.get("host_unix_v1") == layout_id):
                     try:
@@ -764,7 +805,8 @@ class HybridTrainer:
         """Release mappings and already acknowledged frames after the last collective step."""
         self._failed = True
         error = None
-        for cleanup in (self._weight_link.close if self._weight_link is not None else None,
+        for cleanup in (self._gradient_prefetch.close if self._gradient_prefetch is not None else None,
+                        self._weight_link.close if self._weight_link is not None else None,
                         self._local.close if self._local is not None else None,
                         self._pair.close if self._pair is not None else None,
                         self._retire_bodies.retire if self.rank == 0 and self._retire_bodies is not None else None):
@@ -1603,7 +1645,12 @@ class HybridTrainer:
         uplink_decision = uplink_sample = uplink_published = None
         gradient_grant, next_grant = self._gradient_grant, None
         uplink_compressed, bf16_sample = False, None
+        prefetch = self._gradient_prefetch
+        gradient_clock = [] if prefetch is not None else None
+        ahead = None
         try:
+            if prefetch is not None:
+                ahead = prefetch.start(_get, f"{base}/host{prefetch.rank}", gradient_clock)
             try:
                 mine = local()
             except Exception as e:
@@ -1666,7 +1713,11 @@ class HybridTrainer:
                     reports = [packed]
                     for members in self._groups[1:]:
                         key = f"{base}/host{members[0]}"
-                        h, data, nchunks = _get(self.store, key)
+                        frame = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
+                        if frame is None:
+                            frame = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
+                                         gradient_clock=gradient_clock)
+                        h, data, nchunks = frame
                         if dispatcher is not None and members is self._groups[-1]:
                             gradient_done = time.perf_counter()
                         if counts is None:
@@ -1885,6 +1936,8 @@ class HybridTrainer:
                     self._gradient_previous = ((uplink_phase, gradient_wire["bytes"], gradient_wire["checksum"])
                                                if uplink_compressed and gradient_grant.samples(uplink_phase) else None)
                     self._gradient_cost = bf16_cost
+            if prefetch is not None:
+                prefetch.observe(gradient_clock[0] if gradient_clock else None)
             return meta
         except BaseException as exc:
             if owner is None:
