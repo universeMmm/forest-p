@@ -1,6 +1,7 @@
-"""Associate ordinary optimizer updates with forest-p operator choices."""
+"""Associate successful training updates with forest-p operator choices."""
 
 import asyncio
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from math import isfinite
@@ -8,6 +9,7 @@ import os
 from statistics import median
 from threading import Lock, get_ident
 from time import perf_counter
+from types import SimpleNamespace
 from weakref import WeakKeyDictionary, WeakSet, ref
 
 from . import _drift
@@ -15,6 +17,8 @@ from . import _orchestration as policy
 
 
 _window = ContextVar("forest_p_optimizer_window", default=None)
+_collective_window = ContextVar("forest_p_collective_window", default=None)
+_collective_optimizer = ContextVar("forest_p_collective_optimizer", default=None)
 _states = WeakKeyDictionary()
 _cpu_optimizers = WeakSet()
 _lock = Lock()
@@ -29,6 +33,9 @@ _BORROWED_VISITS = 64
 _HOLD_VISITS = (_RARE_VISITS + _BORROWED_VISITS) // 2
 _HOT_STREAK = 3
 _EVIDENCE_AGE = 128  # optimizer updates, including other sequence lengths
+_COLLECTIVE_PROBE_IDLE = 12
+_COLLECTIVE_LOSS_HOLD = 24
+_COLLECTIVE_LAYOUT_VISITS = 3
 
 
 def _execution():
@@ -37,6 +44,13 @@ def _execution():
     except RuntimeError:
         task = None
     return get_ident(), None if task is None else id(task)
+
+
+def _owned_collective():
+    window = _collective_window.get()
+    if window is not None and window.frame.open and window.owner == _execution():
+        return window
+    return None
 
 
 def _family(calls, device):
@@ -144,7 +158,7 @@ class _AutomaticWorkload(policy._Workload):
                 self.measured_steps += 1
         return None
 
-    def prepare_next_visit(self):
+    def prepare_next_visit(self, *, screen=True):
         # Between visits to this exact shape its choices and trial position
         # stay fixed, even when another length runs on the same optimizer.
         self.upcoming_trial = self.next_trial()
@@ -152,7 +166,7 @@ class _AutomaticWorkload(policy._Workload):
         if trial is not None and trial.position == 0 and trial.operator in self.changed_operators:
             trial.reason = "structure"
         if self.eager_sequence and trial is not None and trial.position == 0:
-            if trial.reason in ("initial", "neighbor_check"):
+            if screen and trial.reason in ("initial", "neighbor_check"):
                 trial.screen_events = []
             elif trial.reason == "periodic" and trial.operator in self.exercised:
                 trial.position = 2  # Both routes already ran on this exact call signature.
@@ -214,10 +228,10 @@ class _AutomaticWorkload(policy._Workload):
                                    revisit_after_steps=lease, monitored_revisit_after_steps=lease))
 
 
-class _OptimizerState:
-    def __init__(self, device, optimizer):
+class _RoutingState:
+    def __init__(self, device, parameter_ids):
         self.device = device
-        self.weights = {id(p) for group in optimizer.param_groups for p in group["params"]}
+        self.weights = set(parameter_ids)
         self.workloads = {}
         self.epoch = 0
 
@@ -229,7 +243,7 @@ class _OptimizerState:
             workload = self.workloads[key] = _AutomaticWorkload()
         return workload
 
-    def adapt_sequence(self, workload, trial, changed, continuous):
+    def adapt_sequence(self, workload, trial, changed, continuous, *, borrow=True):
         if changed:
             first = workload.steps == 1
             workload.evidence.clear()
@@ -244,7 +258,7 @@ class _OptimizerState:
             workload.family = None
             if description is not None:
                 workload.length, workload.family = description
-                if first and any(workload.nearby(peer) for peer in self.workloads.values()):
+                if borrow and first and any(workload.nearby(peer) for peer in self.workloads.values()):
                     # The first representative in a neighborhood explores as usual.
                     # Let rarer arrivals use real evidence from that exploration.
                     workload.waiting.update(workload.selected)
@@ -258,7 +272,7 @@ class _OptimizerState:
                 workload.borrowed.discard(trial.operator)
             else:
                 workload.learn_evidence(workload.decisions[-1], self.epoch, trial)
-        if workload.family is None:
+        if workload.family is None or not borrow:
             return
         workload.streak = workload.streak + 1 if continuous else 1
         if workload.streak == _HOT_STREAK or workload.drift_due:
@@ -290,6 +304,71 @@ class _OptimizerState:
                     workload.inherit(name, source, evidence)
 
 
+class _OptimizerState(_RoutingState):
+    def __init__(self, device, optimizer):
+        super().__init__(device, (id(p) for group in optimizer.param_groups for p in group["params"]))
+
+
+class _CollectiveState(_RoutingState):
+    def __init__(self, device, parameter_ids):
+        super().__init__(device, parameter_ids)
+        self.probe = None
+        self.recent_loss = None
+        self.deferred = {"active_comparison": 0, "recent_loss": 0}
+
+    def loss_profile(self, key, workload, trial):
+        calls = workload.last_calls
+        if len(calls) != 1 or trial.operator not in calls:
+            return None
+        signatures = calls[trial.operator]
+        # A proven loss can postpone a duplicate comparison on a nearby shard.
+        # It never selects a different implementation for that shard.
+        operator_shapes = {}
+        for (shape, *signature), count in signatures.items():
+            # The M5 D16 kernel uses the same specialization across batch widths.
+            if (self.device.type == "mps" and trial.operator == "packed_causal_attention"
+                    and len(shape) == 5 and shape[-1] == 16):
+                shape = shape[1:]
+            operator_shape = (shape, *signature)
+            operator_shapes[operator_shape] = operator_shapes.get(operator_shape, 0) + count
+        length, _, cap, _ = key[0]
+        return trial.operator, length, cap, operator_shapes
+
+    def defer_probe(self, key, workload, trial):
+        probe = self.probe
+        if probe is not None and probe[0] != key and self.epoch < probe[1]:
+            return "active_comparison"
+        loss = self.recent_loss
+        if (loss is not None and self.epoch < loss[2] and trial.position == 0 and trial.incumbent
+                and trial.reason == "initial" and abs(key[0][1] - loss[1]) <= key[0][2]
+                and loss[0] == self.loss_profile(key, workload, trial)):
+            return "recent_loss"
+        return None
+
+    def record_probe(self, window, workload, trial):
+        if window.deferred is not None:
+            self.deferred[window.deferred] += 1
+        if trial is None:
+            return
+        key = window.first
+        if workload.trial is trial:
+            workload.probe_epoch = self.epoch
+            self.probe = (key, self.epoch + _COLLECTIVE_PROBE_IDLE)
+            return
+        if self.probe is not None and self.probe[0] == key:
+            self.probe = None
+        if not workload.decisions or not trial.incumbent:
+            return
+        decision = workload.decisions[-1]
+        if (decision["step"] == workload.steps and decision["selected"] == "fused"
+                and decision["total_challenger_over_incumbent"] is not None
+                and decision["total_challenger_over_incumbent"] >= 1.10
+                and (trial.clear_loss() or decision["stop_reason"] == "confirmed_slow_first_use")):
+            profile = self.loss_profile(key, workload, trial)
+            if profile is not None:
+                self.recent_loss = (profile, key[0][1], self.epoch + _COLLECTIVE_LOSS_HOLD)
+
+
 def _screen_marker(device):
     try:
         return _drift._record(device)
@@ -298,9 +377,11 @@ def _screen_marker(device):
 
 
 class _Window:
-    def __init__(self, optimizer, state, previous_shape, owner):
-        self.optimizer = ref(optimizer)
+    def __init__(self, optimizer, state, previous_shape, owner, *, partition=None, allow_probe=True):
+        self.optimizer = ref(optimizer) if optimizer is not None else None
         self.state = state
+        self.partition = partition
+        self.allow_probe = allow_probe
         self.epoch = state.epoch
         self.owner = owner
         self.previous_shape = previous_shape
@@ -318,11 +399,150 @@ class _Window:
     def prepare(self, workload):
         self.trial = workload.upcoming_trial if workload is not None else None
         self.frame.native = workload.upcoming_native if workload is not None else frozenset()
+        self.deferred = None
+        if self.partition is not None and self.trial is not None:
+            if self.allow_probe:
+                last_measurement = getattr(workload, "probe_epoch", None)
+                if (self.trial.position and last_measurement is not None
+                        and self.state.epoch - last_measurement >= _COLLECTIVE_PROBE_IDLE):
+                    self.trial = policy._Trial(self.trial.operator, self.trial.incumbent, self.trial.reason)
+                    self.frame.native = policy._native_choices(workload.selected, self.trial)
+                self.deferred = self.state.defer_probe(self.expected, workload, self.trial)
+            if not self.allow_probe or self.deferred is not None:
+                self.trial = None
+                self.frame.native = policy._native_choices(workload.selected, None)
         self.timed = self.trial is not None and self.trial.timed
 
     def start(self):
         policy._synchronize(self.state.device)
         self.started = perf_counter()
+
+    def challenged(self):
+        trial = self.trial
+        return (not self.invalid and trial is not None and policy._CHALLENGER[trial.position]
+                and trial.operator in self.frame.calls)
+
+
+def _commit_window(window, seconds):
+    state = window.state
+    collective = window.partition is not None
+    trial = window.trial if window.expected == window.first else None
+    workload = state.get_workload(window.first)
+    previous_calls = workload.last_calls
+    timing = seconds if trial is not None and trial.timed else None
+    if trial is not None and workload.eager_sequence and not window.compiled:
+        if collective and previous_calls == window.frame.calls:
+            trial.observe_local_first_use(seconds)
+        workload.observe_trial(trial, timing, state.epoch)
+    workload.commit(window.frame, trial, timing)
+    continuous = window.previous_shape == window.first
+    state.adapt_sequence(workload, trial, previous_calls is not workload.last_calls, continuous, borrow=not collective)
+    if collective:
+        state.record_probe(window, workload, trial)
+    else:
+        workload.observe_boundary(state.device, continuous=continuous)
+        if workload.drift_due:
+            workload.incumbent_control = None
+    if not collective or workload.steps >= _HOT_STREAK:
+        # The collective's synchronized local timer excludes Store waits.
+        workload.prepare_next_visit(screen=not collective)
+
+
+class CollectiveRouting:
+    """Stage eager observations locally, then learn after weight application succeeds."""
+
+    def __init__(self, device, parameter_ids, *, dynamic=False):
+        self.state = _CollectiveState(device, parameter_ids)
+        self.previous_shape = None
+        self.gradient_signature = None
+        self.dynamic = dynamic
+        self.last_partition = None
+        self.partition_visits = 0
+        self.ready_partitions = {}
+
+    @contextmanager
+    def capture(self, partition, *, allow_probe=True):
+        explicit = policy._active.get()
+        if explicit is not None and explicit.open:
+            yield None
+            return
+        owner = _execution()
+        parent = _collective_window.get()
+        if parent is not None and parent.frame.open and parent.owner == owner:
+            parent.invalid = True
+            yield None
+            return
+        if self.dynamic and partition not in self.ready_partitions:
+            # Most transient allocations never yield comparable local steps.
+            ordinary = _window.set(None)
+            try:
+                yield None
+            finally:
+                _window.reset(ordinary)
+            return
+        previous = self.previous_shape
+        if previous is not None and previous[0] != partition:
+            previous = None
+        window = _Window(None, self.state, previous, owner, partition=partition, allow_probe=allow_probe)
+        token = _collective_window.set(window)
+        ordinary = _window.set(None)
+        try:
+            yield window
+        finally:
+            window.frame.open = False
+            _window.reset(ordinary)
+            _collective_window.reset(token)
+
+    def commit(self, partition, window, seconds, trainable, gradients):
+        if self.dynamic and partition not in self.ready_partitions:
+            if partition != self.last_partition:
+                self.last_partition = partition
+                self.partition_visits = 0
+            self.partition_visits += 1
+            if self.partition_visits >= _COLLECTIVE_LAYOUT_VISITS:
+                if len(self.ready_partitions) >= 64:
+                    self.ready_partitions.pop(next(iter(self.ready_partitions)))
+                self.ready_partitions[partition] = None
+        elif self.dynamic:
+            self.last_partition = None
+            self.partition_visits = 0
+        if window is None or window.invalid or not window.frame.calls or not isfinite(seconds) or seconds <= 0:
+            return
+        signature = (tuple(trainable), tuple(gradients))
+        if self.gradient_signature is not None and self.gradient_signature != signature:
+            self.state.workloads.clear()
+            self.state.probe = self.state.recent_loss = None
+            self.previous_shape = None
+            self.gradient_signature = signature
+            # This calculation may already have exercised a route from the old gradient regime.
+            return
+        self.gradient_signature = signature
+        self.state.epoch += 1
+        _commit_window(window, seconds)
+        self.previous_shape = window.first
+
+    def report(self):
+        return dict(device=str(self.state.device), deferred_probes=dict(self.state.deferred), workloads=[
+            workload.report(f"{name} {shape} {dtype}, microbatches {partition}")
+            for (partition, name, shape, dtype), workload in list(self.state.workloads.items())
+        ])
+
+
+@contextmanager
+def collective_optimizer(optimizer):
+    scope = SimpleNamespace(optimizer=optimizer, owner=_execution())
+    token = _collective_optimizer.set(scope)
+    try:
+        yield
+    finally:
+        scope.optimizer = None
+        _collective_optimizer.reset(token)
+
+
+def _collective_manages(optimizer):
+    scope = _collective_optimizer.get()
+    return ((scope is not None and scope.optimizer is optimizer and scope.owner == _execution())
+            or _owned_collective() is not None)
 
 
 def _device(optimizer):
@@ -334,6 +554,11 @@ def _device(optimizer):
 
 def _before_update(optimizer, args, kwargs):
     window = _window.get()
+    if _collective_manages(optimizer):
+        if window is not None and window.optimizer() is optimizer and window.owner == _execution():
+            window.frame.open = False
+            _window.set(None)
+        return
     if window is not None:
         if window.owner != _execution():
             _window.set(None)
@@ -347,11 +572,14 @@ def _before_update(optimizer, args, kwargs):
 
 
 def _after_update(optimizer, args, kwargs):
+    if _collective_manages(optimizer):
+        return
     window = _window.get()
     _window.set(None)
     if window is not None:
         window.frame.open = False
-    if policy._active.get() is not None:
+    explicit = policy._active.get()
+    if explicit is not None and explicit.open:
         return
     owner = _execution() if window is not None else None
     match = (window is not None and window.optimizer() is optimizer
@@ -399,18 +627,7 @@ def _after_update(optimizer, args, kwargs):
         seconds = perf_counter() - window.started
     with _lock:
         if commit and state.epoch == epoch:
-            trial = window.trial if window.expected == window.first else None
-            workload = state.get_workload(window.first)
-            previous_calls = workload.last_calls
-            if trial is not None and workload.eager_sequence and not window.compiled:
-                workload.observe_trial(trial, seconds, epoch)
-            workload.commit(window.frame, trial, seconds if trial is not None else None)
-            continuous = window.previous_shape == window.first
-            state.adapt_sequence(workload, trial, previous_calls is not workload.last_calls, continuous)
-            workload.observe_boundary(state.device, continuous=continuous)
-            if workload.drift_due:
-                workload.incumbent_control = None
-            workload.prepare_next_visit()
+            _commit_window(window, seconds)
         following = _Window(optimizer, state, window.first if match else None,
                             owner if owner is not None else _execution())
     # A full graph cannot execute a Python wall-clock read at its first kernel.
@@ -442,14 +659,15 @@ def training_report(optimizer):
 
 
 def automatic_preference(name, tensor, parameter, compiled, inputs=()):
-    window = _window.get()
+    collective = None if compiled else _owned_collective()
+    window = collective if collective is not None else _window.get()
     if window is None or window.updating or window.invalid:
         return True
     if not window.frame.open:
         return True
     if compiled and window.owner[1] is not None:
         return True
-    if not compiled and ((window.owner[1] is not None and window.owner != _execution())
+    if collective is None and not compiled and ((window.owner[1] is not None and window.owner != _execution())
                          or window.owner[0] != get_ident()):
         return True
     if (window.state.device != tensor.device or
@@ -461,13 +679,14 @@ def automatic_preference(name, tensor, parameter, compiled, inputs=()):
     dtype = tensor.dtype
     first_call = window.first is None
     if first_call:
-        window.first = (name, tuple(shape), str(dtype))
+        first = (name, tuple(shape), str(dtype))
+        window.first = first if collective is None else (window.partition, *first)
         if not compiled and window.expected != window.first:
             window.expected = window.first
             window.prepare(window.state.workloads.get(window.first))
     if compiled:
         window.compiled = True
-    else:
+    elif collective is None:
         if window.timed and window.started is None:
             window.start()
         if (first_call and window.trial is not None and window.trial.position < 2
@@ -503,11 +722,18 @@ def automatic_preference(name, tensor, parameter, compiled, inputs=()):
 
 
 def interrupt_evaluation(compiled):
-    window = _window.get()
+    collective = None if compiled else _owned_collective()
+    window = collective if collective is not None else _window.get()
     if window is not None and (compiled or window.owner == _execution()):
         window.previous_shape = None
         if window.started is not None or window.frame.calls:
             window.invalid = True
+
+
+def interrupt_collective():
+    window = _owned_collective()
+    if window is not None:
+        window.invalid = True
 
 
 def _after_fork():
@@ -516,6 +742,8 @@ def _after_fork():
     _cpu_optimizers = WeakSet()
     _lock = Lock()
     _window.set(None)
+    _collective_window.set(None)
+    _collective_optimizer.set(None)
 
 
 if hasattr(os, "register_at_fork"):

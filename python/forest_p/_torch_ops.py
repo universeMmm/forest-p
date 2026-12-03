@@ -30,7 +30,8 @@ def _route(name, tensor, parameter=None, *inputs):
     compiled = torch.compiler.is_compiling()
     if compiled and prefer_fused is _legacy_preference:
         return True
-    if _active.get() is not None:
+    explicit = _active.get()
+    if explicit is not None and explicit.open:
         return prefer_fused(name, tensor.device)
     if _automatic.static_dispatch:
         return True

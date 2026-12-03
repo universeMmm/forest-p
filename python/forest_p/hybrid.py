@@ -8,14 +8,14 @@ import math
 import os
 import secrets
 import sys
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack, nullcontext, suppress
 from datetime import timedelta
 from itertools import chain
 from pathlib import Path
 import struct
 import time
 
-from . import _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
+from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
@@ -40,6 +40,13 @@ _UPLINK_COUNTS = "uplink_counts_v1"
 _UPLINK_WAKE = "uplink_wake_v1"
 _UPLINK_SHAPE = "uplink_shape_v1"
 _ROOT_PAIR_GRADIENTS = "root_pair_gradients_v1"
+_ROUTE_FEEDBACK = "route_feedback_v1"
+
+
+def _create_operator_routing(device, parameter_ids, *, dynamic):
+    if device.type in ("cuda", "mps") and not _automatic_training.static_dispatch:
+        return _automatic_training.CollectiveRouting(device, parameter_ids, dynamic=dynamic)
+    return None
 
 
 def _cpu_capacity(threads):
@@ -541,6 +548,8 @@ class HybridTrainer:
                     info["slow_rank_recovery_v1"] = layout_id
             if world_size > 1:
                 info["ack_protocol"] = 1
+                if self.dynamic:
+                    info[_ROUTE_FEEDBACK] = True
             if world_size in (3, 4) and self.dynamic:
                 info[_warm_allocation.CAPABILITY] = 1
                 info[_warm_allocation.MIXED_CAPS] = 1
@@ -655,6 +664,8 @@ class HybridTrainer:
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({_ROUTE_FEEDBACK: True} if any(kind in ("mps", "cuda") for kind in kinds)
+                           and all(h.get(_ROUTE_FEEDBACK) is True for h, _ in messages) else {}),
                         **({"host_unix_v1": layout_id} if protected else {}),
                         **({_PAIR_SLOT: 1} if pair_slot else {}),
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
@@ -687,6 +698,7 @@ class HybridTrainer:
 
         with ExitStack() as probe:
             meta = self._exchange("init", describe, initialize)
+        self._route_feedback = meta.get(_ROUTE_FEEDBACK) is True
         init_weights, init_sample = self._startup_init_weights, self._startup_sample
         self._startup_init_weights = self._startup_sample = None
         if type(meta.get("ack_protocol")) is int and meta["ack_protocol"] == 1:
@@ -812,6 +824,16 @@ class HybridTrainer:
         self._split_copy = (_m5_split_copy(self.torch)
                             if rank == 0 and self.device.type == "mps" and (world_size > 2 or self._pair is not None)
                             else None)
+        self._operator_routing = (_create_operator_routing(self._state[0].device, self._parameter_ids,
+                                                          dynamic=self.dynamic)
+                                  if world_size > 1 else None)
+
+    def _update_optimizer(self):
+        if self._operator_routing is None:
+            self.optimizer.step()
+        else:
+            with _automatic_training.collective_optimizer(self.optimizer):
+                self.optimizer.step()
 
     def _can_use_startup_codec(self):
         optimizer = self.optimizer
@@ -1072,9 +1094,11 @@ class HybridTrainer:
         warm_rank = self._warm_allocation_rank
         warm_key = _warm_allocation.CAPABILITY
         executed_widths = ()
+        routing = self._operator_routing
+        route_observation = None
 
         def compute():
-            nonlocal executed_widths
+            nonlocal executed_widths, route_observation
             if not valid:
                 raise ValueError("global_samples must be a nonnegative integer")
             if microbatch_size is not None and (type(microbatch_size) is not int or microbatch_size < 1):
@@ -1087,6 +1111,8 @@ class HybridTrainer:
             n = counts[self.rank]
             value, elapsed = 0., 0.
             team_changed = False
+            route_window = None
+            partition = None
             if n:
                 if self._worker_cpu_budget is not None:
                     self._worker_cpu_budget.before_compute()
@@ -1108,32 +1134,39 @@ class HybridTrainer:
                 elif planner is not None:
                     executed_widths = (n,)
                 threads = torch.get_num_threads() if self._watch_cpu_threads else None
-                self._sync()
-                start = time.perf_counter()
-                if microbatch_size is None or microbatch_size >= n:
-                    loss = compute_loss(begin, end)
-                    if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
-                        raise ValueError("compute_loss must return a scalar tensor")
-                    if loss.requires_grad:
-                        loss.backward()
-                    mean_loss = loss.detach()
-                else:
-                    mean_loss = None
-                    for first in starts:
-                        last = midpoint if first == tail_start else min(first + microbatch_size, end)
-                        loss = compute_loss(first, last)
+                scope = nullcontext()
+                if routing is not None:
+                    partition = (sequence_length, n, min(n, microbatch_size or n), executed_widths)
+                    recovering = self._slow_probe_enabled and (self._slow_probe_state.probe is not None
+                                                            or self._slow_probe_state.recovery is not None)
+                    scope = routing.capture(partition, allow_probe=not recovering)
+                with scope as route_window:
+                    self._sync()
+                    start = time.perf_counter()
+                    if microbatch_size is None or microbatch_size >= n:
+                        loss = compute_loss(begin, end)
                         if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
                             raise ValueError("compute_loss must return a scalar tensor")
-                        if loss.dtype in (torch.float16, torch.bfloat16):
-                            loss = loss.float()
-                        loss = loss * ((last - first) / n)
                         if loss.requires_grad:
                             loss.backward()
-                        contribution = loss.detach()
-                        mean_loss = contribution if mean_loss is None else mean_loss + contribution
-                        del loss
-                self._sync()
-                elapsed = time.perf_counter() - start
+                        mean_loss = loss.detach()
+                    else:
+                        mean_loss = None
+                        for first in starts:
+                            last = midpoint if first == tail_start else min(first + microbatch_size, end)
+                            loss = compute_loss(first, last)
+                            if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
+                                raise ValueError("compute_loss must return a scalar tensor")
+                            if loss.dtype in (torch.float16, torch.bfloat16):
+                                loss = loss.float()
+                            loss = loss * ((last - first) / n)
+                            if loss.requires_grad:
+                                loss.backward()
+                            contribution = loss.detach()
+                            mean_loss = contribution if mean_loss is None else mean_loss + contribution
+                            del loss
+                    self._sync()
+                    elapsed = time.perf_counter() - start
                 value = float(mean_loss)
                 if not math.isfinite(value):
                     raise ValueError("Non-finite hybrid training loss")
@@ -1144,6 +1177,8 @@ class HybridTrainer:
             if self._block8_active and not _quantized_weight.parameters_safe_layout(torch, self._state):
                 raise ValueError(_quantized_weight.LAYOUT_ERROR)
             mask = [p.grad is not None for p in self._trainable]
+            if partition is not None and any(mask):
+                route_observation = partition, route_window, elapsed, trainable, mask
             payload = b""
             if self.world_size > 1 and any(mask):
                 if any(p.grad.layout != torch.strided for p in self._trainable if p.grad is not None):
@@ -1152,6 +1187,9 @@ class HybridTrainer:
                                   for p in self._trainable if p.grad is not None])
                 payload = _tensor_bytes(flat)
             head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
+            if (self._route_feedback and route_observation is not None and route_window is not None
+                    and route_window.challenged()):
+                head["route_challenger"] = True
             if self._block8_active and global_samples:
                 head[_quantized_weight.STEP_ELIGIBLE] = (
                     all(trainable) and (self.rank != 0
@@ -1205,8 +1243,12 @@ class HybridTrainer:
                 if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
                     self._install_individual_gradients(messages, counts, global_samples)
             if global_samples:
-                self.optimizer.step()
+                self._update_optimizer()
             result = dict(times_s=times, loss=sum(losses) / global_samples if global_samples else None)
+            if self._route_feedback:
+                challengers = [i for i, (head, _) in enumerate(messages) if head.get("route_challenger") is True]
+                if challengers:
+                    result["route_challengers"] = challengers
             if resets:
                 result["changed_cpu_teams"] = resets
             if self._slow_probe_enabled:
@@ -1230,9 +1272,10 @@ class HybridTrainer:
             self._caps = record.pop("caps")
         if self._slow_probe_enabled:
             rates_before = tuple(self._rates)
+        challengers = record.get("route_challengers", ()) if self._route_feedback else ()
         for i, (count, seconds) in enumerate(zip(counts, record["times_s"])):
             self._totals[i] += count
-            if self.dynamic and count and seconds > 0:
+            if self.dynamic and count and seconds > 0 and (i not in challengers or not self._observed[i]):
                 speed = count / seconds
                 if i in record.get("changed_cpu_teams", ()):
                     previous = self._rates[i]
@@ -1252,7 +1295,7 @@ class HybridTrainer:
             decision = self._slow_probe_algorithm.advance(
                 self._slow_probe_state, layout=self._slow_probe_layout, phase=index,
                 counts=counts, caps=caps, times=record["times_s"],
-                changed_teams=record.get("changed_cpu_teams", ()), rates_before=rates_before,
+                changed_teams=(*record.get("changed_cpu_teams", ()), *challengers), rates_before=rates_before,
                 rates_after=self._rates, ordinary_next=next_counts, dynamic=self.dynamic,
                 multi_node=True, negotiated=True, committed=True, recover=self._slow_rank_recovery)
             self._slow_probe_state = decision.state
@@ -1316,6 +1359,8 @@ class HybridTrainer:
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
+        if route_observation is not None:
+            routing.commit(*route_observation)
         self._history.append(record)
         return record
 
@@ -1326,9 +1371,12 @@ class HybridTrainer:
                                             allow_mixed=getattr(self, "_warm_allocation_mixed_caps", False))
 
     def report(self):
-        return dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
-                    devices=list(self.devices), samples_by_rank=list(self._totals),
-                    steps=len(self._history), dispatch_changes=self._changes, history=list(self._history))
+        result = dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
+                      devices=list(self.devices), samples_by_rank=list(self._totals),
+                      steps=len(self._history), dispatch_changes=self._changes, history=list(self._history))
+        if self._operator_routing is not None:
+            result["operator_routing"] = self._operator_routing.report()
+        return result
 
     def _install_individual_gradients(self, messages, counts, total):
         torch = self.torch
@@ -1443,6 +1491,10 @@ class HybridTrainer:
             parts.append((h["mask"], data, h["n"] / total if total else 0.))
         mask, weighted = self._sum_gradients(parts)
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if self._route_feedback:
+            challengers = [rank for rank, (head, _) in messages if head.get("route_challenger") is True]
+            if challengers:
+                header["route_challengers"] = challengers
         if self._gradient_grant is not None:
             header[_gradient_uplink.COMPLETE] = all(
                 h["n"] > 0 and len(data) == self._uplink_bytes
@@ -1476,6 +1528,7 @@ class HybridTrainer:
         times = [0.] * self.world_size
         losses = [0.] * self.world_size
         parts, resets = [], []
+        challengers = []
         if self._slow_probe_enabled:
             caps = [None] * self.world_size
         warm_key = _warm_allocation.CAPABILITY
@@ -1509,6 +1562,13 @@ class HybridTrainer:
                     flat_bytes += length
                     remote_members += 1
             resets.extend(h.get("changed_cpu_teams", ()))
+            if self._route_feedback:
+                group_challengers = h.get("route_challengers", ())
+                if (not isinstance(group_challengers, (list, tuple))
+                        or any(type(i) is not int or i not in members for i in group_challengers)
+                        or len(set(group_challengers)) != len(group_challengers)):
+                    raise ValueError("Unexpected operator challenger host membership")
+                challengers.extend(group_challengers)
             if group_index:
                 host_bytes += len(data)
             parts.append((h["mask"], data, 1.))
@@ -1523,13 +1583,15 @@ class HybridTrainer:
                 else:
                     p.grad = None
         if total:
-            self.optimizer.step()
+            self._update_optimizer()
         weights = self._weights()
         traffic = dict(remote_gradient_payload_bytes=host_bytes,
                        direct_remote_gradient_payload_bytes=flat_bytes,
                        remote_weight_payload_bytes=len(weights) * (len(self._groups) - 1),
                        direct_remote_weight_payload_bytes=len(weights) * remote_members)
         result = dict(times_s=times, loss=sum(losses) / total if total else None, transport=traffic)
+        if challengers:
+            result["route_challengers"] = challengers
         if self._slow_probe_enabled:
             result["probe_caps"] = caps
         if resets:
@@ -1769,7 +1831,8 @@ class HybridTrainer:
                             compute_s = max(meta["times_s"])
                             gradient_s = gradient_done - root_started - compute_s
                             probe = self._slow_probe_state
-                            precedence = bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams"))
+                            precedence = bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams")
+                                              or meta.get("route_challengers"))
                             full_raw_hosts = [self._full_uplink(h, data) for h, data in reports[1:]]
                             uplink_decision = dispatcher.prepare(
                                 uplink_phase, [h.get(_UPLINK_SAMPLE) for h, _ in reports[1:]],

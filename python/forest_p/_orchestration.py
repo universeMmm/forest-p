@@ -47,6 +47,7 @@ class _Trial:
     confirmation_pairs: list | None = None
     screen_events: list | None = None
     first_use_pair: dict | None = None
+    first_use_challenger_ms: float | None = None
     shared_control: dict | None = None
     screen_basis: str | None = None
 
@@ -70,6 +71,14 @@ class _Trial:
             return
         if all(isfinite(t) and t > 0 for t in (challenger, incumbent)):
             self.first_use_pair = dict(incumbent_ms=incumbent, challenger_ms=challenger, comparable=True)
+
+    def observe_local_first_use(self, seconds):
+        if self.position == 0:
+            self.first_use_challenger_ms = 1000 * seconds
+        elif self.position == 1 and self.first_use_challenger_ms is not None:
+            self.first_use_pair = dict(incumbent_ms=1000 * seconds,
+                                       challenger_ms=self.first_use_challenger_ms, comparable=True)
+            self.first_use_challenger_ms = None
 
     def screen_loss(self, warmed):
         # Durations on different clocks cannot be subtracted. Compare ratios
@@ -351,6 +360,9 @@ class TrainingOrchestrator:
         if not self._in_step.acquire(blocking=False):
             raise RuntimeError("TrainingOrchestrator already has an active step")
         try:
+            from ._automatic_training import interrupt_collective
+
+            interrupt_collective()
             state = self._workloads.get(workload)
             if state is None:
                 state = _Workload()
