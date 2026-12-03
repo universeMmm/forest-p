@@ -344,8 +344,14 @@ def _get_gradient_chunks(store, key, count, gradient_clock=None):
     """Read the pieces of an already published multipart gradient in bounded windows."""
     started = time.perf_counter() if gradient_clock is not None else None
     batch = True
-    for start in range(0, count, 4):
-        keys = [f"{key}/{index}" for index in range(start, min(start + 4, count))]
+    start = 0
+    while start < count:
+        stop = min(start + 4, count)
+        if stop == count - 1:
+            # Avoid a separate Store round trip for the final singleton.
+            stop = count
+        keys = [f"{key}/{index}" for index in range(start, stop)]
+        start = stop
         if batch and len(keys) > 1:
             try:
                 values = store.multi_get(keys)
