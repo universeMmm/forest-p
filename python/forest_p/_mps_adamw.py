@@ -8,7 +8,7 @@ import torch
 from . import _mps_adamw_shader as metal
 
 TORCH_COMMIT = "d0f2af8b66b20da4baa50644c0cd3f887a2eae2e"
-UPDATE_SHA256 = "19c85735e6a570e75573d7e2eab8cbb5220646d9c705768c724ad2c88043394a"
+SHADER_SHA256 = "db6dff1d372caeb5846a9dd4ec0aa4ef81120529a1f436173657158544d8b038"
 MODEL_SHAPES = (((65, 512), (512, 512))
                 + ((512,), (512,), (1536, 512), (512, 512), (2048, 512), (512, 2048)) * 8
                 + ((512,), (65, 512)))
@@ -70,32 +70,36 @@ def _eligible_buffers(params, grads, first, second, steps):
 class _Plan:
     def __init__(self, device):
         sizes = tuple(map(prod, MODEL_SHAPES))
-        qualified_source = metal.render(sizes)
-        if sha256(qualified_source.encode()).hexdigest() != UPDATE_SHA256:
+        source = metal.render()
+        if sha256(source.encode()).hexdigest() != SHADER_SHA256:
             raise ValueError("The Metal update does not match the qualified source.")
-        self.library = torch.mps.compile_shader(qualified_source + metal.individual_steps(len(sizes)))
+        scalars, updates, rows = metal.geometry(sizes)
+        self.library = torch.mps.compile_shader(source)
+        self.advance = self.library.advance_all
+        self.update = self.library.update_all
+        if (self.update.thread_execution_width != 32 or self.update.max_threads_per_threadgroup < metal.LANES
+                or self.advance.max_threads_per_threadgroup < metal.STEPS_PER_LAUNCH):
+            raise ValueError("Unexpected launch limits for the shared AdamW pipelines.")
         self.scales = torch.empty((len(sizes), 2), dtype=torch.float32, device=device)
         self.constants = torch.tensor(QUALIFIED_HYPER, dtype=torch.float32, device=device)
-        self.scalar_kernels = [(getattr(self.library, f"advance_group_{index}"), indices)
-                               for index, indices in enumerate(metal.scalar_groups(len(sizes)))]
-        self.updates = []
-        for index, indices in enumerate(metal.layout(sizes)):
-            kernel = getattr(self.library, f"update_{index}")
-            if kernel.thread_execution_width != 32 or kernel.max_threads_per_threadgroup < metal.LANES:
-                raise ValueError("Unexpected AdamW update kernel launch limits.")
-            self.updates.append((kernel, indices, sum(sizes[i] // metal.VECTOR for i in indices)))
-        if any(kernel.max_threads_per_threadgroup < len(indices) for kernel, indices in self.scalar_kernels):
-            raise ValueError("Unexpected AdamW scalar kernel launch limits.")
+        self.records = torch.tensor(rows, dtype=torch.int32, device=device)
+        metadata = self.records.unbind()
+        self.scalar_rows = tuple(zip(scalars, metadata[:len(scalars)], strict=True))
+        self.update_rows = tuple((group, sum(sizes[i] // metal.VECTOR for i in group), record)
+                                 for group, record in zip(updates, metadata[len(scalars):], strict=True))
+        self.padding = torch.empty(metal.ELEMENTS, dtype=torch.float32, device=device)
 
     def step(self, params, grads, first, second, steps):
         # Host validation and pointer preparation finish before the first mutation.
-        advances = [(kernel, tuple(steps[i] for i in indices)) for kernel, indices in self.scalar_kernels]
-        updates = [(kernel, [row[i] for i in indices for row in (params, grads, first, second)], threads)
-                   for kernel, indices, threads in self.updates]
-        for kernel, inputs in advances:
-            kernel(*inputs, self.scales, self.constants, threads=len(inputs))
-        for kernel, inputs, threads in updates:
-            kernel(*inputs, self.scales, self.constants, threads=threads, group_size=metal.LANES)
+        advances = [(tuple(steps[i] for i in group), record) for group, record in self.scalar_rows]
+        updates = [(tuple(column[i] for i in group for column in (params, grads, first, second)), threads, record)
+                   for group, threads, record in self.update_rows]
+        for inputs, record in advances:
+            padding = (self.padding,) * (metal.STEPS_PER_LAUNCH - len(inputs))
+            self.advance(*inputs, *padding, self.scales, self.constants, record, threads=len(inputs))
+        for inputs, threads, record in updates:
+            padding = (self.padding,) * (metal.PER_LAUNCH * 4 - len(inputs))
+            self.update(*inputs, *padding, self.scales, self.constants, record, threads=threads, group_size=metal.LANES)
         torch.autograd.graph.increment_version((*params, *first, *second, *steps))
 
 
