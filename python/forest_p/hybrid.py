@@ -9,12 +9,13 @@ import os
 import secrets
 import sys
 from contextlib import ExitStack, suppress
+from datetime import timedelta
 from itertools import chain
 from pathlib import Path
 import struct
 import time
 
-from . import _gradient_uplink, _uplink_dispatch, _warm_allocation
+from . import _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
 from ._group_retire import BodyRetirement, delete_frames
 from ._optional import require_torch
 from ._startup_link import (
@@ -413,6 +414,7 @@ class HybridTrainer:
         multinode = (type(nodes) is tuple and len(nodes) == world_size and
                      all(type(n) is int and n >= 0 for n in nodes) and len(set(nodes)) > 1)
         layout_id = hashlib.sha256(json.dumps(nodes).encode()).hexdigest() if multinode else None
+        protected_pair = multinode and world_size == 3 and nodes[0] != nodes[1] == nodes[2]
         proposed_owner = _retire_body_owner
         retirement_offer = (f"{proposed_owner}:{layout_id}" if multinode and type(proposed_owner) is int
                             and 0 < proposed_owner < world_size and nodes[proposed_owner] != nodes[0] else None)
@@ -491,12 +493,20 @@ class HybridTrainer:
                     info["slow_rank_recovery_v1"] = layout_id
             if world_size > 1:
                 info["ack_protocol"] = 1
-            if world_size == 3 and self.dynamic:
+            if world_size in (3, 4) and self.dynamic:
                 info[_warm_allocation.CAPABILITY] = 1
+                info[_warm_allocation.MIXED_CAPS] = 1
                 if self._warm_tail is not None:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
                 info["group_fallback"] = 1
+                if protected_pair and _host_signal.available():
+                    try:
+                        timeout = store.timeout
+                    except Exception:
+                        timeout = None
+                    if isinstance(timeout, timedelta) and timeout >= timedelta(milliseconds=4):
+                        info["host_unix_v1"] = layout_id
                 if uplink_groups is not None:
                     info[_uplink_dispatch.CAPABILITY] = _uplink_dispatch.VERSION
                     info[_uplink_dispatch.DUPLEX] = layout_id
@@ -589,7 +599,10 @@ class HybridTrainer:
                         if len(members) == 2 and mps in members and kinds[next(i for i in members if i != mps)] == "cpu":
                             tail_rank = mps
             warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
+            protected = (compatible and protected_pair
+                         and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({"host_unix_v1": layout_id} if protected else {}),
                         **({_PAIR_SLOT: 1} if pair_slot else {}),
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
                         **({"slow_rank_probe_v1": layout_id} if slow_probe else {}),
@@ -607,6 +620,8 @@ class HybridTrainer:
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
+                        **({_warm_allocation.MIXED_CAPS: 1}
+                           if warm_rank is not None and _warm_allocation.mixed_caps([h for h, _ in messages]) else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
                         cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
@@ -626,6 +641,7 @@ class HybridTrainer:
         self._coalesced_frame = type(meta.get("coalesced_frame")) is int and meta["coalesced_frame"] == 1
         self.devices = meta["devices"]
         self._warm_allocation_rank = meta.get(_warm_allocation.CAPABILITY)
+        self._warm_allocation_mixed_caps = meta.get(_warm_allocation.MIXED_CAPS) == 1
         self._warm_allocation_history = WarmTailPlanner() if self._warm_allocation_rank is not None else None
         self._pending_warm_allocation = None
         self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
@@ -655,6 +671,14 @@ class HybridTrainer:
             if self._groups is not None:
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
+                if (protected_pair and self._groups == [[0], [1, 2]] and self._leader == 1
+                        and meta.get("host_unix_v1") == layout_id):
+                    try:
+                        self._local.signals = _host_signal.connect(
+                            store, self.prefix, rank, self._leader, resources=self._local.resources)
+                    except BaseException:
+                        self._local.close()
+                        raise
                 if retirement_offer is not None and meta.get("retire_body_v1") == retirement_offer:
                     remote_ranks = tuple(group[0] for group in self._groups[1:])
                     if proposed_owner in remote_ranks:
@@ -1167,7 +1191,8 @@ class HybridTrainer:
             ordinary_dispatch = decision.action == "public" and decision.state.probe is None
         self._pending_uplink = None
         self._pending_warm_allocation = None
-        if ordinary_dispatch and warm is not None and warm["next_length"] is not None:
+        mixed_caps = warm.get("caps") if warm is not None else None
+        if ordinary_dispatch and mixed_caps is None and warm is not None and warm["next_length"] is not None:
             length, cap = warm["next_length"], warm["cap"]
             replacement = _warm_allocation.choose(next_counts, cap, self._warm_allocation_history.known_widths(length),
                                                   warm_rank)
@@ -1202,6 +1227,16 @@ class HybridTrainer:
                 record["uplink_dispatch"]["common_ack_tail_s"] = common_tail
             if shape_plan is not None:
                 record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
+        if ordinary_dispatch and mixed_caps is not None and self._pending_uplink is None:
+            length = warm["next_length"]
+            known = self._warm_allocation_history.known_widths(length)
+            replacement = _warm_allocation.choose_mixed(next_counts, mixed_caps, known, warm_rank)
+            if replacement is not None:
+                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, None,
+                                                                         replacement)
+                record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=warm["cap"],
+                                                 caps=mixed_caps)
+                next_counts = list(replacement)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
@@ -1211,7 +1246,8 @@ class HybridTrainer:
     def _collect_warm_allocation(self, offers, counts):
         pending = self._pending_warm_allocation is not None
         if pending or any(offer is not None for offer in offers):
-            return _warm_allocation.collect(offers, counts, self._warm_allocation_rank, pending=pending)
+            return _warm_allocation.collect(offers, counts, self._warm_allocation_rank, pending=pending,
+                                            allow_mixed=getattr(self, "_warm_allocation_mixed_caps", False))
 
     def report(self):
         return dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
@@ -1431,16 +1467,33 @@ class HybridTrainer:
         except Exception as exc:
             # Even a failed writer must publish its terminal control record.
             message = f"rank {self.rank} failed to publish local data: {type(exc).__name__}: {exc}"
-            self.store.set(key, json.dumps([{"error": message}, 0]))
+            record = json.dumps([{"error": message}, 0])
+            if self._local.signals is None:
+                self.store.set(key, record)
+            else:
+                with suppress(Exception):
+                    self._local.signals.set(key, record)
+                return message
 
     def _read_local(self, key, sender):
         try:
             return self._local.read(key, sender)
         except Exception as exc:
             # A reader-side failure may happen before the sender published its notification.
-            self.store.wait([key])
+            if self._local.signals is None:
+                self.store.wait([key])
             message = f"rank {self.rank} failed to read data from rank {sender}: {type(exc).__name__}: {exc}"
             return {"error": message}, b""
+
+    def _retire_local(self, key):
+        if self._local.signals is None:
+            self.store.delete_key(key)
+            return None
+        try:
+            if not self._local.signals.delete_key(key):
+                raise RuntimeError("local notification was not consumed")
+        except Exception as exc:
+            return f"rank {self.rank} could not retire local notification: {exc}"
 
     def _full_uplink(self, header, payload):
         return (_gradient_uplink.MARKER not in header
@@ -1526,7 +1579,7 @@ class HybridTrainer:
         retirement = self._retire_bodies
         counts = [] if owner is not None and self.rank == 0 else None
         delegate = False
-        seen_for_cleanup = failure = None
+        seen_for_cleanup = failure = local_error = None
         publication = control_s = publication_started = next_publication_wake = None
         dispatcher, sender = self._uplink_dispatcher, self._uplink_sender
         uplink_phase = int(phase) if dispatcher is not None or sender is not None else None
@@ -1540,14 +1593,20 @@ class HybridTrainer:
             except Exception as e:
                 mine = (dict(error=f"rank {self.rank}: {type(e).__name__}: {e}"), b"")
             if not leader:
-                self._publish_local(f"{base}/local/input-{self.rank}", *mine)
-                meta, weights = self._read_local(f"{base}/local/result-{self._leader}", self._leader)
+                local_error = self._publish_local(f"{base}/local/input-{self.rank}", *mine)
+                key = f"{base}/local/result-{self._leader}"
+                meta, weights = self._read_local(key, self._leader)
+                if self._local.signals is not None:
+                    retire_error = self._retire_local(key)
+                    local_error = local_error or retire_error
             else:
                 messages = [(self.rank, mine)]
                 for i in self._members[1:]:
                     key = f"{base}/local/input-{i}"
                     header, data = self._read_local(key, i)
-                    self.store.delete_key(key)
+                    retire_error = self._retire_local(key)
+                    if retire_error and "error" not in header:
+                        header, data = {"error": retire_error}, b""
                     messages.append((i, (header, data)))
                 try:
                     packed = self._pack_group(messages)
@@ -1709,7 +1768,7 @@ class HybridTrainer:
                                 # Only a successful ordered check supplies a publication sample.
                                 publication = (len(wire), time.perf_counter() - publication_started)
                 if len(self._members) > 1:
-                    self._publish_local(f"{base}/local/result-{self.rank}", meta, weights)
+                    local_error = self._publish_local(f"{base}/local/result-{self.rank}", meta, weights)
 
             # Keep the baseline's global application acknowledgement and terminal errors.
             ack_keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
@@ -1730,6 +1789,8 @@ class HybridTrainer:
                     if owner is not None:
                         failure = message
                     status = message.encode()
+                if local_error and status == self._ack_success:
+                    status = local_error.encode()
                 self.store.set(ack_keys[self.rank - 1], status)
             statuses = self.store.multi_get(ack_keys)
             if publication_started is not None:
@@ -1740,7 +1801,7 @@ class HybridTrainer:
                     if status != self._ack_success:
                         failure = status.decode(errors="replace") or "Unexpected empty hybrid acknowledgement"
                         break
-            if leader and len(self._members) > 1:
+            if leader and len(self._members) > 1 and self._local.signals is None:
                 key = f"{base}/local/result-{self.rank}"
                 if failure is None:
                     self.store.delete_key(key)
@@ -1779,6 +1840,8 @@ class HybridTrainer:
                     raise RuntimeError(meta["error"])
             elif failure is not None:
                 raise RuntimeError(failure)
+            if self._local.signals is not None:
+                self._local.signals.acknowledged()
             if link is not None:
                 link.commit(frame, weights)
                 if next_publication_wake is not None:
@@ -1942,12 +2005,20 @@ def _groups(rows, *, group_fallback=False, allow_root_pair=False):
 class _HostMemory:
     def __init__(self, rank, store):
         self.rank, self.store = rank, store
+        self.signals = None
         self.slots = {}
         self.resources = ExitStack()
 
     def close(self):
-        self.resources.close()
-        self.slots.clear()
+        channel, self.signals = self.signals, None
+        try:
+            if channel is not None:
+                channel.close()
+        finally:
+            try:
+                self.resources.close()
+            finally:
+                self.slots.clear()
 
     def __del__(self):
         self.close()
@@ -1957,10 +2028,12 @@ class _HostMemory:
         if len(data) > slot.size:
             raise ValueError("Payload exceeds the local slot")
         slot.buf[:len(data)] = data
-        self.store.set(key, json.dumps([header, len(data)], separators=(",", ":"), allow_nan=False))
+        control = self.store if self.signals is None else self.signals
+        control.set(key, json.dumps([header, len(data)], separators=(",", ":"), allow_nan=False))
 
     def read(self, key, rank):
-        header, size = json.loads(self.store.get(key))
+        control = self.store if self.signals is None else self.signals
+        header, size = json.loads(control.get(key))
         if "error" in header and size == 0:
             return header, b""
         slot = self.slots[rank]
