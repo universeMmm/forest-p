@@ -174,13 +174,21 @@ def _context(phase, rank, raw_bytes):
 
 def encode(np, phase, rank, raw):
     _context(phase, rank, len(raw))
-    values = np.frombuffer(raw, dtype="<u4")
-    rounded = ((values + (0x7fff + ((values >> 16) & 1))) >> 16).astype("<u2")
     # Check input independently. NaN payloads can overflow the integer rounding.
-    if (((values & 0x7f800000) == 0x7f800000).any() or
-            ((rounded & 0x7f80) == 0x7f80).any()):
+    floats = np.frombuffer(raw, dtype="<f4")
+    if not np.isfinite(floats).all():
         raise ValueError("Gradient cannot be transported as finite BF16")
-    body = rounded.tobytes()
+    values = floats.view("<u4")
+    scratch = np.empty_like(values)
+    np.right_shift(values, 16, out=scratch)
+    scratch &= 1
+    scratch += 0x7fff
+    scratch += values
+    rounded = np.empty(values.shape, dtype="<u2")
+    np.right_shift(scratch, 16, out=rounded, casting="unsafe")
+    if ((rounded & 0x7f80) == 0x7f80).any():
+        raise ValueError("Gradient cannot be transported as finite BF16")
+    body = memoryview(rounded).cast("B")
     return _HEADER.pack(_MAGIC, phase, rank, len(rounded), sha256(body).digest()) + body
 
 
@@ -200,4 +208,4 @@ def decode(np, phase, rank, raw_bytes, packet):
     values = np.frombuffer(body, dtype="<u2")
     if ((values & 0x7f80) == 0x7f80).any():
         raise ValueError("Nonfinite grouped BF16 gradient")
-    return (values.astype("<u4") << 16).tobytes(), checksum.hex()
+    return np.left_shift(values, 16, dtype="<u4").tobytes(), checksum.hex()

@@ -87,14 +87,21 @@ def _guard_auto_groups(optimizer, indices):
     optimizer.register_load_state_dict_post_hook(after_load)
 
 
-def adamw(params, *args, **kwargs):
+def adamw(params, *args, mps_direct=False, **kwargs):
     """Return native AdamW with a measured M5 backend for eligible FP32 groups.
 
     Explicit fused and foreach values, including False, pass through to PyTorch.
     The optimizer retains its native group, scheduler and checkpoint interfaces.
+    ``mps_direct`` opts into the qualified M5 layout when available.
     """
     torch = require_torch()
-    optimizer = torch.optim.AdamW(params, *args, **kwargs)
+    factory = torch.optim.AdamW
+    if mps_direct:
+        from ._mps_adamw import M5AdamW, supported_build
+
+        if supported_build():
+            factory = M5AdamW
+    optimizer = factory(params, *args, **kwargs)
     if optimizer.defaults["fused"] is not None or optimizer.defaults["foreach"] is not None:
         return optimizer
     # PyTorch has normalized iterators, named parameters and group overrides.

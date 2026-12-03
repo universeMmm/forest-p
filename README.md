@@ -210,13 +210,25 @@ python benchmarks/compare_orchestration.py --matched-events --indexed-trace --ve
 
 ## AdamW
 
-`forest_p.optim.adamw` 返回标准的 `torch.optim.AdamW`。构造时按各参数组的设备、精度、张量数量和大小选择实现。在已注册 MPS 融合内核的 PyTorch 构建中，符合已测条件的 M5 稠密 FP32 参数组可启用融合更新。自动选中的参数组遇到非连续梯度、延迟取负视图或从检查点恢复的不兼容历史矩时，会在更新前切回原生默认实现。显式传入的 `fused` 和 `foreach` 优先，CPU 和 CUDA 使用 PyTorch 的默认选择。学习率调度、参数组和检查点可使用原有接口。
+`forest_p.optim.adamw` 默认返回标准的 `torch.optim.AdamW`。构造时按各参数组的设备、精度、张量数量和大小选择实现。在已注册 MPS 融合内核的 PyTorch 构建中，符合已测条件的 M5 稠密 FP32 参数组可启用融合更新。自动选中的参数组遇到非连续梯度、延迟取负视图或从检查点恢复的不兼容历史矩时，会在更新前切回原生默认实现。显式传入的 `fused` 和 `foreach` 优先，CPU 和 CUDA 使用 PyTorch 的默认选择。学习率调度、参数组和检查点可使用原有接口。
 
 ```python
 from forest_p.optim import adamw
 
 optimizer = adamw(model.parameters(), lr=3e-4)
 ```
+
+### Apple M5 的直接更新
+
+`mps_direct=True` 为已验证的 Apple M5 和 PyTorch 2.15.0 MPS 构建启用独立 Metal 更新。该路径覆盖八层 TinyDecoder 的单组连续 FP32 参数布局，使用学习率 `3e-4`、`betas=(0.9, 0.999)`、权重衰减 `0.01` 和 `eps=1e-8`。
+
+```python
+optimizer = adamw(model.parameters(), lr=3e-4, fused=True, mps_direct=True)
+```
+
+Metal 按参数张量计算偏差修正，直接更新 FP32 参数和动量缓冲。优化器沿用 PyTorch 的钩子和 `state_dict`。参数布局、梯度、优化器选项或运行环境超出已验证条件时，使用 PyTorch 的优化器实现。
+
+在同一八层 TinyDecoder 的 BF16 编译训练中，两个新种子各更新 560 步。相对 PyTorch 融合 AdamW，直接更新的整段墙钟吞吐提高 **3.33%**，含准备和首次编译。七个检查点的模型及优化器状态逐位一致，验证损失相同。两种优化器也通过了交换检查点后的单步续训对照。
 
 ## 分布式训练与作业执行
 
