@@ -65,3 +65,6 @@ class TokenEmbedding(torch.nn.Embedding):
                 and _mps_token_embedding.supports(indices, self.weight)):
             return _mps_token_embedding.embedding(indices, self.weight)
         return super().forward(indices)
+
+
+from ._compiled_ffn import GELUMLP, compile_training

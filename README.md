@@ -98,6 +98,28 @@ Apple M5 上，FP32 权重形状为 `[65, 512]`、int64 索引形状为 `[4, 512
 
 在 Apple M5 的八层 TinyDecoder 全图编译训练中，四组开启和关闭该选项的配对都使用动态派发。64 步吞吐中位数从 15,569 提高到 21,676 token/s，墙钟与 GPU 事件的配对几何平均均提高 **39.25%**，最大验证 NLL 差为 9.87 × 10⁻⁷。两个独立种子的 400 步对照中，两组在相同检查点达到 NLL ≤ 2.50，计入编译和验证的达标时间按配对几何平均缩短 **19.08%**。
 
+### 编译训练的 BF16 前馈选路
+
+已有的 `Linear → GELU → Linear` 前馈可以通过 `GELUMLP.from_sequential` 接入 `compile_training`。转换复用原参数和优化器引用，保留检查点键。以下示例使用 M5 上的 BF16 自动混合精度训练。
+
+```python
+import torch
+from forest_p.nn import GELUMLP, compile_training
+
+model.ffn = GELUMLP.from_sequential(model.ffn)
+with compile_training(model, optimizer) as forward:
+    for inputs, targets in batches:
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device_type=inputs.device.type, dtype=torch.bfloat16):
+            loss = criterion(forward(inputs), targets)
+        loss.backward()
+        optimizer.step()
+```
+
+在已验证的 Apple M5 与 PyTorch 2.15.0 MPS 构建上，支持无偏置 `512 → 2048 → 512`、连续 BF16 激活 `[4, 512, 512]`、FP32 权重及一阶反向。选路要求激活和两份权重均启用梯度，且模型前向能由 `torch.compile` 捕获为完整图。在上述 BF16 自动混合精度和普通 AdamW 训练中，编排器根据优化器更新测量两种实现，将选择作为运行时输入传给编译图，并保存前向路径供反向使用。其他设备与输入沿用 PyTorch。退出编译训练作用域会移除该入口注册的优化器钩子。
+
+两个种子的八层 TinyDecoder 各更新 560 步。两组共用 `TokenEmbedding` 和相同的批次。相对固定使用原生前馈，启用在线选路并在最终归一化前保留 FP32 残差和，计入准备后的整段墙钟吞吐提高 **2.45%**。16 次实际前馈路径切换均复用编译图，七个检查点的同种子验证损失一致。
+
 ### Apple M5 QKV 投影
 
 `qkv_projection(x, weight)` 接受无偏置线性层的打包 QKV 权重 `[3D, D]`。前向调用 PyTorch 线性算子。M5 eager 训练对形状 `[16, 128, 256]` 的连续 FP32 输入及匹配权重，在输入与权重都需要梯度时，将两份梯度放到一次 Metal 派发中。其他形状、编译、自动混合精度和内核不可用时沿用 PyTorch。
