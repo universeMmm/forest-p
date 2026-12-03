@@ -6,6 +6,7 @@ import sys
 
 
 CAPABILITY = "grouped_uplink_v1"
+CAP_AGNOSTIC = "grouped_uplink_cap_agnostic_v1"
 DUPLEX = "grouped_uplink_duplex_v1"
 TAIL_M5 = "grouped_uplink_tail_m5_v2"
 VERSION = 1

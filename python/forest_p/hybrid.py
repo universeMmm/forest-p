@@ -429,6 +429,7 @@ class HybridTrainer:
         self._retire_body_owner = self._retire_bodies = None
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
+        self._uplink_cap_agnostic = False
         self._uplink_wake = False
         self._uplink_tail_rank = None
         uplink_groups, uplink_bytes = None, 0
@@ -509,6 +510,7 @@ class HybridTrainer:
                         info["host_unix_v1"] = layout_id
                 if uplink_groups is not None:
                     info[_uplink_dispatch.CAPABILITY] = _uplink_dispatch.VERSION
+                    info[_uplink_dispatch.CAP_AGNOSTIC] = layout_id
                     info[_uplink_dispatch.DUPLEX] = layout_id
                     info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
                 if gradient_backend is not None:
@@ -583,6 +585,8 @@ class HybridTrainer:
                 [h for h, _ in messages], layout_id)
             uplink = compatible and slow_probe and uplink_groups is not None and _uplink_dispatch.negotiate(
                 [h for h, _ in messages], uplink_groups, uplink_bytes, verified_native=True)
+            uplink_cap_agnostic = uplink and all(h.get(_uplink_dispatch.CAP_AGNOSTIC) == layout_id
+                                               for h, _ in messages)
             gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
                 _gradient_uplink.matches(h.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes)
                 for h, _ in messages))
@@ -614,6 +618,7 @@ class HybridTrainer:
                         **({_quantized_weight.CAPABILITY: layout_id} if block8_codec else {}),
                         **({_rice_weight.CAPABILITY: layout_id} if rice_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
+                        **({_uplink_dispatch.CAP_AGNOSTIC: layout_id} if uplink_cap_agnostic else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
@@ -717,6 +722,7 @@ class HybridTrainer:
                         and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
                         and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
                     self._uplink_bytes = uplink_bytes
+                    self._uplink_cap_agnostic = meta.get(_uplink_dispatch.CAP_AGNOSTIC) == layout_id
                     self._uplink_tail_rank = meta.get(_uplink_dispatch.TAIL_M5)
                     if gradient_backend is not None and _gradient_uplink.matches(
                             meta.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes):
@@ -970,7 +976,10 @@ class HybridTrainer:
         If all ranks know the next padded length, also pass next_sequence_length.
         In a compatible M5 and two-CPU session, the dispatcher can reuse known
         M5 widths by slightly adjusting the next allocation. It checks the
-        next step's global sample count, length and cap before applying it.
+        next step's global sample count and length before applying it. In
+        grouped sessions that agree to keep an uplink allocation when a local
+        cap changes, each rank subdivides the allocated interval with its
+        current cap.
         """
         if self._failed:
             raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
@@ -988,8 +997,9 @@ class HybridTrainer:
         pending_uplink = self._pending_uplink
         if pending_uplink is not None:
             phase, total, planned_caps, planned_counts, *shape = pending_uplink
-            if (valid and index == phase and global_samples == total and type(microbatch_size) is int
-                    and microbatch_size == planned_caps[self.rank]):
+            if (valid and index == phase and global_samples == total
+                    and (self._uplink_cap_agnostic or (type(microbatch_size) is int
+                                                      and microbatch_size == planned_caps[self.rank]))):
                 counts = list(shape[0][1] if shape and sequence_length != shape[0][0] else planned_counts)
 
         self._host_counts = counts
