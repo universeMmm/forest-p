@@ -74,6 +74,20 @@ loss.backward()
 
 `forest_p.rms_norm(x, weight, eps=1e-5)` 沿最后一维做带权 RMSNorm，可直接传入原有的归一化权重。M5 训练内核处理连续、按 16 字节对齐的 FP32 输入和权重，宽度为 256，展平后的行数为 256 至 2,048 之间的 256 整倍数。输入和权重均需要梯度、关闭自动混合精度且 epsilon 为正的正规 FP32 值时，编排器可选择 Metal。其他情况走 PyTorch。支持二阶梯度和全图编译。
 
+### 词嵌入
+
+`forest_p.nn.TokenEmbedding` 可以复用已有词嵌入层。转换保留原权重对象、优化器引用和 `state_dict` 键。
+
+```python
+from forest_p.nn import TokenEmbedding
+
+model.tokens = TokenEmbedding.from_embedding(model.tokens)
+```
+
+Apple M5 上，FP32 权重形状为 `[65, 512]`、int64 索引形状为 `[4, 512]` 且使用普通稠密梯度时，层保持原生 PyTorch 前向，反向用 Metal 位掩码按输入顺序归约重复 token。CPU、CUDA、其他形状、推理以及设置 padding、`max_norm`、频率缩放或稀疏梯度的配置继续使用 PyTorch。
+
+在三份实际 TinyDecoder 批次上，计入创建位掩码和梯度归约后，嵌入反向的组件吞吐比 MPS 原生原子累加高 **22.68%**。相同输入重复执行的位掩码结果逐位一致。该吞吐对比针对嵌入反向组件。
+
 ### Apple M5 前馈层
 
 `gelu_mlp(x, up_weight, down_weight)` 计算两个无偏置线性投影及中间的精确 GELU。M5 的 FP32 训练内核在升维投影时保存激活和导数，反向时将隐藏层梯度的矩阵乘法与 GELU 导数相乘合并。专用路径接受连续张量，输入的前置维度展平后至少有 128 行。对于 256 → 1024 → 256 和 512 → 2048 → 512 两种配置，行数分别须为 32 和 64 的倍数。宽度为 256、行数是 256 至 2,048 之间的 256 整倍数，且三组梯度均有需求时，反向用一次 Metal 派发计算输入梯度和两组权重梯度。对于宽度 256、512 至 2,048 行的 256 整倍数，降维投影可直接读取存储为 `[width, hidden]` 的权重，按 32 × 64 分块执行矩阵乘。该内核不可用时调用 PyTorch 线性层。其他宽度、自动混合精度和无梯度推理使用 PyTorch 的线性层和 GELU。
