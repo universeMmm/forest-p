@@ -1299,7 +1299,8 @@ class HybridTrainer:
             mask, flat = merged
             nbytes = flat.numel() * flat.element_size()
             masks = (mask,)
-        if not _CHUNK <= nbytes <= 16 * _CHUNK or not all(all(mask) for mask in masks):
+        minimum_bytes = _MIN_HOST_STATE_BYTES if merged is not None else _CHUNK
+        if not minimum_bytes <= nbytes <= 16 * _CHUNK or not all(all(mask) for mask in masks):
             return False
         if any(group.get("foreach") is not False or group.get("fused") is not False
                or group.get("differentiable") for group in self.optimizer.param_groups):
