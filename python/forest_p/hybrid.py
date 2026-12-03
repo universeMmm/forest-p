@@ -17,7 +17,7 @@ import time
 
 from . import _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
 from ._group_gradient_prefetch import GroupGradientPrefetch
-from ._group_retire import BodyRetirement, delete_frames
+from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
 from ._startup_link import (
     CAPABILITY as _STARTUP_CODEC, LIMIT as _STARTUP_LIMIT, ConstructorSample, StartupWeightLink,
@@ -212,8 +212,15 @@ def _put(store, key, header, payload):
         store.set(key, b"I" + data)
         return 0
     count = (len(data) + _CHUNK - 1) // _CHUNK
-    for i in range(count):
-        store.set(f"{key}/{i}", data[i * _CHUNK:(i + 1) * _CHUNK])
+    try:
+        for i in range(count):
+            store.set(f"{key}/{i}", data[i * _CHUNK:(i + 1) * _CHUNK])
+    except Exception:
+        # The manifest has not been published, so no reader can consume these chunks.
+        for attempted in range(i + 1):
+            with suppress(Exception):
+                store.delete_key(f"{key}/{attempted}")
+        raise
     store.set(key, b"C" + struct.pack("<Q", count))
     return count
 
@@ -459,6 +466,7 @@ class HybridTrainer:
         self._batch_gradient_chunks = 0
         self._gradient_prefetch = None
         self._retire_body_owner = self._retire_bodies = None
+        self._retire_controls = False
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
         self._uplink_cap_agnostic = False
@@ -552,6 +560,7 @@ class HybridTrainer:
                     info[_ROOT_PAIR_GRADIENTS] = root_pair_offer
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
+                    info["retire_control_v1"] = retirement_offer
             if (info["host_protocol"] and nodes is None) or multinode:
                 max_grad = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
                 if max(state_bytes, max_grad) >= _CHUNK and _supports_large_inline(store, self.torch.distributed):
@@ -647,6 +656,8 @@ class HybridTrainer:
                         **({"flat_frame_v1": layout_id} if flat else {}),
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
+                        **({"retire_control_v1": retirement_offer} if retire and all(
+                            h.get("retire_control_v1") == retirement_offer for h, _ in messages) else {}),
                         **({_STARTUP_CODEC: layout_id} if startup_codec else {}),
                         **({_quantized_weight.CAPABILITY: layout_id} if block8_codec else {}),
                         **({_rice_weight.CAPABILITY: layout_id} if rice_codec else {}),
@@ -733,6 +744,7 @@ class HybridTrainer:
                     remote_ranks = tuple(group[0] for group in self._groups[1:])
                     if proposed_owner in remote_ranks:
                         self._retire_body_owner = proposed_owner
+                        self._retire_controls = meta.get("retire_control_v1") == retirement_offer
                         self._retire_body_sources = remote_ranks
                         if rank in (0, proposed_owner):
                             # Exception metadata can exceed the normal frame envelope. In that case
@@ -1637,6 +1649,7 @@ class HybridTrainer:
         retirement = self._retire_bodies
         counts = [] if owner is not None and self.rank == 0 else None
         delegate = False
+        control_grant = None
         seen_for_cleanup = failure = local_error = None
         publication = control_s = publication_started = next_publication_wake = None
         dispatcher, sender = self._uplink_dispatcher, self._uplink_sender
@@ -1704,7 +1717,10 @@ class HybridTrainer:
                             retire_counts = meta.pop("retire_counts", None)
                             if self.rank == owner and retire_counts is not None:
                                 # This generation cannot be retired until the successful next step begins.
-                                retirement.remember(phase, base, self._retire_body_sources, retire_counts, result_count)
+                                grant, controls = (control_frames(base, self.world_size)
+                                                   if self._retire_controls else (None, ()))
+                                retirement.remember(phase, base, self._retire_body_sources, retire_counts,
+                                                    result_count, controls=controls, grant=grant)
                         if link is not None and "error" not in meta:
                             frame = meta.pop("weight_frame")
                     except Exception as exc:
@@ -1885,7 +1901,11 @@ class HybridTrainer:
                     if failure is not None:
                         raise RuntimeError(failure)
                     if delegate:
-                        retirement.remember(phase, base, self._retire_body_sources, counts, global_chunks)
+                        controls = ()
+                        if self._retire_controls:
+                            control_grant, controls = control_frames(base, self.world_size)
+                        retirement.remember(phase, base, self._retire_body_sources, counts, global_chunks,
+                                            controls=controls)
                     else:
                         inputs = ((f"{base}/host{rank}", count)
                                   for rank, count in zip(self._retire_body_sources, counts))
@@ -1899,8 +1919,11 @@ class HybridTrainer:
                     self.store.delete_key(seen[0])
                     control_s = time.perf_counter() - started
                     seen = seen[1:]
-                for key in (*seen, *ack_keys):
-                    self.store.delete_key(key)
+                if control_grant is None:
+                    for key in (*seen, *ack_keys):
+                        self.store.delete_key(key)
+                else:
+                    self.store.set(control_grant, b"1")
             if owner is None:
                 self._check_acks(statuses)
                 if "error" in meta:
