@@ -8,7 +8,7 @@ import torch
 from . import _mps_adamw_shader as metal
 
 TORCH_COMMIT = "d0f2af8b66b20da4baa50644c0cd3f887a2eae2e"
-SHADER_SHA256 = "db6dff1d372caeb5846a9dd4ec0aa4ef81120529a1f436173657158544d8b038"
+SHADER_SHA256 = "64d410c7371ed83c798b7500d21c5966c2c82693146625c21f396513a418746c"
 MODEL_SHAPES = (((65, 512), (512, 512))
                 + ((512,), (512,), (1536, 512), (512, 512), (2048, 512), (512, 2048)) * 8
                 + ((512,), (65, 512)))

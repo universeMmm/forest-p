@@ -83,8 +83,9 @@ def render():
     advance_args += ["device float2* factors", "constant float* args", "constant uint* row"]
     assert len(advance_args) <= MAX_BUFFERS
     advance_args += ["uint lane [[thread_position_in_grid]]"]
-    advance = [f"kernel void advance_all({', '.join(advance_args)}) {{", "    switch (lane) {"]
-    advance += [f"        case {i}: advance_individual(s{i}, factors, args, row[0] + lane); break;"
-                for i in range(STEPS_PER_LAUNCH)]
-    advance += ["    }", "}"]
+    advance = [f"kernel void advance_all({', '.join(advance_args)}) {{",
+               "    device float* step;", "    switch (lane) {"]
+    advance += [f"        case {i}: step = s{i}; break;" for i in range(STEPS_PER_LAUNCH)]
+    advance += ["        default: return;", "    }",
+                "    advance_individual(step, factors, args, row[0] + lane);", "}"]
     return "\n\n".join((UPDATE_MATH, STEP_MATH, "\n".join(update), "\n".join(advance)))
