@@ -497,6 +497,7 @@ class HybridTrainer:
             if world_size in (3, 4) and self.dynamic:
                 info[_warm_allocation.CAPABILITY] = 1
                 info[_warm_allocation.MIXED_CAPS] = 1
+                info[_warm_allocation.CAP_AGNOSTIC] = True
                 if self._warm_tail is not None:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
@@ -627,6 +628,8 @@ class HybridTrainer:
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
                         **({_warm_allocation.MIXED_CAPS: 1}
                            if warm_rank is not None and _warm_allocation.mixed_caps([h for h, _ in messages]) else {}),
+                        **({_warm_allocation.CAP_AGNOSTIC: True} if warm_rank is not None and all(
+                            h.get(_warm_allocation.CAP_AGNOSTIC) is True for h, _ in messages) else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
                         cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
@@ -647,6 +650,7 @@ class HybridTrainer:
         self.devices = meta["devices"]
         self._warm_allocation_rank = meta.get(_warm_allocation.CAPABILITY)
         self._warm_allocation_mixed_caps = meta.get(_warm_allocation.MIXED_CAPS) == 1
+        self._warm_allocation_cap_agnostic = meta.get(_warm_allocation.CAP_AGNOSTIC) is True
         self._warm_allocation_history = WarmTailPlanner() if self._warm_allocation_rank is not None else None
         self._pending_warm_allocation = None
         self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
@@ -1207,7 +1211,8 @@ class HybridTrainer:
             replacement = _warm_allocation.choose(next_counts, cap, self._warm_allocation_history.known_widths(length),
                                                   warm_rank)
             if replacement is not None:
-                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, cap,
+                required_cap = None if self._warm_allocation_cap_agnostic else cap
+                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, required_cap,
                                                                          replacement)
                 record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=cap)
                 next_counts = list(replacement)

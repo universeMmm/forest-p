@@ -7,6 +7,7 @@ import sys
 CAPABILITY = "warm_allocation_v1"
 M5_CAPABILITY = "warm_allocation_m5"
 MIXED_CAPS = "warm_allocation_mixed_caps_v1"
+CAP_AGNOSTIC = "warm_allocation_cap_agnostic_v1"
 _V1_RANKS = 3
 _RADIUS = 4
 
@@ -234,7 +235,7 @@ class Pending:
     def for_step(self, phase, total, sequence_length, cap):
         actual = phase, total, sequence_length, cap
         expected = self.phase, self.total, self.sequence_length, self.cap
-        # A mixed-cap plan uses the agreed sample counts even if one local cap
+        # A cap-independent plan uses the agreed sample counts even if one local cap
         # changes. Each worker honors its actual cap inside its own slice.
         if (all(type(value) is int for value in actual[:3]) and actual[:3] == expected[:3]
                 and (self.cap is None or type(cap) is int and cap == self.cap)):
