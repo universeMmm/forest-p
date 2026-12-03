@@ -9,6 +9,9 @@ import sys
 from ._detect import pytorch_status
 
 
+_MANAGED_STORE_NODE = "managed_store_node_v2"
+
+
 @dataclass(frozen=True)
 class ClusterRank:
     rank: int
@@ -89,6 +92,18 @@ def _offer(num_nodes, node_rank, devices, host):
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
+def _managed_listener(nodes):
+    claims = [node[_MANAGED_STORE_NODE] for node in nodes if _MANAGED_STORE_NODE in node]
+    if not claims:
+        return 0
+    owner = claims[0]
+    if (type(owner) is not int or not 0 < owner < len(nodes) or len(claims) != len(nodes)
+            or any(type(claim) is not int or claim != owner for claim in claims)
+            or any(node.get("managed_store_v1") is not True for node in nodes)):
+        raise ValueError("Nodes disagree on the managed Store node")
+    return owner
+
+
 def _layout(first, read):
     if "error" in first:
         raise ValueError(first["error"])
@@ -106,11 +121,14 @@ def _layout(first, read):
             raise ValueError(f"Duplicate node rank or host identifier: {rank}, {host!r}")
         nodes[rank] = item
         hosts.add(host)
-    return [nodes[i] for i in range(count)]
+    ordered = [nodes[i] for i in range(count)]
+    _managed_listener(ordered)
+    return ordered
 
 
 def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
-                     devices=None, host: str | None = None, _managed_libuv=None) -> ClusterMembership:
+                     devices=None, host: str | None = None, _managed_libuv=None,
+                     _managed_store_node=0) -> ClusterMembership:
     """Call once on each host, before starting its device workers, using a fresh session prefix.
 
     The first arrival coordinates admission. All advertised nodes confirm the same ordered manifest.
@@ -129,7 +147,9 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
     offer = _offer(num_nodes, node_rank, devices, host)
     if type(_managed_libuv) is bool and "error" not in offer:
         offer["managed_store_v1"] = True
-        if node_rank == 0:
+        if _managed_store_node:
+            offer[_MANAGED_STORE_NODE] = _managed_store_node
+        if node_rank == _managed_store_node:
             offer["owner_libuv"] = _managed_libuv
     ticket = store.add(stem + "arrivals", 1)
     if ticket == 1:
@@ -148,6 +168,9 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
     if "error" in manifest:
         raise ValueError(f"Cluster registration failed: {manifest['error']}")
     nodes = manifest["nodes"]
+    listener = _managed_listener(nodes)
+    if listener != _managed_store_node:
+        raise ValueError("Nodes disagree on the managed Store node")
     if ticket <= len(nodes):
         store.set(stem + f"ready/{ticket}", b"1")
     if ticket == 1:
@@ -168,7 +191,7 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
     for entry in nodes:
         for local_rank, device in enumerate(entry["devices"]):
             lanes.append(ClusterRank(len(lanes), local_rank, entry["node_rank"], entry["host"], device))
-    native_libuv = (len(nodes) > 1 and nodes[0].get("owner_libuv") is True
+    native_libuv = (len(nodes) > 1 and nodes[listener].get("owner_libuv") is True
                     and all(node.get("managed_store_v1") is True for node in nodes)
-                    and all("owner_libuv" not in node for node in nodes[1:]))
+                    and all("owner_libuv" not in node for i, node in enumerate(nodes) if i != listener))
     return ClusterMembership(len(nodes), node_rank, tuple(lanes), _native_libuv=native_libuv)

@@ -167,7 +167,7 @@ def _managed_server(dist, listener, address, port, timeout, prefer_libuv):
                          use_libuv=False, master_listen_fd=listener.detach())
 
 
-def _open_store(dist, store, num_nodes, node_rank, address, port, timeout):
+def _open_store(dist, store, num_nodes, node_rank, address, port, timeout, *, managed_node_rank=0):
     if store is not None:
         if address is not None or port is not None:
             raise ValueError("Choose an existing Store or a rendezvous address")
@@ -183,7 +183,7 @@ def _open_store(dist, store, num_nodes, node_rank, address, port, timeout):
     if num_nodes != 1 and (not address or not port):
         raise ValueError("Multi-host launch requires a shared Store or master_addr and master_port")
     address = address or "127.0.0.1"
-    if node_rank == 0:
+    if node_rank == managed_node_rank:
         # Hold the listening socket throughout creation, including when using an ephemeral local port.
         family, socktype, proto, _, bind_address = socket.getaddrinfo(
             address, port or 0, type=socket.SOCK_STREAM)[0]
@@ -293,10 +293,11 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     Each local worker is spawned in a separate process. A failing worker stops the job on
     the participating hosts. Return this host's view of the full membership after completion.
 
-    For a caller-owned TCPStore, store_node_rank identifies the participating node hosting
-    the server. If every participant supplies the same hint and that node has a remote group
-    representative, it can retire consumed gradient and weight data. The caller keeps the
-    TCPStore listener alive until all launch calls finish.
+    With a managed TCPStore, store_node_rank selects the node that listens at master_addr
+    and master_port. All launchers use the same value, with node 0 as the default. This
+    keeps the existing device rank order. With a caller-owned TCPStore, the same argument
+    identifies the existing listener, which the caller keeps alive until all launches finish.
+    If the agreed Store node is a remote group, its representative can retire grouped data.
 
     Passing cpu_thread_budget=N delegates intra-op sizing for this host's spawned Linux CPU
     worker during ordinary context.trainer steps. N is an upper bound, also limited by the
@@ -314,29 +315,31 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     dist = torch.distributed
     if not dist.is_available():
         raise RuntimeError("This PyTorch build does not include distributed Store support")
+    if store_node_rank is not None and (type(store_node_rank) is not int or type(num_nodes) is not int
+                                       or not 0 <= store_node_rank < num_nodes):
+        raise ValueError("store_node_rank must be an integer in [0, num_nodes)")
+    listener = store_node_rank if store is None and store_node_rank is not None else 0
     conn, endpoint = _open_store(dist, store, num_nodes, node_rank, master_addr, master_port,
-                                 timedelta(seconds=timeout_seconds))
+                                 timedelta(seconds=timeout_seconds), managed_node_rank=listener)
     scope = dist.PrefixStore(prefix, conn)
-    # Only this managed node-zero connection is a server object. Reconnected
+    # Only the managed listener connection is a server object. Reconnected
     # clients report their own configured backend even when the server differs.
     owner_libuv = None
     if store is None and num_nodes > 1 and endpoint.kind == "tcp":
-        owner_libuv = (node_rank == 0 and os.name == "posix" and type(conn) is dist.TCPStore
+        owner_libuv = (node_rank == listener and os.name == "posix" and type(conn) is dist.TCPStore
                        and conn.port == endpoint.port
                        and getattr(conn, "libuvBackend", None) is True)
-    membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host,
-                                  _managed_libuv=owner_libuv)
     spawn = multiprocessing.get_context("spawn")
     processes = []
     await_failure_readers = False
     try:
+        membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host,
+                                      _managed_libuv=owner_libuv, _managed_store_node=listener)
         args = tuple(args)
         retire_body_owner = None
         if store_node_rank is not None:
-            if store is None or endpoint.kind != "tcp":
-                raise ValueError("store_node_rank requires a caller-owned TCPStore")
-            if type(store_node_rank) is not int or not 0 <= store_node_rank < membership.num_nodes:
-                raise ValueError("store_node_rank must be an integer in [0, num_nodes)")
+            if endpoint.kind != "tcp":
+                raise ValueError("store_node_rank requires a TCPStore")
             if store_node_rank:
                 retire_body_owner = next(lane.rank for lane in membership.ranks if lane.node_rank == store_node_rank)
         if cpu_thread_budget is not None and (type(cpu_thread_budget) is not int or cpu_thread_budget < 1):
@@ -366,15 +369,16 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
             raise RuntimeError(f"A device worker on node {node_rank} exited unexpectedly")
         scope.set(f"finished/{node_rank}", b"1")
         _wait_for_hosts(scope, [f"finished/{i}" for i in range(num_nodes)], timeout_seconds)
-        if node_rank:
+        if node_rank != listener:
             scope.set(f"leaving/{node_rank}", b"1")
         elif num_nodes > 1:
-            _wait_for_hosts(scope, [f"leaving/{i}" for i in range(1, num_nodes)], timeout_seconds)
+            _wait_for_hosts(scope, [f"leaving/{i}" for i in range(num_nodes) if i != listener], timeout_seconds)
         return membership
     except BaseException as exc:
-        await_failure_readers = store is None and node_rank == 0 and num_nodes > 1
+        multiple_nodes = type(num_nodes) is int and num_nodes > 1
+        await_failure_readers = store is None and node_rank == listener and multiple_nodes
         _record_failure(scope, f"node {node_rank}: {type(exc).__name__}: {exc}",
-                        observer=node_rank if num_nodes > 1 and not await_failure_readers else None)
+                        observer=node_rank if multiple_nodes and not await_failure_readers else None)
         raise
     finally:
         for process in processes:

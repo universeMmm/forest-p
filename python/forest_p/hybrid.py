@@ -473,7 +473,8 @@ class HybridTrainer:
         self._uplink_wake = False
         self._uplink_tail_rank = None
         uplink_groups, uplink_bytes = None, 0
-        if (multinode and world_size >= 3 and self.dynamic and _native_libuv is True and proposed_owner is None
+        if (multinode and world_size >= 3 and self.dynamic and _native_libuv is True
+                and (proposed_owner is None or retirement_offer is not None)
                 and _native_tcp_connection(store, self.torch.distributed)):
             uplink_bytes = sum(p.numel() * 4 for p in self._trainable)
             if _uplink_dispatch.supported_size(uplink_bytes):
@@ -1655,7 +1656,7 @@ class HybridTrainer:
         dispatcher, sender = self._uplink_dispatcher, self._uplink_sender
         uplink_phase = int(phase) if dispatcher is not None or sender is not None else None
         root_started = time.perf_counter() if dispatcher is not None else None
-        uplink_decision = uplink_sample = uplink_published = None
+        uplink_decision = uplink_sample = uplink_published = uplink_ack_done = None
         gradient_grant, next_grant = self._gradient_grant, None
         uplink_compressed, bf16_sample = False, None
         prefetch = self._gradient_prefetch
@@ -1729,11 +1730,11 @@ class HybridTrainer:
                     reports = [packed]
                     for members in self._groups[1:]:
                         key = f"{base}/host{members[0]}"
-                        frame = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
-                        if frame is None:
-                            frame = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
-                                         gradient_clock=gradient_clock)
-                        h, data, nchunks = frame
+                        incoming = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
+                        if incoming is None:
+                            incoming = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
+                                            gradient_clock=gradient_clock)
+                        h, data, nchunks = incoming
                         if dispatcher is not None and members is self._groups[-1]:
                             gradient_done = time.perf_counter()
                         if counts is None:
@@ -1833,8 +1834,8 @@ class HybridTrainer:
                             if failure is None and retirement.accepts(self._retire_body_sources, counts):
                                 wire_header = dict(wire_header, retire_counts=counts)
                                 delegate = True
-                        observe_raw = (self._observe_root_publication and frame is not None
-                                       and frame["mode"] == "raw" and meta.get("error") is None
+                        observe_raw = (self._observe_root_publication and meta.get("error") is None
+                                       and frame is not None and frame["mode"] == "raw"
                                        and info["reason"] != "capability_or_size")
                         if observe_raw:
                             check_due = self._publication_wake and link.publication_probe_due(phase, len(wire))
@@ -1876,6 +1877,9 @@ class HybridTrainer:
                     status = local_error.encode()
                 self.store.set(ack_keys[self.rank - 1], status)
             statuses = self.store.multi_get(ack_keys)
+            if owner is not None and uplink_decision is not None:
+                # Measure application separately from cleanup on the Store-side group.
+                uplink_ack_done = time.perf_counter()
             if publication_started is not None:
                 # Application time bounds publication from above, but is never used as a rate.
                 next_publication_wake = time.perf_counter() - publication_started >= len(wire) / 250_000_000
@@ -1949,8 +1953,9 @@ class HybridTrainer:
             if uplink_decision is not None:
                 dispatcher.commit(uplink_decision)
                 previous_ack = self._uplink_clock.ack_residual_s if dispatcher.duplex and self._uplink_clock else None
+                ack_done = time.perf_counter() if uplink_ack_done is None else uplink_ack_done
                 self._uplink_clock = (None if uplink_compressed else _uplink_dispatch.RootClock(
-                    uplink_phase, compute_s, gradient_s, time.perf_counter() - uplink_published, previous_ack))
+                    uplink_phase, compute_s, gradient_s, ack_done - uplink_published, previous_ack))
             if next_grant is not None:
                 self._gradient_grant = next_grant
                 if sender is not None:
