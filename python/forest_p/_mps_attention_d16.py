@@ -55,7 +55,7 @@ def _available(sequence=SEQUENCE):
 def _supported_length(packed):
     if (packed.device.type != "mps" or packed.layout != torch.strided or packed.dtype != torch.float32
             or packed.ndim != 5 or packed.shape[2:] != (3, HEADS, HEAD_WIDTH)
-            or not 1 <= packed.shape[0] <= 16 or not packed.is_contiguous()):
+            or not 1 <= packed.shape[0] <= 32 or not packed.is_contiguous()):
         return None
     # The literal return value stays concrete when Dynamo guards a symbolic shape.
     for sequence in SUPPORTED_LENGTHS:
