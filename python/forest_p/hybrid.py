@@ -28,7 +28,7 @@ from ._startup_link import (
 )
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
-from . import _quantized_weight, _rice_weight
+from . import _quantized_weight, _rice_weight, _weight_link
 
 
 _CHUNK = 1024 * 1024
@@ -44,7 +44,28 @@ _UPLINK_COUNTS = "uplink_counts_v1"
 _UPLINK_WAKE = "uplink_wake_v1"
 _UPLINK_SHAPE = "uplink_shape_v1"
 _ROOT_PAIR_GRADIENTS = "root_pair_gradients_v1"
+_ROOT_PAIR_EXACT_WEIGHT = "root_pair_exact_weight_v2"
+_ROOT_PAIR_WEIGHT_MIN_BYTES = 64 << 20
 _ROUTE_FEEDBACK = "route_feedback_v1"
+
+
+def _root_pair_weight_offer(groups, layout, state, fp32, raw_bytes, *, approximate_weights, approximate_gradients,
+                            requires_encoder):
+    if (groups != [[0, 1], [2]] or layout is None or sys.byteorder != "little"
+            or approximate_weights is not False or approximate_gradients is not False
+            or not _uplink_dispatch.supported_size(raw_bytes) or raw_bytes <= _ROOT_PAIR_WEIGHT_MIN_BYTES
+            or not all(value.dtype == fp32 for value in state)):
+        return None
+    size = sum(value.numel() * value.element_size() for value in state)
+    if (_ROOT_PAIR_WEIGHT_MIN_BYTES < size <= _weight_link.ROOT_PAIR_MAX_WEIGHT_BYTES and size % 4 == 0
+            and (not requires_encoder or _weight_link._optional_numpy() is not None)):
+        return [layout, size, _weight_link._DELTA]
+
+
+def _root_pair_weight_agreement(messages, kinds, offer, *, uplink, ack_protocol):
+    return (uplink and ack_protocol == 1 and kinds == ["mps", "cpu", "cpu"] and offer is not None
+            and all(header.get(_ROOT_PAIR_EXACT_WEIGHT) == offer and header.get("weight_protocol") == 3
+                    for header, _ in messages))
 
 
 def _create_operator_routing(device, parameter_ids, *, dynamic):
@@ -272,7 +293,8 @@ def _frame_header(data):
 def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False):
     seconds = 0.
     body_bytes = 0
-    bounded = isinstance(link, _rice_weight.RiceWeightLink)
+    rice = isinstance(link, _rice_weight.RiceWeightLink)
+    bounded = rice or isinstance(link, _WeightLink) and link.uses_stdlib_dense(size)
     rice_bounds = None
 
     def checked(index, chunk):
@@ -321,7 +343,7 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
         header, end = _frame_header(first)
         if isinstance(header, dict) and "error" not in header:
             frame = header.get("weight_frame")
-            if bounded and isinstance(frame, dict) and frame.get("mode") == _rice_weight.MODE:
+            if rice and isinstance(frame, dict) and frame.get("mode") == _rice_weight.MODE:
                 minimum, maximum = link.multipart_bounds(phase, frame, size)
                 rice_bounds = end + minimum, end + maximum
                 if count * _CHUNK < rice_bounds[0] or (count - 1) * _CHUNK >= rice_bounds[1]:
@@ -406,8 +428,9 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
         count, = struct.unpack("<Q", data[1:])
         if strict_gradient_bound and not 1 <= count <= batch_gradient_chunks:
             raise ValueError("Invalid speculative gradient chunk count")
-        if weight_size is not None and isinstance(download, _rice_weight.RiceWeightLink):
-            # The optional Rice link requires the header inside its first chunk.
+        if weight_size is not None and (isinstance(download, _rice_weight.RiceWeightLink)
+                or isinstance(download, _WeightLink) and download.uses_stdlib_dense(weight_size)):
+            # Bounded readers require the header inside the first chunk.
             maximum_count = 1 + (weight_size + _CHUNK - 1) // _CHUNK
             if not 2 <= count <= maximum_count:
                 raise ValueError("Invalid multipart weight manifest count")
@@ -498,6 +521,7 @@ class HybridTrainer:
 
         self._groups = self._local = self._weight_link = self._pair = None
         self._block8_active = False
+        self._root_pair_exact_weights = False
         self._gradient_grant = None
         self._exact_gradient_codec = None
         self._exact_policy = None
@@ -536,10 +560,12 @@ class HybridTrainer:
                 and all(p.dtype == self.torch.float32 for p in self._trainable)
                 and rank in (0, uplink_groups[1][0])):
             exact_backend = _exact_group_gradient.backend()
-        # Historically grouping only benefited a host with multiple remote readers.
-        # This additional topology is only useful here as an opt-in BF16 upload.
         root_pair_offer = (layout_id if gradient_backend is not None and approximate_weights is False
                            and uplink_groups == [[0, 1], [2]] else None)
+        root_pair_weight_offer = _root_pair_weight_offer(
+            uplink_groups, layout_id, self._state, self.torch.float32, uplink_bytes,
+            approximate_weights=approximate_weights, approximate_gradients=approximate_gradients,
+            requires_encoder=rank == 0)
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
@@ -613,6 +639,8 @@ class HybridTrainer:
                     info[_exact_group_gradient.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if root_pair_offer is not None:
                     info[_ROOT_PAIR_GRADIENTS] = root_pair_offer
+                if root_pair_weight_offer is not None:
+                    info[_ROOT_PAIR_EXACT_WEIGHT] = root_pair_weight_offer
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
                     info["retire_control_v1"] = retirement_offer
@@ -693,6 +721,8 @@ class HybridTrainer:
                                       for i in (0, uplink_groups[1][0])))
             root_pair = (gradient_bf16 and root_pair_offer is not None and kinds == ["mps", "cpu", "cpu"]
                          and all(h.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer for h, _ in messages))
+            root_pair_weights = _root_pair_weight_agreement(
+                messages, kinds, root_pair_weight_offer, uplink=uplink, ack_protocol=ack_protocol)
             duplex = (uplink and not gradient_bf16 and _uplink_dispatch.supported_compression_size(uplink_bytes)
                       and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages))
             tail_rank = None
@@ -730,6 +760,7 @@ class HybridTrainer:
                         **({_exact_group_gradient.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_exact else {}),
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
+                        **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
@@ -784,11 +815,15 @@ class HybridTrainer:
             weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
             grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
             root_pair = root_pair_offer is not None and meta.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer
+            root_pair_weights = (root_pair_weight_offer is not None
+                                 and meta.get(_ROOT_PAIR_EXACT_WEIGHT) == root_pair_weight_offer)
             self._groups, self._local = _discover_host_memory(
                 store, self.prefix, rank, world_size, weight_bytes, grad_bytes,
                 group_fallback=meta.get("group_fallback", False),
-                **({"allow_root_pair": True} if root_pair else {}))
+                **({"allow_root_pair": True} if root_pair else {}),
+                **({"verified_root_pair": True} if root_pair_weights else {}))
             if self._groups is not None:
+                self._root_pair_exact_weights = root_pair_weights and self._groups == uplink_groups
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
                 if rank == 0 and len(self._groups) > 1 and _native_tcp_connection(store, self.torch.distributed):
@@ -826,7 +861,9 @@ class HybridTrainer:
                 self._block8_active = (weight_links and layout_id is not None
                                        and meta.get(_quantized_weight.CAPABILITY) == layout_id)
                 if rank == self._leader and weight_links:
-                    if self._block8_active:
+                    if self._root_pair_exact_weights:
+                        self._weight_link = _WeightLink(stdlib_weight_bytes=weight_bytes if rank else None)
+                    elif self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
                         if init_weights is not None:
                             self._weight_link.arm(init_weights, init_sample)
@@ -2449,7 +2486,7 @@ def _offer(resources, size):
 
 
 def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_bytes, *, group_fallback=False, pair=False,
-                          allow_root_pair=False):
+                          allow_root_pair=False, verified_root_pair=False):
     """Prove mutual access, map one bounded slot per local sender, agree or fall back."""
     control = f"{prefix}/host-memory-v1"
     keys = []
@@ -2477,6 +2514,9 @@ def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_by
             rows = gather("visible", visible or [rank])
             if pair:
                 groups = [[0, 1]] if rows == [[0, 1], [0, 1]] else None
+            elif verified_root_pair:
+                # A sanitized visibility report is insufficient for the negotiated root pair.
+                groups = [[0, 1], [2]] if rows == [[0, 1], [0, 1], [2]] else None
             else:
                 groups = _groups(rows, group_fallback=group_fallback, allow_root_pair=allow_root_pair)
         if groups is not None:
@@ -2501,7 +2541,7 @@ def _discover_host_memory(store, prefix, rank, world_size, weight_bytes, grad_by
                 ready = True
             readiness = gather("ready", ready)
             keep = all(readiness)
-            if group_fallback and not keep:
+            if group_fallback and not keep and not verified_root_pair:
                 # All ranks have finished attempting their mappings. Release the
                 # failed group's slots and agree on a plan from the same votes.
                 confirmed = [[i] for i in range(world_size)]

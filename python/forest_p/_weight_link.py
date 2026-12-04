@@ -8,6 +8,7 @@ from . import _group_weight_cost, _sparse_weight_codec
 
 
 MIN_WEIGHT_BYTES = 4 * 1024 * 1024
+ROOT_PAIR_MAX_WEIGHT_BYTES = 128 << 20
 _MAX_BYTES_PER_SECOND = 24_000_000
 _REPROBE_STEPS = 8
 _COST_MARGIN = 1.25
@@ -56,29 +57,50 @@ class _DeltaDecoder:
 
     def __init__(self, np, before, size, checksum):
         self.np = np
-        self.base = np.frombuffer(before, np.uint8)
+        self.base = np.frombuffer(before, np.uint8) if np is not None else before
         self.output = bytearray(size)
-        self.view = np.frombuffer(self.output, np.uint8)
+        self.view = np.frombuffer(self.output, np.uint8) if np is not None else None
         self.checksum = checksum
         self.plane_size = size // 4
         self.position = 0
         self.inflate = zlib.decompressobj()
+        self.encoded_bytes = 0
 
     def feed(self, encoded):
+        if self.np is not None:
+            self._feed_block(encoded)
+            return
+        self.encoded_bytes += len(encoded)
+        if self.encoded_bytes > len(self.output):
+            raise ValueError("Encoded weight delta exceeds the raw frame size")
+        view = memoryview(encoded)
+        # Bound both the expanded chunk and zlib's copied unconsumed tail.
+        for start in range(0, len(view), _INFLATE_BLOCK):
+            self._feed_block(view[start:start + _INFLATE_BLOCK])
+
+    def _feed_block(self, encoded):
         while encoded:
             limit = min(_INFLATE_BLOCK, len(self.output) - self.position + 1)
             raw = self.inflate.decompress(encoded, limit)
             if self.inflate.unused_data or self.position + len(raw) > len(self.output):
                 raise ValueError("Invalid weight delta length or trailing data")
             encoded = self.inflate.unconsumed_tail
-            source = self.np.frombuffer(raw, self.np.uint8)
+            source = self.np.frombuffer(raw, self.np.uint8) if self.np is not None else raw
             used = 0
             while used < len(source):
                 plane, index = divmod(self.position, self.plane_size)
                 count = min(self.plane_size - index, len(source) - used)
                 offset = plane + 4 * index
                 target = slice(offset, offset + 4 * count, 4)
-                self.np.bitwise_xor(source[used:used + count], self.base[target], out=self.view[target])
+                portion = source[used:used + count]
+                if self.np is not None:
+                    self.np.bitwise_xor(portion, self.base[target], out=self.view[target])
+                else:
+                    # Python's big integer operations and strided byte copies
+                    # process a bounded plane slice without a per-byte loop.
+                    delta = int.from_bytes(portion, "little")
+                    previous = int.from_bytes(self.base[target], "little")
+                    self.output[target] = (delta ^ previous).to_bytes(count, "little")
                 self.position += count
                 used += count
 
@@ -94,8 +116,13 @@ class _DeltaDecoder:
 class WeightLink:
     """Keep at most one acknowledged reference on each participating host representative."""
 
-    def __init__(self):
+    def __init__(self, *, stdlib_weight_bytes=None):
+        if stdlib_weight_bytes is not None and (
+                type(stdlib_weight_bytes) is not int or not 0 < stdlib_weight_bytes <= ROOT_PAIR_MAX_WEIGHT_BYTES
+                or stdlib_weight_bytes % 4):
+            raise ValueError("Invalid negotiated standard-library weight size")
         self._np = _optional_numpy()
+        self._stdlib_weight_bytes = stdlib_weight_bytes
         self._previous = None
         self._rate = None
         self._smoothed_rate = None
@@ -122,7 +149,7 @@ class WeightLink:
     def offer(self):
         """Piggyback capability, acknowledged predecessor and download observations on the next gradient."""
         return dict(
-            available=self._np is not None,
+            available=self._np is not None or self._stdlib_weight_bytes is not None,
             predecessor=self._previous[0] if self._previous else None,
             rate=max(self._rate, self._smoothed_rate) if self._rate is not None else None,
             sample_phase=self._sample_phase, sample_bytes=self._sample_bytes, sample_s=self._sample_s,
@@ -416,8 +443,12 @@ class WeightLink:
             evidence.update(reason=reason, mode=frame["mode"], measured=measured)
         return frame, payload, info
 
+    def uses_stdlib_dense(self, size):
+        return self._np is None and self._stdlib_weight_bytes is not None and size == self._stdlib_weight_bytes
+
     def _delta_base(self, phase, frame, size):
-        if (frame["mode"] not in (_DELTA, _SPARSE) or self._np is None or not self._previous
+        builtin = frame["mode"] == _DELTA and self.uses_stdlib_dense(size)
+        if (frame["mode"] not in (_DELTA, _SPARSE) or (self._np is None and not builtin) or not self._previous
                 or not frame["keep"] or not size or size % 4):
             raise ValueError("Unsupported delta or missing predecessor")
         previous_phase, before, checksum = self._previous
@@ -427,8 +458,10 @@ class WeightLink:
         return before
 
     def stream(self, phase, frame, size):
-        if (not isinstance(frame, dict) or frame.get("mode") != _DELTA or self._np is None
-                or not self._previous or not 0 < size <= _STREAM_LIMIT or size % 4):
+        if (not isinstance(frame, dict) or frame.get("mode") != _DELTA
+                or not self._previous or type(size) is not int or size <= 0 or size % 4):
+            return None
+        if not self.uses_stdlib_dense(size) and (self._np is None or size > _STREAM_LIMIT):
             return None
         _check_frame(phase, frame, size)
         before = self._delta_base(phase, frame, size)
@@ -451,6 +484,14 @@ class WeightLink:
                 raise ValueError("Invalid sparse encoded weight size")
             data = _sparse_weight_codec.decode(self._np, before, payload, frame["sha256"])
             self._sparse_decode_s = time.perf_counter() - started
+            return data
+        if self.uses_stdlib_dense(size):
+            if not 0 < len(payload) <= size:
+                raise ValueError("Invalid encoded weight size")
+            decoder = _DeltaDecoder(None, before, size, frame["sha256"])
+            decoder.feed(payload)
+            data = decoder.finish()
+            self._decode_s = time.perf_counter() - started
             return data
         decoder = zlib.decompressobj()
         planes = decoder.decompress(payload, size + 1)
