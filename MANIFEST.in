@@ -1,2 +1,3 @@
 include csrc/residual_rms_norm.cu
 include csrc/exponent_rice.c
+include csrc/exact_gradient_planes.c

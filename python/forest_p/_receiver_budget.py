@@ -27,6 +27,7 @@ class Read:
     used_prefetch: bool = True
     sender_slow: bool = False
     manifest_requested_s: float | None = None
+    wire_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,8 @@ class _Sample:
     phase: int
     caps: tuple[int, ...]
     chunks: int
+    mode: str
+    wire_bytes: int
     body_s: float
     after_ready_s: float
     exposed_s: float
@@ -70,7 +73,11 @@ class ReceiverBudget:
 
     def _sample_read(self, read):
         n = sum(map(len, self.groups))
-        if (read.mode != "raw-fp32" or read.complete is not True or read.early_posted is not True
+        expected_wire = read.payload_bytes if read.wire_bytes is None else read.wire_bytes
+        raw = read.mode == "raw-fp32" and expected_wire == self.payload_bytes
+        exact = (read.mode == "exact-exponent-zstd" and type(expected_wire) is int
+                 and 0 < expected_wire < self.payload_bytes)
+        if (not (raw or exact) or read.complete is not True or read.early_posted is not True
                 or read.used_prefetch is not True or read.sender_slow is not False
                 or type(read.payload_bytes) is not int or read.payload_bytes != self.payload_bytes
                 or type(read.chunks) is not int or read.chunks < 2
@@ -95,7 +102,7 @@ class ReceiverBudget:
         at_boundary = (_stamp(request) and request <= ready - MIN_OVERLAP_S
                        and 0 <= start - ready <= min(MAX_HANDOFF_S, .2 * body_s))
         delay = min(body_s, max(0., after_ready + local_s - remote_s))
-        return _Sample(read.phase, read.caps, read.chunks, body_s, after_ready, exposed,
+        return _Sample(read.phase, read.caps, read.chunks, read.mode, expected_wire, body_s, after_ready, exposed,
                        overlap >= MIN_OVERLAP_S or at_boundary, delay)
 
     def _reset(self, sample=None):
@@ -116,6 +123,8 @@ class ReceiverBudget:
         previous = self._sample
         if (sample is None or previous is None or sample.phase != previous.phase + 1
                 or sample.caps != previous.caps or sample.chunks != previous.chunks
+                or sample.mode != previous.mode or max(sample.wire_bytes, previous.wire_bytes) > 1.05 * min(
+                    sample.wire_bytes, previous.wire_bytes)
                 or not _compatible(previous.body_s, sample.body_s)):
             self._reset(sample)
             return 0.

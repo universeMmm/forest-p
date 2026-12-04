@@ -16,12 +16,19 @@ extensions = []
 commands = {}
 options = {}
 build_rice = os.environ.get("FOREST_P_BUILD_RICE") == "1"
+build_exact_gradient = os.environ.get("FOREST_P_BUILD_EXACT_GRADIENT") == "1"
 rice_name = "forest_p._exponent_rice"
+exact_gradient_name = "forest_p._exact_gradient_planes"
 
 if build_rice:
     if sys.implementation.name != "cpython":
         raise RuntimeError("Building the optional Rice codec requires CPython.")
     extensions.append(Extension(rice_name, ["csrc/exponent_rice.c"]))
+
+if build_exact_gradient:
+    if sys.implementation.name != "cpython":
+        raise RuntimeError("Building the optional exact gradient transform requires CPython.")
+    extensions.append(Extension(exact_gradient_name, ["csrc/exact_gradient_planes.c"]))
 
 if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
     if sys.platform not in {"linux", "win32"}:
@@ -80,7 +87,7 @@ if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
             # registered by static initializers when torch.ops.load_library loads the DLL.
             if sys.platform == "win32" and ext.name == "forest_p._C":
                 return ext.export_symbols
-            if ext.name == rice_name:
+            if ext.name in {rice_name, exact_gradient_name}:
                 return build_ext.get_export_symbols(self, ext)
             return super().get_export_symbols(ext)
 
@@ -89,6 +96,8 @@ if os.environ.get("FOREST_P_BUILD_CUDA") == "1":
 # Separate build paths keep optional binaries out of subsequent pure-Python builds.
 if build_rice:
     version += ".rice" if "+" in version else "+rice"
+if build_exact_gradient:
+    version += ".exactgrad" if "+" in version else "+exactgrad"
 if "+" in version:
     options["build"] = {"build_base": f"build/{version}"}
 

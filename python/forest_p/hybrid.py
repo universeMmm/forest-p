@@ -17,6 +17,8 @@ import time
 from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
+from . import _exact_group_gradient
+from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
@@ -484,6 +486,12 @@ class HybridTrainer:
         self._groups = self._local = self._weight_link = self._pair = None
         self._block8_active = False
         self._gradient_grant = None
+        self._exact_gradient_codec = None
+        self._exact_policy = None
+        self._exact_permitted = 0
+        self._exact_basis = None
+        self._exact_write_staged = self._exact_write_committed = self._exact_previous_wire = None
+        self._exact_fast_writer = None
         self._batch_gradient_chunks = 0
         self._gradient_prefetch = None
         self._retire_body_owner = self._retire_bodies = None
@@ -508,6 +516,11 @@ class HybridTrainer:
         if (approximate_gradients is True and uplink_groups is not None and len(uplink_groups) == 2
                 and all(p.dtype == self.torch.float32 for p in self._trainable)):
             gradient_backend = _gradient_uplink.array_backend()
+        exact_backend = None
+        if (approximate_gradients is False and uplink_groups is not None and len(uplink_groups) == 2
+                and all(p.dtype == self.torch.float32 for p in self._trainable)
+                and rank in (0, uplink_groups[1][0])):
+            exact_backend = _exact_group_gradient.backend()
         # Historically grouping only benefited a host with multiple remote readers.
         # This additional topology is only useful here as an opt-in BF16 upload.
         root_pair_offer = (layout_id if gradient_backend is not None and approximate_weights is False
@@ -581,6 +594,8 @@ class HybridTrainer:
                     info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
+                if exact_backend is not None:
+                    info[_exact_group_gradient.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if root_pair_offer is not None:
                     info[_ROOT_PAIR_GRADIENTS] = root_pair_offer
                 if retirement_offer is not None:
@@ -657,6 +672,10 @@ class HybridTrainer:
             gradient_bf16 = (uplink and ack_protocol == 1 and gradient_backend is not None and all(
                 _gradient_uplink.matches(h.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes)
                 for h, _ in messages))
+            gradient_exact = (uplink and ack_protocol == 1 and not gradient_bf16 and exact_backend is not None
+                              and all(_gradient_uplink.matches(messages[i][0].get(_exact_group_gradient.CAPABILITY),
+                                                               layout_id, uplink_bytes)
+                                      for i in (0, uplink_groups[1][0])))
             root_pair = (gradient_bf16 and root_pair_offer is not None and kinds == ["mps", "cpu", "cpu"]
                          and all(h.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer for h, _ in messages))
             duplex = uplink and not gradient_bf16 and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages)
@@ -692,6 +711,8 @@ class HybridTrainer:
                         **({_uplink_dispatch.CAP_AGNOSTIC: layout_id} if uplink_cap_agnostic else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
+                        **({_exact_group_gradient.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
+                           if gradient_exact else {}),
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
@@ -810,6 +831,11 @@ class HybridTrainer:
                         and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
                         and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
                     self._uplink_bytes = uplink_bytes
+                    if exact_backend is not None and _gradient_uplink.matches(
+                            meta.get(_exact_group_gradient.CAPABILITY), layout_id, uplink_bytes):
+                        self._exact_gradient_codec = exact_backend
+                        if self.rank == 0:
+                            self._exact_policy = ExactGrant()
                     self._uplink_cap_agnostic = meta.get(_uplink_dispatch.CAP_AGNOSTIC) == layout_id
                     self._uplink_tail_rank = meta.get(_uplink_dispatch.TAIL_M5)
                     if gradient_backend is not None and _gradient_uplink.matches(
@@ -1679,6 +1705,7 @@ class HybridTrainer:
 
     def _full_uplink(self, header, payload):
         return (_gradient_uplink.MARKER not in header
+                and _exact_group_gradient.MARKER not in header
                 and len(payload) == self._uplink_bytes and header.get("total", 0) >= self.world_size
                 and bool(header.get("mask")) and all(used is True for used in header["mask"])
                 and all(n > 0 for _, n, *_ in header["members"])
@@ -1713,6 +1740,21 @@ class HybridTrainer:
         sender = self._uplink_sender
         full_raw = self._full_uplink(header, payload)
         grant = self._gradient_grant
+        self._exact_write_staged = None
+        if (full_raw and self._exact_gradient_codec is not None and self._exact_permitted
+                and not header.get("changed_cpu_teams")):
+            packet, encode_s = _exact_group_gradient.encode(self._exact_gradient_codec, payload)
+            if packet is not None and len(packet) + 160 < len(payload):
+                header[_exact_group_gradient.MARKER] = [phase, len(payload), encode_s]
+                if self._exact_write_committed is not None:
+                    header[_exact_group_gradient.RECEIPT] = self._exact_write_committed
+                sample = self._exact_basis == _EXACT_SENDER or self._exact_permitted % 2 == 0
+                started = time.perf_counter() if sample else None
+                self._group_gradient_put(self.store, key, header, packet)
+                confirmed = self._confirmed_upload(key, started)
+                if confirmed is not None:
+                    self._exact_write_staged = [phase, len(packet), confirmed]
+                return False, None, False, None
         if grant is not None and self._gradient_receipt is not None and "error" not in header:
             header[_gradient_uplink.RECEIPT] = self._gradient_receipt.to_wire()
         if (grant is not None and grant.allows(phase) and full_raw and self._gradient_complete(header)
@@ -1751,6 +1793,30 @@ class HybridTrainer:
         # False also confirms ordered execution when the reader retired the key.
         return time.perf_counter() - started if type(present) is bool else None
 
+    def _receive_exact_gradient(self, reports, phase):
+        if any("error" in header for header, _ in reports):
+            return None
+        exact = [i for i, (header, _) in enumerate(reports) if _exact_group_gradient.MARKER in header]
+        if not exact:
+            return None
+        if (exact != [1] or len(reports) != 2 or self._exact_gradient_codec is None
+                or not self._exact_policy.remaining):
+            raise ValueError("Unnegotiated exact grouped gradient")
+        header, packet = reports[1]
+        marker = header[_exact_group_gradient.MARKER]
+        _exact_group_gradient.validate_marker(marker, phase, self._uplink_bytes)
+        if (_UPLINK_SAMPLE in header or _gradient_uplink.MARKER in header
+                or header.get("trainable") != reports[0][0].get("trainable")
+                or not _gradient_uplink.complete_mask(header.get("mask"), len(self._trainable))
+                or sum(parameter.numel() for parameter in self._trainable) * 4 != self._uplink_bytes):
+            raise ValueError("Exact grouped gradient disagrees with the local layout")
+        started = time.perf_counter()
+        data = self._exact_gradient_codec.unpack(packet, self._uplink_bytes)
+        elapsed = time.perf_counter() - started
+        reports[1] = header, data
+        return dict(rank=self._groups[1][0], mode=_exact_group_gradient.MODE, bytes=len(packet),
+                    decoded_bytes=len(data), encode_s=marker[2], decode_s=elapsed)
+
     def _exchange_grouped(self, phase, local):
         base = f"{self.prefix}/{phase}"
         result_key = base + "/result"
@@ -1769,6 +1835,7 @@ class HybridTrainer:
         root_started = time.perf_counter() if dispatcher is not None else None
         uplink_decision = uplink_sample = uplink_published = uplink_ack_done = None
         gradient_grant, next_grant = self._gradient_grant, None
+        exact_next = exact_permission = exact_basis = exact_wire = exact_fast_writer = None
         uplink_compressed, bf16_sample = False, None
         prefetch = self._gradient_prefetch
         gradient_clock = [] if prefetch is not None else None
@@ -1836,6 +1903,10 @@ class HybridTrainer:
                                                     result_count, controls=controls, grant=grant)
                         if link is not None and "error" not in meta:
                             frame = meta.pop("weight_frame")
+                        if self._exact_gradient_codec is not None and "error" not in meta:
+                            grant_wire = meta[_exact_group_gradient.GRANT]
+                            exact_permission = _exact_group_gradient.permission(grant_wire)
+                            exact_basis = grant_wire[1]
                     except Exception as exc:
                         meta, weights = {"error": f"rank {self.rank} could not receive weights: {exc}"}, b""
                 else:
@@ -1865,6 +1936,7 @@ class HybridTrainer:
                                         h, data = {"error": str(exc)}, b""
                         reports.append((h, data))
                     try:
+                        exact_wire = self._receive_exact_gradient(reports, uplink_phase)
                         if gradient_grant is not None:
                             gradient_wire = self._receive_gradient(reports, uplink_phase)
                             uplink_compressed = gradient_wire["mode"] == "bf16"
@@ -1874,6 +1946,9 @@ class HybridTrainer:
                         elif any(_gradient_uplink.MARKER in h for h, _ in reports[1:]):
                             raise ValueError("Unnegotiated grouped BF16 gradient")
                         meta, weights = self._finish_groups(reports)
+                        if exact_wire is not None:
+                            meta["gradient_wire"] = [exact_wire]
+                            meta["transport"]["remote_gradient_payload_bytes"] = exact_wire["bytes"]
                         if dispatcher is not None:
                             compute_s = max(meta["times_s"])
                             gradient_s = gradient_done - root_started - compute_s
@@ -1886,6 +1961,26 @@ class HybridTrainer:
                                 full_raw_hosts,
                                 prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
                                 precedence=precedence, compressed=uplink_compressed)
+                            exact_sender_delay = 0.
+                            if self._exact_gradient_codec is not None:
+                                raw_sample = (gradient_clock[0] if gradient_clock and full_raw_hosts == [True]
+                                              else None)
+                                writer = (uplink_decision.single_raw.elapsed_s if uplink_decision.confirmed_slow
+                                          else None)
+                                exact_publication = None
+                                if exact_wire is not None:
+                                    exact_wire["body_s"] = gradient_clock[0] if gradient_clock else None
+                                    exact_publication = _exact_group_gradient.publication(
+                                        reports[1][0].get(_exact_group_gradient.RECEIPT), uplink_phase,
+                                        self._exact_previous_wire)
+                                exact_next, exact_sender_delay = self._exact_policy.advance(
+                                    uplink_phase, self._uplink_bytes, raw_sample_s=raw_sample, writer_raw_s=writer,
+                                    exact_wire=exact_wire, exact_publish=exact_publication,
+                                    eligible=not precedence and (full_raw_hosts == [True] or exact_wire is not None))
+                                meta[_exact_group_gradient.GRANT] = [exact_next.remaining, exact_next.basis]
+                            # Keep the confirmed raw delay for the first trial. An exact delay is usable
+                            # only while another exact frame is authorized.
+                            usable_exact_delay = exact_wire is not None and exact_next.remaining > 0
                             reader_delay = 0.
                             receiver = self._receiver_budget
                             if receiver is not None and (received_ahead or receiver.has_sample):
@@ -1894,14 +1989,25 @@ class HybridTrainer:
                                 source = uplink_decision.single_raw
                                 sender_fast = (source.phase >= 0 and 1 <= uplink_phase - source.phase <= 4
                                                and not source.slow and 0 < source.elapsed_s <= max(.006, .1 * compute_s))
+                                reader_format = exact_wire is not None and self._exact_policy.basis == _EXACT_RECEIVER
+                                if reader_format:
+                                    if exact_publication is not None:
+                                        if exact_publication[2] <= max(.006, .1 * compute_s):
+                                            exact_fast_writer = exact_publication[0]
+                                    elif (self._exact_policy.remaining % 2 == 0 and self._exact_fast_writer is not None
+                                          and uplink_phase - self._exact_fast_writer <= 2):
+                                        exact_fast_writer = self._exact_fast_writer
+                                reader_wire = reader_format and exact_fast_writer is not None
                                 if (received_ahead and root_group_ready is not None and len(gradient_clock) == 4
-                                        and full_raw_hosts == [True] and not precedence and sender_fast
+                                        and not precedence and (full_raw_hosts == [True] and sender_fast or reader_wire)
                                         and not any(uplink_decision.delays)):
                                     _, body_started, body_ended, manifest_requested = gradient_clock
                                     read = _ReceiverRead(uplink_phase, len(reports[1][1]), nchunks,
                                                          tuple(meta.get("probe_caps", ())), tuple(meta["times_s"]),
                                                          body_started, body_ended, root_group_ready,
-                                                         manifest_requested_s=manifest_requested)
+                                                         manifest_requested_s=manifest_requested,
+                                                         mode=exact_wire["mode"] if reader_wire else "raw-fp32",
+                                                         wire_bytes=exact_wire["bytes"] if reader_wire else None)
                                 reader_delay = staged_receiver_budget.observe(read, committed=True)
                             if gradient_grant is not None:
                                 eligible = (not precedence and (uplink_compressed or full_raw_hosts[0])
@@ -1921,7 +2027,9 @@ class HybridTrainer:
                                     meta[_UPLINK_PLAN] = [[0., budget.seconds], early]
                                     meta["gradient_budget"] = dict(mode=budget.mode, source_phase=budget.phase,
                                                                    source=budget.source, seconds=budget.seconds)
-                            elif any(uplink_decision.delays):
+                            elif exact_sender_delay and usable_exact_delay:
+                                meta[_UPLINK_PLAN] = [[0., exact_sender_delay], None]
+                            elif any(uplink_decision.delays) and exact_wire is None:
                                 meta[_UPLINK_PLAN] = [list(uplink_decision.delays), uplink_decision.early]
                                 if uplink_decision.common_tail_s:
                                     meta[_UPLINK_PLAN].append(uplink_decision.common_tail_s)
@@ -1930,7 +2038,7 @@ class HybridTrainer:
                                         self._uplink_tail_rank, uplink_decision.early)
                                     if shape is not None:
                                         meta[_UPLINK_PLAN].append(shape)
-                            elif reader_delay:
+                            elif reader_delay and (exact_wire is None or usable_exact_delay):
                                 plan = [[0., reader_delay], None]
                                 if self._uplink_clock is not None and self._uplink_clock.ack_residual_s:
                                     plan.append(self._uplink_clock.ack_residual_s)
@@ -2087,15 +2195,24 @@ class HybridTrainer:
                 compute = max(meta["times_s"]) if uplink_sample is not None else None
                 sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake,
                               compressed=uplink_compressed)
+                if exact_permission is not None:
+                    self._exact_permitted = exact_permission
+                    self._exact_basis = exact_basis
+                    self._exact_write_committed = self._exact_write_staged
             if sender is not None or self._uplink_tail_rank is not None:
                 self._uplink_wake = wake is True
             if uplink_decision is not None:
                 dispatcher.commit(uplink_decision)
+                if exact_next is not None:
+                    self._exact_policy = exact_next
+                    self._exact_fast_writer = exact_fast_writer
+                    self._exact_previous_wire = (None if exact_wire is None else
+                                                 (uplink_phase, exact_wire["bytes"], exact_wire["encode_s"]))
                 if staged_receiver_budget is not None:
                     self._receiver_budget = staged_receiver_budget
                 previous_ack = self._uplink_clock.ack_residual_s if dispatcher.duplex and self._uplink_clock else None
                 ack_done = time.perf_counter() if uplink_ack_done is None else uplink_ack_done
-                self._uplink_clock = (None if uplink_compressed else _uplink_dispatch.RootClock(
+                self._uplink_clock = (None if uplink_compressed or exact_wire is not None else _uplink_dispatch.RootClock(
                     uplink_phase, compute_s, gradient_s, ack_done - uplink_published, previous_ack))
             if next_grant is not None:
                 self._gradient_grant = next_grant
@@ -2105,7 +2222,7 @@ class HybridTrainer:
                     self._gradient_previous = ((uplink_phase, gradient_wire["bytes"], gradient_wire["checksum"])
                                                if uplink_compressed and gradient_grant.samples(uplink_phase) else None)
                     self._gradient_cost = bf16_cost
-            if prefetch is not None:
+            if prefetch is not None and (exact_wire is None or gradient_clock):
                 prefetch.observe(gradient_clock[0] if gradient_clock else None)
             return meta
         except BaseException as exc:
