@@ -168,7 +168,7 @@ def budget(phase, grant, bf16, raw_prior, raw_next, decision, *, compressed, exp
 def _context(phase, rank, raw_bytes):
     if (type(phase) is not int or not 0 <= phase < sys.maxsize
             or type(rank) is not int or not 0 < rank < (1 << 32)
-            or not _uplink_dispatch.supported_size(raw_bytes)):
+            or not _uplink_dispatch.supported_compression_size(raw_bytes)):
         raise ValueError("Unsupported BF16 gradient frame context")
 
 

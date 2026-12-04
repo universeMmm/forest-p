@@ -13,10 +13,23 @@ VERSION = 1
 _MAX_SECONDS = 86_400
 _FAST_MAX_AGE = 3
 _DUAL_FAST_INTERVAL = 8
+_MAX_RAW_BYTES = 128 << 20
+_MAX_COMPRESSED_RAW_BYTES = 64 << 20
+_LARGE_FAST_BYTES_PER_SECOND = 256 << 20
 
 
 def supported_size(raw_bytes):
-    return type(raw_bytes) is int and (1 << 20) <= raw_bytes <= (64 << 20) and raw_bytes % 4 == 0
+    return type(raw_bytes) is int and (1 << 20) <= raw_bytes <= _MAX_RAW_BYTES and raw_bytes % 4 == 0
+
+
+def supported_compression_size(raw_bytes):
+    return supported_size(raw_bytes) and raw_bytes <= _MAX_COMPRESSED_RAW_BYTES
+
+
+def _large_transfer_floor(raw_bytes):
+    if raw_bytes > _MAX_COMPRESSED_RAW_BYTES:
+        return raw_bytes / _LARGE_FAST_BYTES_PER_SECOND
+    return 0.
 
 
 def _seconds(value, minimum=0):
@@ -90,13 +103,13 @@ class _Estimate:
     next_sample: int = 0
 
 
-def _observe(state, receipt, compute_s, fast_interval=3):
+def _observe(state, receipt, compute_s, fast_interval=3, *, transfer_floor=0.):
     if receipt is None or not _seconds(compute_s) or compute_s <= 0:
         return state
     phase, elapsed = receipt.phase, receipt.elapsed_s
     fresh = 0 <= state.phase < phase and phase - state.phase <= 4
     was_slow = fresh and state.slow
-    if elapsed >= max(.012, .20 * compute_s):
+    if elapsed >= max(.012, .20 * compute_s, transfer_floor):
         consecutive = fresh and (was_slow or state.phase + 1 == phase)
         streak = min(2, 1 + state.streak) if consecutive else 1
         slow = was_slow or streak == 2
@@ -105,7 +118,7 @@ def _observe(state, receipt, compute_s, fast_interval=3):
         elif slow:
             elapsed = min(elapsed, state.elapsed_s)
         return _Estimate(phase, elapsed, slow, streak, phase + (2 if slow else 1))
-    if was_slow and elapsed > max(.006, .10 * compute_s):
+    if was_slow and elapsed > max(.006, .10 * compute_s, .75 * transfer_floor):
         return _Estimate(phase, min(elapsed, state.elapsed_s), True, 0, phase + 1)
     return _Estimate(phase, elapsed, False, 0, phase + (1 if was_slow else fast_interval))
 
@@ -127,7 +140,8 @@ class Sender:
         if verified_native is not True or not supported_size(raw_bytes):
             raise ValueError("Unsupported grouped uplink sender")
         self.raw_bytes = raw_bytes
-        self._fast_interval = _DUAL_FAST_INTERVAL if dual else 3
+        self._transfer_floor = _large_transfer_floor(raw_bytes)
+        self._fast_interval = _DUAL_FAST_INTERVAL if dual and not self._transfer_floor else 3
         self._phase = -1
         self._state = _Estimate()
         self._receipt = None
@@ -155,7 +169,8 @@ class Sender:
         elif receipt is not None and (not self.due(phase, wake=wake) or not _seconds(compute_s) or compute_s <= 0):
             receipt = None
         if receipt is not None:
-            self._state = _observe(self._state, receipt, compute_s, self._fast_interval)
+            self._state = _observe(self._state, receipt, compute_s, self._fast_interval,
+                                   transfer_floor=self._transfer_floor)
         self._receipt, self._phase = receipt, phase
 
 
@@ -260,6 +275,7 @@ class Dispatch:
         if verified_native is not True or not supported_size(raw_bytes) or layout is None:
             raise ValueError("Unsupported grouped uplink dispatch")
         self.raw_bytes = raw_bytes
+        self._transfer_floor = _large_transfer_floor(raw_bytes)
         self.duplex = duplex is True
         self._states = (_Estimate(),) * (len(layout) - 1)
         self._single_early = tuple(map(len, layout)) == (2, 2)
@@ -288,7 +304,7 @@ class Dispatch:
             if complete is not True or header is not None and (receipt is None or previous_compute is None):
                 state, receipt, fast = _Estimate(), None, None
             receipts.append(receipt)
-            states.append(_observe(state, receipt, previous_compute))
+            states.append(_observe(state, receipt, previous_compute, transfer_floor=self._transfer_floor))
         delays = [0.] + [_allowance(state, phase + 1) for state in states]
         eligible = (previous >= 2 and not any(delays) and precedence is False and all(item is True for item in full_raw)
                     and _seconds(compute_s) and compute_s > 0 and _seconds(gradient_residual_s, -_MAX_SECONDS))
