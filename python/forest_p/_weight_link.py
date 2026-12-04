@@ -26,6 +26,11 @@ _INFLATE_BLOCK = 64 * 1024
 _SAMPLE_FIELDS = ("sample_phase", "sample_bytes", "sample_s", "latest_rate", "decode_s")
 
 
+def _serial_rate(first, second):
+    slower, faster = sorted((first, second))
+    return slower / (1.0 + slower / faster)
+
+
 def _optional_numpy():
     try:
         import numpy
@@ -204,11 +209,7 @@ class WeightLink:
             return offers
         # The Store sees the complete body before publishing its manifest. The
         # writer leg occurs once, then host readers download in parallel.
-        adjusted = []
-        for offer in offers:
-            slower, faster = sorted((writer_rate, offer["rate"]))
-            adjusted.append(dict(offer, rate=slower / (1.0 + slower / faster)))
-        return adjusted
+        return [dict(offer, rate=_serial_rate(writer_rate, offer["rate"])) for offer in offers]
 
     def _compress(self, data):
         np = self._np
@@ -372,6 +373,14 @@ class WeightLink:
             if sparse is not None and has_samples and step + 1 >= self._sparse_retry_at and (periodic or not reference):
                 reason = "sparse_periodic_full" if periodic else "sparse_full_reference"
                 frame.update(keep=True, sha256=_digest(data))
+            elif has_samples and len(self._publication_samples) == 1:
+                sample, = self._publication_samples
+                if (sample["phase"] == step - 1 and sample["bytes"] == size
+                        and sample["rate_Bps"] <= _MAX_BYTES_PER_SECOND):
+                    # Hold the raw frame already selected for confirmation. The
+                    # single sample does not authorize compressed transmission.
+                    reason = "publication_confirming_reference"
+                    frame.update(keep=True, sha256=_digest(data))
         elif not has_samples:
             reason = "empty_update"
         elif step < self._retry_at:

@@ -4,8 +4,9 @@ import math
 import sys
 import time
 
+from ._group_weight_cost import _number
 from ._startup_link import StartupWeightLink
-from ._weight_link import MIN_WEIGHT_BYTES, _DELTA, _REPROBE_STEPS, _check_frame, _digest
+from ._weight_link import MIN_WEIGHT_BYTES, _DELTA, _REPROBE_STEPS, _check_frame, _digest, _serial_rate
 
 try:
     from . import _exponent_rice as _native
@@ -81,13 +82,14 @@ class RiceWeightLink(StartupWeightLink):
             return None
         previous, before, _ = self._previous
         sample = offer.get("sample_phase")
-        rate, latest = offer.get("rate"), offer.get("latest_rate")
+        rate = _number(offer.get("rate"), positive=True)
+        latest = _number(offer.get("latest_rate"), positive=True)
         count, seconds = offer.get("sample_bytes"), offer.get("sample_s")
         if (previous != str(phase - 1) or offer.get("predecessor") != previous or len(before) != size
                 or type(sample) is not int or sample < 0 or not 0 < phase - sample <= _REPROBE_STEPS
                 or type(count) is not int or not 0 < count <= _LIMIT + 64 * 1024
                 or type(seconds) not in (int, float) or not 0 < seconds <= _MAX_SAMPLE_SECONDS
-                or any(type(value) not in (int, float) or not 0 < value <= _MAX_RATE for value in (rate, latest))):
+                or rate is None or latest is None):
             return None
         if not math.isclose(count / seconds, latest, rel_tol=1e-9):
             return None
@@ -96,6 +98,14 @@ class RiceWeightLink(StartupWeightLink):
     def prepare(self, phase, data, offers, has_samples):
         step = int(phase)
         rate = self._qualified_rate(step, len(data), offers, has_samples)
+        if rate is not None:
+            # Both legs carry the same weight payload. Only the parent's
+            # corroborated publication rate can extend the reader-only budget.
+            writer_rate = self._publication_rate(step, len(data))
+            if writer_rate is not None:
+                rate = _serial_rate(writer_rate, rate)
+            if rate > _MAX_RATE:
+                rate = None
         self._rice_rate = rate
         self._rice_trial = None
         self._rice_prepared = None
