@@ -14,11 +14,13 @@ from itertools import chain
 from pathlib import Path
 import struct
 import time
+from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
+from ._receiver_budget import Read as _ReceiverRead, ReceiverBudget
 from ._startup_link import (
     CAPABILITY as _STARTUP_CODEC, LIMIT as _STARTUP_LIMIT, ConstructorSample, StartupWeightLink,
 )
@@ -347,7 +349,7 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
     return header, payload, count
 
 
-def _get_gradient_chunks(store, key, count, gradient_clock=None):
+def _get_gradient_chunks(store, key, count, gradient_clock=None, *, prefetched=False):
     """Read the pieces of an already published multipart gradient in bounded windows."""
     started = time.perf_counter() if gradient_clock is not None else None
     batch = True
@@ -373,11 +375,15 @@ def _get_gradient_chunks(store, key, count, gradient_clock=None):
         for part in keys:
             yield store.get(part)
     if started is not None:
-        gradient_clock.append(time.perf_counter() - started)
+        ended = time.perf_counter()
+        gradient_clock.append(ended - started)
+        if prefetched:
+            gradient_clock.extend((started, ended))
 
 
 def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weight_chunks=False,
          batch_gradient_chunks=0, gradient_clock=None, strict_gradient_bound=False):
+    manifest_requested = time.perf_counter() if strict_gradient_bound and gradient_clock is not None else None
     data = store.get(key)
     if data[:1] == b"I":
         data, count = data[1:], 0
@@ -394,7 +400,9 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
             return _get_weight_chunks(store, key, count, download, phase, weight_size, batch_weight_chunks)
         start = time.perf_counter() if download is not None else None
         if 1 < count <= batch_gradient_chunks:
-            data = b"".join(_get_gradient_chunks(store, key, count, gradient_clock))
+            data = b"".join(_get_gradient_chunks(store, key, count, gradient_clock, prefetched=strict_gradient_bound))
+            if manifest_requested is not None:
+                gradient_clock.append(manifest_requested)
         else:
             data = b"".join(store.get(f"{key}/{i}") for i in range(count))
         if download is not None:
@@ -821,6 +829,10 @@ class HybridTrainer:
                                           and self._weight_link is not None
                                           and _native_tcp_connection(store, self.torch.distributed))
         self._publication_wake = False
+        prefetch = self._gradient_prefetch
+        self._receiver_budget = (ReceiverBudget(self._groups, self._uplink_bytes)
+                                 if prefetch is not None and self._uplink_dispatcher is not None
+                                 and self._retire_body_owner == prefetch.rank and self._gradient_grant is None else None)
         self._split_copy = (_m5_split_copy(self.torch)
                             if rank == 0 and self.device.type == "mps" and (world_size > 2 or self._pair is not None)
                             else None)
@@ -1744,6 +1756,7 @@ class HybridTrainer:
         prefetch = self._gradient_prefetch
         gradient_clock = [] if prefetch is not None else None
         ahead = None
+        staged_receiver_budget = None
         try:
             if prefetch is not None:
                 ahead = prefetch.start(_get, f"{base}/host{prefetch.rank}", gradient_clock)
@@ -1810,9 +1823,12 @@ class HybridTrainer:
                         meta, weights = {"error": f"rank {self.rank} could not receive weights: {exc}"}, b""
                 else:
                     reports = [packed]
+                    root_group_ready = time.perf_counter() if ahead is not None and self._receiver_budget else None
+                    received_ahead = False
                     for members in self._groups[1:]:
                         key = f"{base}/host{members[0]}"
                         incoming = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
+                        received_ahead = incoming is not None
                         if incoming is None:
                             incoming = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
                                             gradient_clock=gradient_clock)
@@ -1853,6 +1869,23 @@ class HybridTrainer:
                                 full_raw_hosts,
                                 prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
                                 precedence=precedence, compressed=uplink_compressed)
+                            reader_delay = 0.
+                            receiver = self._receiver_budget
+                            if receiver is not None and (received_ahead or receiver.has_sample):
+                                staged_receiver_budget = copy(receiver)
+                                read = None
+                                source = uplink_decision.single_raw
+                                sender_fast = (source.phase >= 0 and 1 <= uplink_phase - source.phase <= 4
+                                               and not source.slow and 0 < source.elapsed_s <= max(.006, .1 * compute_s))
+                                if (received_ahead and root_group_ready is not None and len(gradient_clock) == 4
+                                        and full_raw_hosts == [True] and not precedence and sender_fast
+                                        and not any(uplink_decision.delays)):
+                                    _, body_started, body_ended, manifest_requested = gradient_clock
+                                    read = _ReceiverRead(uplink_phase, len(reports[1][1]), nchunks,
+                                                         tuple(meta.get("probe_caps", ())), tuple(meta["times_s"]),
+                                                         body_started, body_ended, root_group_ready,
+                                                         manifest_requested_s=manifest_requested)
+                                reader_delay = staged_receiver_budget.observe(read, committed=True)
                             if gradient_grant is not None:
                                 eligible = (not precedence and (uplink_compressed or full_raw_hosts[0])
                                             and all(self._gradient_complete(h) for h, _ in reports))
@@ -1880,6 +1913,12 @@ class HybridTrainer:
                                         self._uplink_tail_rank, uplink_decision.early)
                                     if shape is not None:
                                         meta[_UPLINK_PLAN].append(shape)
+                            elif reader_delay:
+                                plan = [[0., reader_delay], None]
+                                if self._uplink_clock is not None and self._uplink_clock.ack_residual_s:
+                                    plan.append(self._uplink_clock.ack_residual_s)
+                                meta[_UPLINK_PLAN] = plan
+                                meta["gradient_read_budget"] = dict(source_phase=uplink_phase, seconds=reader_delay)
                             if len(self._groups) == 3 and _uplink_dispatch.needs_dual_sample(gradient_s, compute_s):
                                 meta[_UPLINK_WAKE] = True
                     except Exception as e:
@@ -2035,6 +2074,8 @@ class HybridTrainer:
                 self._uplink_wake = wake is True
             if uplink_decision is not None:
                 dispatcher.commit(uplink_decision)
+                if staged_receiver_budget is not None:
+                    self._receiver_budget = staged_receiver_budget
                 previous_ack = self._uplink_clock.ack_residual_s if dispatcher.duplex and self._uplink_clock else None
                 ack_done = time.perf_counter() if uplink_ack_done is None else uplink_ack_done
                 self._uplink_clock = (None if uplink_compressed else _uplink_dispatch.RootClock(
