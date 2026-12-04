@@ -36,6 +36,9 @@ _EVIDENCE_AGE = 128  # optimizer updates, including other sequence lengths
 _COLLECTIVE_PROBE_IDLE = 12
 _COLLECTIVE_LOSS_HOLD = 24
 _COLLECTIVE_LAYOUT_VISITS = 3
+_D16_OPERATOR = "packed_causal_attention"
+_MICROBATCH_LOSS_RATIO = 1.10
+_MICROBATCH_LOSS_MS = 1.0
 
 
 def _execution():
@@ -123,6 +126,7 @@ class _AutomaticWorkload(policy._Workload):
         self.upcoming_trial = None
         self.upcoming_native = frozenset()
         self.incumbent_control = None
+        self.microbatch_probe = None
 
     def invalidate_monitor(self):
         self.incumbent_control = None
@@ -146,6 +150,7 @@ class _AutomaticWorkload(policy._Workload):
         # Gradients, weight ownership or call counts changed at this shape.
         # Keep the incumbent while measuring the new workload from scratch.
         self.trial = None
+        self.microbatch_probe = None
         self.revisit.clear()
         self.drift_due.clear()
         self.changed_operators = set(frame.calls)
@@ -376,6 +381,71 @@ def _screen_marker(device):
         return None
 
 
+class _MicrobatchScreen:
+    """Observe two real callbacks without timing a whole challenger shard."""
+
+    def __init__(self, device, signature, previous):
+        self.device = device
+        self.signature = signature
+        self.previous = previous
+        self.challenger_index = int(previous is not None)
+        self.executed = False
+        self.cancelled = False
+        self.active = None
+        self.intervals = []
+        self.observation = None
+
+    def begin(self, index):
+        start = _screen_marker(self.device)
+        self.active = (index, start, [])
+
+    def prefer_fused(self, name, signature):
+        if self.active is None or self.cancelled:
+            return None
+        index, start, calls = self.active
+        if name != _D16_OPERATOR or signature != self.signature:
+            self.cancelled = True
+            return None
+        calls.append(signature)
+        if start is not None and index == self.challenger_index:
+            self.executed = True
+            return False
+        return True
+
+    def finish(self):
+        index, start, calls = self.active
+        self.active = None
+        end = _screen_marker(self.device) if start is not None else None
+        self.intervals.append((index, start, end, calls))
+
+    def read(self):
+        if self.cancelled or not self.executed or len(self.intervals) != 2:
+            return
+        first, second = self.intervals
+        if [first[0], second[0]] != [0, 1] or not first[3] or first[3] != second[3]:
+            return
+        timings = []
+        try:
+            for _, start, end, _ in self.intervals:
+                if start is None or end is None or not start.query() or not end.query():
+                    return
+                timings.append(start.elapsed_time(end))
+        except (AttributeError, NotImplementedError, RuntimeError, TypeError, ValueError):
+            return
+        if not all(isfinite(ms) and ms > 0 for ms in timings):
+            return
+        challenger = timings[self.challenger_index]
+        incumbent = timings[1 - self.challenger_index]
+        self.observation = (len(first[3]), incumbent, challenger)
+
+    @staticmethod
+    def clear_loss(observation):
+        if observation is None:
+            return False
+        _, incumbent, challenger = observation
+        return (challenger / incumbent >= _MICROBATCH_LOSS_RATIO and challenger - incumbent >= _MICROBATCH_LOSS_MS)
+
+
 class _Window:
     def __init__(self, optimizer, state, previous_shape, owner, *, partition=None, allow_probe=True):
         self.optimizer = ref(optimizer) if optimizer is not None else None
@@ -388,6 +458,7 @@ class _Window:
         self.expected = previous_shape
         self.first = None
         self.frame = policy._Step(state.device)
+        self.microbatch = None
         self.prepare(state.workloads.get(previous_shape))
         self.started = None
         self.screen_start = None
@@ -397,6 +468,15 @@ class _Window:
         self.updating = False
 
     def prepare(self, workload):
+        if self.microbatch is not None:
+            # The first actual call differs from the predicted workload. Keep
+            # incumbent dispatch throughout this step and discard split evidence.
+            self.microbatch.cancelled = True
+            self.trial = None
+            self.deferred = None
+            self.timed = False
+            self.frame.native = policy._native_choices(workload.selected, None) if workload is not None else frozenset()
+            return
         self.trial = workload.upcoming_trial if workload is not None else None
         self.frame.native = workload.upcoming_native if workload is not None else frozenset()
         self.deferred = None
@@ -417,10 +497,78 @@ class _Window:
         policy._synchronize(self.state.device)
         self.started = perf_counter()
 
+    def microbatch_screen(self, full_batches):
+        trial = self.trial
+        if (full_batches < 2 or trial is None or self.state.device.type != "mps"
+                or trial.operator != _D16_OPERATOR or not trial.incumbent or trial.reason != "initial"
+                or trial.position != 0):
+            return None
+        partition, name, shape, dtype = self.expected
+        length, _, width, _ = partition
+        if (name != _D16_OPERATOR or length not in (32, 48, 64) or dtype != "torch.float32"
+                or shape != (width, length, 3, 4, 16)):
+            return None
+        workload = self.state.workloads[self.expected]
+        calls = workload.last_calls
+        if calls.keys() != {_D16_OPERATOR}:
+            return None
+        signature = next((item for item in calls[name] if len(item) == 3 and item[0] == shape
+                          and str(item[1]) == dtype and item[2] is True), None)
+        if signature is None:
+            return None
+        previous = None
+        if workload.microbatch_probe is not None and workload.microbatch_probe[0] is trial:
+            previous = workload.microbatch_probe[1]
+            if previous is None:
+                return None
+            if self.state.epoch - workload.probe_epoch >= _COLLECTIVE_PROBE_IDLE:
+                previous = None
+        self.microbatch = _MicrobatchScreen(self.state.device, signature, previous)
+        self.frame.native = policy._native_choices(workload.selected, None)
+        return self.microbatch
+
     def challenged(self):
+        if self.microbatch is not None:
+            return self.microbatch.executed
         trial = self.trial
         return (not self.invalid and trial is not None and policy._CHALLENGER[trial.position]
                 and trial.operator in self.frame.calls)
+
+
+def _commit_microbatch_screen(window, workload, trial, unchanged):
+    screen = window.microbatch
+    if screen.executed:
+        workload.challenger_steps += 1
+    if trial is None or not unchanged:
+        return None
+    observation = screen.observation
+    if observation is not None:
+        workload.measured_steps += 1
+    workload.microbatch_probe = (trial, None)
+    workload.trial = trial
+    if not screen.clear_loss(observation):
+        return trial
+    previous = screen.previous
+    if previous is None:
+        workload.microbatch_probe = (trial, observation)
+        return trial
+    if previous[0] != observation[0]:
+        return trial
+    # This evidence covers the measured callback only. It can keep the
+    # incumbent for this exact layout, but cannot teach another layout a route.
+    delay = policy._REVISIT
+    workload.trial = workload.microbatch_probe = None
+    workload.revisit[trial.operator] = delay
+    workload.due[trial.operator] = workload.steps + delay
+    workload.decisions.append(dict(step=workload.steps, operator=trial.operator, previous="fused", selected="fused",
+                                   reason=trial.reason, stop_reason="microbatch_early_loss", pairs=[], valid_pairs=0,
+                                   challenger_over_incumbent=[], total_challenger_over_incumbent=None,
+                                   first_use_pair=None, warm_device_pair=None, screen_basis="gpu_microbatch",
+                                   shared_control=None, confirmation_pairs=None,
+                                   microbatch_pairs=[dict(incumbent_ms=base, challenger_ms=challenger)
+                                                     for _, base, challenger in (previous, observation)],
+                                   revisit_after_steps=delay, monitored_revisit_after_steps=delay))
+    return trial
 
 
 def _commit_window(window, seconds):
@@ -429,6 +577,14 @@ def _commit_window(window, seconds):
     trial = window.trial if window.expected == window.first else None
     workload = state.get_workload(window.first)
     previous_calls = workload.last_calls
+    if window.microbatch is not None:
+        workload.commit(window.frame, None, None)
+        state.adapt_sequence(workload, None, previous_calls is not workload.last_calls, False, borrow=False)
+        trial = _commit_microbatch_screen(window, workload, trial, previous_calls == window.frame.calls)
+        state.record_probe(window, workload, trial)
+        if workload.steps >= _HOT_STREAK:
+            workload.prepare_next_visit(screen=False)
+        return
     timing = seconds if trial is not None and trial.timed else None
     if trial is not None and workload.eager_sequence and not window.compiled:
         if collective and previous_calls == window.frame.calls:
@@ -718,6 +874,10 @@ def automatic_preference(name, tensor, parameter, compiled, inputs=()):
     calls = window.frame.calls
     counts = calls.setdefault(name, {})
     counts[signature] = counts.get(signature, 0) + 1
+    if collective is not None and window.microbatch is not None:
+        fused = window.microbatch.prefer_fused(name, signature)
+        if fused is not None:
+            return fused
     return window.expected != window.first or name not in window.frame.native
 
 

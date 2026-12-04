@@ -1152,8 +1152,16 @@ class HybridTrainer:
                         mean_loss = loss.detach()
                     else:
                         mean_loss = None
+                        screen = None
+                        if route_window is not None:
+                            full_end = end if tail_start is None else tail_start
+                            screen = route_window.microbatch_screen((full_end - begin) // microbatch_size)
+                        screen_end = begin + 2 * microbatch_size
                         for first in starts:
                             last = midpoint if first == tail_start else min(first + microbatch_size, end)
+                            recording = screen is not None and first < screen_end
+                            if recording:
+                                screen.begin((first - begin) // microbatch_size)
                             loss = compute_loss(first, last)
                             if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
                                 raise ValueError("compute_loss must return a scalar tensor")
@@ -1162,11 +1170,17 @@ class HybridTrainer:
                             loss = loss * ((last - first) / n)
                             if loss.requires_grad:
                                 loss.backward()
+                            elif recording:
+                                screen.cancelled = True
+                            if recording:
+                                screen.finish()
                             contribution = loss.detach()
                             mean_loss = contribution if mean_loss is None else mean_loss + contribution
                             del loss
                     self._sync()
                     elapsed = time.perf_counter() - start
+                    if route_window is not None and route_window.microbatch is not None:
+                        route_window.microbatch.read()
                 value = float(mean_loss)
                 if not math.isfinite(value):
                     raise ValueError("Non-finite hybrid training loss")
