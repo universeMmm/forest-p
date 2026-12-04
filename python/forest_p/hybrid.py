@@ -562,6 +562,7 @@ class HybridTrainer:
                 info[_warm_allocation.CAPABILITY] = 1
                 info[_warm_allocation.MIXED_CAPS] = 1
                 info[_warm_allocation.CAP_AGNOSTIC] = True
+                info[_warm_allocation.GROUP_PACED] = True
                 if self._warm_tail is not None:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
@@ -699,6 +700,8 @@ class HybridTrainer:
                            if warm_rank is not None and _warm_allocation.mixed_caps([h for h, _ in messages]) else {}),
                         **({_warm_allocation.CAP_AGNOSTIC: True} if warm_rank is not None and all(
                             h.get(_warm_allocation.CAP_AGNOSTIC) is True for h, _ in messages) else {}),
+                        **({_warm_allocation.GROUP_PACED: True} if warm_rank == 0 and _warm_allocation.group_paced(
+                            [h for h, _ in messages]) else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
                         cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
@@ -721,6 +724,7 @@ class HybridTrainer:
         self._warm_allocation_rank = meta.get(_warm_allocation.CAPABILITY)
         self._warm_allocation_mixed_caps = meta.get(_warm_allocation.MIXED_CAPS) == 1
         self._warm_allocation_cap_agnostic = meta.get(_warm_allocation.CAP_AGNOSTIC) is True
+        self._warm_allocation_group_paced = meta.get(_warm_allocation.GROUP_PACED) is True
         self._warm_allocation_history = WarmTailPlanner() if self._warm_allocation_rank is not None else None
         self._pending_warm_allocation = None
         self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
@@ -1350,6 +1354,7 @@ class HybridTrainer:
             delays, early_group, *tail = uplink
             common_tail = tail[0] if tail else 0.
             shape_plan = None
+            warm_paced = False
             before = next_counts
             if (ordinary_dispatch and self._pending_warm_allocation is None
                     and self._slow_probe_state.recovery is None and caps is not None and any(delays)):
@@ -1363,6 +1368,16 @@ class HybridTrainer:
                         if rounded != next_counts:
                             shape_plan = (length, tuple(next_counts))
                             next_counts = rounded
+                    if (shape_plan is None and mixed_caps is not None and self._warm_allocation_group_paced
+                            and tuple(mixed_caps) == tuple(caps)):
+                        length = warm["next_length"]
+                        known = self._warm_allocation_history.known_widths(length)
+                        shifted = _warm_allocation.choose_mixed(next_counts, caps, known, warm_rank,
+                                                                peer_ranks=self._groups[0])
+                        if shifted is not None:
+                            shape_plan = (length, tuple(next_counts))
+                            next_counts = list(shifted)
+                            warm_paced = True
                     self._pending_uplink = index + 1, global_samples, tuple(caps), tuple(next_counts)
                     if shape_plan is not None:
                         self._pending_uplink = (*self._pending_uplink, shape_plan)
@@ -1372,6 +1387,8 @@ class HybridTrainer:
                 record["uplink_dispatch"]["common_ack_tail_s"] = common_tail
             if shape_plan is not None:
                 record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
+                if warm_paced:
+                    record["uplink_dispatch"]["cap_tail"]["warm_m5_widths"] = True
         if ordinary_dispatch and mixed_caps is not None and self._pending_uplink is None:
             length = warm["next_length"]
             known = self._warm_allocation_history.known_widths(length)

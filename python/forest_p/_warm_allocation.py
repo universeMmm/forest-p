@@ -8,6 +8,7 @@ CAPABILITY = "warm_allocation_v1"
 M5_CAPABILITY = "warm_allocation_m5"
 MIXED_CAPS = "warm_allocation_mixed_caps_v1"
 CAP_AGNOSTIC = "warm_allocation_cap_agnostic_v1"
+GROUP_PACED = "warm_allocation_group_paced_v1"
 _V1_RANKS = 3
 _RADIUS = 4
 
@@ -34,6 +35,14 @@ def mixed_caps(headers):
         isinstance(h, dict) and type(h.get(MIXED_CAPS)) is int and h[MIXED_CAPS] == 1 for h in headers)
 
 
+def group_paced(headers):
+    if len(headers) != 4 or not mixed_caps(headers) or not all(h.get(GROUP_PACED) is True for h in headers):
+        return False
+    kinds = [h.get("device") for h in headers]
+    return all(isinstance(kind, str) for kind in kinds) and [kind.partition(":")[0] for kind in kinds] == [
+        "mps", "cpu", "cpu", "cpu"]
+
+
 def negotiate(headers):
     """Return the one M5 rank after unanimous protocol and topology agreement."""
     if len(headers) not in (_V1_RANKS, 4) or any(not isinstance(h, dict) or type(h.get(CAPABILITY)) is not int
@@ -44,7 +53,8 @@ def negotiate(headers):
         return None
     kinds = [device.partition(":")[0] for device in devices]
     expected = ["cpu", "cpu", "mps"] if len(headers) == _V1_RANKS else ["cpu", "cpu", "cuda", "mps"]
-    if sorted(kinds) != expected or len(headers) == 4 and not mixed_caps(headers):
+    local_mps_and_cpu = group_paced(headers)
+    if (sorted(kinds) != expected and not local_mps_and_cpu) or len(headers) == 4 and not mixed_caps(headers):
         return None
     rank = kinds.index("mps")
     if any(h.get(M5_CAPABILITY, False) is not (i == rank) for i, h in enumerate(headers)):
@@ -181,7 +191,7 @@ def choose(counts, cap, known, mps_rank):
     return tuple(selected)
 
 
-def choose_mixed(counts, caps, known, mps_rank):
+def choose_mixed(counts, caps, known, mps_rank, *, peer_ranks=None):
     """Move at most four rows while keeping every peer's callback count bounded."""
     counts = _counts(counts)
     _rank(mps_rank, len(counts))
@@ -194,7 +204,7 @@ def choose_mixed(counts, caps, known, mps_rank):
     if not known or _all_known(gpu, cap, known):
         return None
     waves = tuple(_waves(count, cap) for count, cap in zip(counts, caps))
-    peers = [i for i in range(len(counts)) if i != mps_rank]
+    peers = [i for i in (range(len(counts)) if peer_ranks is None else peer_ranks) if i != mps_rank]
     for distance in range(1, _RADIUS + 1):
         for direction in (-1, 1):
             rows = gpu + direction * distance
