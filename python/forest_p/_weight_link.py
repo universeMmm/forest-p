@@ -129,12 +129,16 @@ class _DeltaDecoder:
 class WeightLink:
     """Keep at most one acknowledged reference on each participating host representative."""
 
-    def __init__(self, *, stdlib_weight_bytes=None, block_weight_bytes=None):
+    def __init__(self, *, stdlib_weight_bytes=None, block_weight_bytes=None, block_weight_sender=None):
         if stdlib_weight_bytes is not None and (
                 type(stdlib_weight_bytes) is not int or not 0 < stdlib_weight_bytes <= ROOT_PAIR_MAX_WEIGHT_BYTES
                 or stdlib_weight_bytes % 4):
             raise ValueError("Invalid negotiated standard-library weight size")
-        self._np = _optional_numpy()
+        self._block_only = block_weight_sender is not None
+        if self._block_only and (type(block_weight_sender) is not bool or block_weight_bytes is None
+                                 or stdlib_weight_bytes is not None):
+            raise ValueError("Invalid block-only weight role")
+        self._np = None if self._block_only else _optional_numpy()
         self._stdlib_weight_bytes = stdlib_weight_bytes
         self._block = None
         if block_weight_bytes is not None:
@@ -142,7 +146,10 @@ class WeightLink:
                 raise ValueError("Invalid negotiated block weight size")
             backend = _block_weight.discover()
             if backend is not None:
-                self._block = _block_weight_link.Endpoint(backend, block_weight_bytes, sender=stdlib_weight_bytes is None)
+                sender = block_weight_sender if self._block_only else stdlib_weight_bytes is None
+                self._block = _block_weight_link.Endpoint(backend, block_weight_bytes, sender=sender)
+            elif self._block_only:
+                raise ValueError("Negotiated block weight codec is unavailable")
         self._previous = None
         self._rate = None
         self._smoothed_rate = None
@@ -429,6 +436,8 @@ class WeightLink:
             frame, payload, reason, encode_s = block
         elif sparse_payload is not None:
             reason, payload = "sparse_saved_time", sparse_payload
+        elif self._block_only and block_info is not None:
+            reason = "block_" + block_info["reason"] if has_samples else "empty_update"
         elif not eligible:
             reason = "capability_or_size"
         elif fast:

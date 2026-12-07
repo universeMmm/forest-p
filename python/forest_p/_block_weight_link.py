@@ -101,8 +101,7 @@ class Endpoint:
             return None, None
         peer = offers[0]
         offered = peer.get(OFFER)
-        if (peer.get("available") is not True or not isinstance(offered, dict)
-                or offered.get("mode") != codec.MODE):
+        if not isinstance(offered, dict) or offered.get("mode") != codec.MODE:
             return None, None
         step = int(phase)
         state = self.policy.observe(step, **self._match(step, offered.get("receipt")))

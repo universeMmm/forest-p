@@ -28,7 +28,7 @@ from ._startup_link import (
 )
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
-from . import _block_weight, _block_weight_link, _quantized_weight, _rice_weight, _weight_link
+from . import _block_weight, _block_weight_link, _block_weight_policy, _quantized_weight, _rice_weight, _weight_link
 
 
 _CHUNK = 1024 * 1024
@@ -46,6 +46,7 @@ _UPLINK_SHAPE = "uplink_shape_v1"
 _ROOT_PAIR_GRADIENTS = "root_pair_gradients_v1"
 _ROOT_PAIR_EXACT_WEIGHT = "root_pair_exact_weight_v2"
 _ROOT_PAIR_WEIGHT_MIN_BYTES = 64 << 20
+_HOST_BLOCK_WEIGHT = "host_block_weight_v1"
 _ROUTE_FEEDBACK = "route_feedback_v1"
 
 
@@ -620,9 +621,10 @@ class HybridTrainer:
             type(nodes) is tuple and len(nodes) == 2 and all(type(node) is int and node >= 0 for node in nodes)
             and nodes[0] == nodes[1]))
         pair_sizes = None
+        host_block_offer = None
 
         def describe():
-            nonlocal pair_sizes
+            nonlocal pair_sizes, host_block_offer
             if self.device.type not in ("cpu", "cuda", "mps"):
                 raise ValueError("Hybrid training requires a CPU, MPS or CUDA device")
             if rank == 0 and (optimizer is None or not set(self._parameter_ids).issuperset(
@@ -713,6 +715,13 @@ class HybridTrainer:
                     _, info["local_probe"] = _offer(probe, 32)
             if info["host_protocol"] and state_bytes >= _MIN_WEIGHT_BYTES:
                 info["weight_protocol"] = 3
+                if (multinode and world_size == 4 and nodes[0] == nodes[1] != nodes[2] == nodes[3]
+                        and approximate_weights is False and _block_weight_policy.supported_size(state_bytes)
+                        and _native_libuv is True and _native_tcp_connection(store, self.torch.distributed)
+                        and all(t.dtype == self.torch.float32 for t in self._state)
+                        and (rank not in (0, 2) or _block_weight.discover() is not None)):
+                    host_block_offer = [layout_id, state_bytes, _block_weight.MODE]
+                    info[_HOST_BLOCK_WEIGHT] = host_block_offer
                 if (approximate_weights is True and multinode
                         and _quantized_weight.supports(self.torch, model, optimizer, rank, state_bytes)):
                     info[_quantized_weight.CAPABILITY] = layout_id
@@ -776,6 +785,9 @@ class HybridTrainer:
                          and all(h.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer for h, _ in messages))
             root_pair_weights = _root_pair_weight_agreement(
                 messages, kinds, root_pair_weight_offer, uplink=uplink, ack_protocol=ack_protocol)
+            host_block = (compatible and ack_protocol == 1 and host_block_offer is not None
+                          and len(weight_peers) == world_size
+                          and all(h.get(_HOST_BLOCK_WEIGHT) == host_block_offer for h, _ in messages))
             wide = root_pair_weights and wide_offer is not None and all(
                 h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages)
             wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
@@ -820,6 +832,7 @@ class HybridTrainer:
                            if gradient_exact else {}),
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
                         **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
+                        **({_HOST_BLOCK_WEIGHT: host_block_offer} if host_block else {}),
                         **({_wide_uplink.CAPABILITY: wide_offer} if wide else {}),
                         **({_wide_uplink.HANDOFF: layout_id} if wide_handoff else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
@@ -878,6 +891,7 @@ class HybridTrainer:
         self._cold_cpu = meta.get("cold_cpu")
         self._cold_fill_tail = meta.get("cold_fill_tail", False)
         self._caps = (None, None)
+        host_block_weights = False
         if pair_sizes is not None and type(meta.get(_PAIR_SLOT)) is int and meta[_PAIR_SLOT] == 1:
             _, self._pair = _discover_host_memory(store, self.prefix, rank, world_size, *pair_sizes, pair=True)
         if meta.get("host_protocol"):
@@ -893,6 +907,8 @@ class HybridTrainer:
                 **({"verified_root_pair": True} if root_pair_weights else {}))
             if self._groups is not None:
                 self._root_pair_exact_weights = root_pair_weights and self._groups == uplink_groups
+                host_block_weights = (host_block_offer is not None and meta.get(_HOST_BLOCK_WEIGHT) == host_block_offer
+                                      and self._groups == [[0, 1], [2, 3]])
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
                 if rank == 0 and len(self._groups) > 1 and _native_tcp_connection(store, self.torch.distributed):
@@ -933,6 +949,8 @@ class HybridTrainer:
                     if self._root_pair_exact_weights:
                         self._weight_link = _WeightLink(stdlib_weight_bytes=weight_bytes if rank else None,
                                                         block_weight_bytes=weight_bytes)
+                    elif host_block_weights:
+                        self._weight_link = _WeightLink(block_weight_bytes=weight_bytes, block_weight_sender=rank == 0)
                     elif self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
                         if init_weights is not None:
@@ -982,7 +1000,7 @@ class HybridTrainer:
                                                                       dual=len(self._groups) == 3)
         self._batch_weight_chunks = (rank != 0 and self._weight_link is not None
                                      and _native_tcp_connection(store, self.torch.distributed))
-        self._observe_root_publication = (rank == 0 and self._retire_body_owner is not None
+        self._observe_root_publication = (rank == 0 and self._retire_body_owner is not None and not host_block_weights
                                           and self._weight_link is not None
                                           and _native_tcp_connection(store, self.torch.distributed))
         self._publication_wake = False
