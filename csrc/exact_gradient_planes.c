@@ -14,6 +14,7 @@
 #endif
 
 #define MAX_RAW_BYTES (64 * 1024 * 1024)
+#define MAX_WORD_DELTA_BYTES (4 * 1024 * 1024)
 
 /* Use the little-endian FP32 byte layout without converting to floating point. */
 static void split_words(const uint8_t *FP_RESTRICT raw, uint8_t *FP_RESTRICT rest,
@@ -150,10 +151,79 @@ static PyObject *xor_plane_into(PyObject *module, PyObject *args) {
     Py_RETURN_NONE;
 }
 
+static uint32_t load_le_word(const uint8_t *bytes) {
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+static void split_word_delta(const uint8_t *before, const uint8_t *current,
+                             uint8_t *FP_RESTRICT planes, size_t words) {
+    for (size_t index = 0; index < words; ++index) {
+        const uint32_t delta = load_le_word(current + 4 * index) - load_le_word(before + 4 * index);
+        const uint32_t zigzag = (delta << 1) ^ (0u - (delta >> 31));
+        planes[index] = (uint8_t)zigzag;
+        planes[words + index] = (uint8_t)(zigzag >> 8);
+        planes[2 * words + index] = (uint8_t)(zigzag >> 16);
+        planes[3 * words + index] = (uint8_t)(zigzag >> 24);
+    }
+}
+
+static void merge_word_delta(const uint8_t *before, const uint8_t *planes,
+                             uint8_t *FP_RESTRICT current, size_t words) {
+    for (size_t index = 0; index < words; ++index) {
+        const uint32_t zigzag = (uint32_t)planes[index] | ((uint32_t)planes[words + index] << 8) |
+            ((uint32_t)planes[2 * words + index] << 16) | ((uint32_t)planes[3 * words + index] << 24);
+        const uint32_t delta = (zigzag >> 1) ^ (0u - (zigzag & 1u));
+        const uint32_t word = load_le_word(before + 4 * index) + delta;
+        uint8_t *output = current + 4 * index;
+        output[0] = (uint8_t)word;
+        output[1] = (uint8_t)(word >> 8);
+        output[2] = (uint8_t)(word >> 16);
+        output[3] = (uint8_t)(word >> 24);
+    }
+}
+
+static PyObject *word_delta_into(PyObject *args, int split) {
+    Py_buffer before, source, output;
+    if (!PyArg_ParseTuple(args, "y*y*w*", &before, &source, &output)) return NULL;
+
+    int valid = before.len > 0 && before.len <= MAX_WORD_DELTA_BYTES && before.len % 4 == 0 &&
+        before.len == source.len && before.len == output.len &&
+        !overlaps(&before, &output) && !overlaps(&source, &output);
+    if (valid) {
+        size_t words = (size_t)before.len / 4;
+        Py_BEGIN_ALLOW_THREADS
+        if (split)
+            split_word_delta(before.buf, source.buf, output.buf, words);
+        else
+            merge_word_delta(before.buf, source.buf, output.buf, words);
+        Py_END_ALLOW_THREADS
+    } else {
+        PyErr_SetString(PyExc_ValueError, "Invalid or overlapping FP32 word-delta buffers");
+    }
+    PyBuffer_Release(&output);
+    PyBuffer_Release(&source);
+    PyBuffer_Release(&before);
+    if (!valid) return NULL;
+    Py_RETURN_NONE;
+}
+
+static PyObject *word_delta_split_into(PyObject *module, PyObject *args) {
+    (void)module;
+    return word_delta_into(args, 1);
+}
+
+static PyObject *word_delta_merge_into(PyObject *module, PyObject *args) {
+    (void)module;
+    return word_delta_into(args, 0);
+}
+
 static PyMethodDef methods[] = {
     {"split_into", split_into, METH_VARARGS, "Split raw FP32 bytes into disjoint writable planes."},
     {"merge_into", merge_into, METH_VARARGS, "Restore raw FP32 bytes into a disjoint writable buffer."},
     {"xor_plane_into", xor_plane_into, METH_VARARGS, "Apply a weight byte-plane slice to a disjoint writable buffer."},
+    {"word_delta_split_into", word_delta_split_into, METH_VARARGS, "Split an exact FP32 word delta into byte planes."},
+    {"word_delta_merge_into", word_delta_merge_into, METH_VARARGS, "Restore exact FP32 words from delta byte planes."},
     {NULL, NULL, 0, NULL}
 };
 

@@ -5,7 +5,7 @@ import math
 import time
 import zlib
 
-from . import _group_weight_cost, _sparse_weight_codec
+from . import _block_weight, _block_weight_link, _block_weight_policy, _group_weight_cost, _sparse_weight_codec
 
 
 MIN_WEIGHT_BYTES = 4 * 1024 * 1024
@@ -129,13 +129,20 @@ class _DeltaDecoder:
 class WeightLink:
     """Keep at most one acknowledged reference on each participating host representative."""
 
-    def __init__(self, *, stdlib_weight_bytes=None):
+    def __init__(self, *, stdlib_weight_bytes=None, block_weight_bytes=None):
         if stdlib_weight_bytes is not None and (
                 type(stdlib_weight_bytes) is not int or not 0 < stdlib_weight_bytes <= ROOT_PAIR_MAX_WEIGHT_BYTES
                 or stdlib_weight_bytes % 4):
             raise ValueError("Invalid negotiated standard-library weight size")
         self._np = _optional_numpy()
         self._stdlib_weight_bytes = stdlib_weight_bytes
+        self._block = None
+        if block_weight_bytes is not None:
+            if not _block_weight_policy.supported_size(block_weight_bytes):
+                raise ValueError("Invalid negotiated block weight size")
+            backend = _block_weight.discover()
+            if backend is not None:
+                self._block = _block_weight_link.Endpoint(backend, block_weight_bytes, sender=stdlib_weight_bytes is None)
         self._previous = None
         self._rate = None
         self._smoothed_rate = None
@@ -161,7 +168,7 @@ class WeightLink:
 
     def offer(self):
         """Piggyback capability, acknowledged predecessor and download observations on the next gradient."""
-        return dict(
+        offer = dict(
             available=self._np is not None or self._stdlib_weight_bytes is not None,
             predecessor=self._previous[0] if self._previous else None,
             rate=max(self._rate, self._smoothed_rate) if self._rate is not None else None,
@@ -170,6 +177,9 @@ class WeightLink:
             sparse_weight=dict(mode=_SPARSE, raw=self._sparse_raw_sample, rle=self._sparse_rle_sample,
                                decode_s=self._sparse_decode_s) if self._np is not None else None,
         )
+        if self._block is not None:
+            offer[_block_weight_link.OFFER] = self._block.offer()
+        return offer
 
     def observed_download(self, count, elapsed, phase):
         """Measure only chunks that were already published when the receiver obtained the manifest."""
@@ -181,6 +191,16 @@ class WeightLink:
                 self._sample_phase = int(phase)
                 self._sample_bytes = count
                 self._sample_s = elapsed
+
+    def observed_weight_read(self, phase, count, elapsed):
+        if self._block is not None:
+            self._block.observe_read(phase, count, elapsed)
+
+    def observed_stream_decode(self, phase, frame, elapsed):
+        if frame["mode"] == _block_weight.MODE:
+            self._block.observe_decode(phase, elapsed)
+        else:
+            self._decode_s = elapsed
 
     def publication_probe_due(self, phase, payload_bytes):
         """Choose sparse raw-frame sampling without affecting normal reader observations."""
@@ -371,6 +391,8 @@ class WeightLink:
         size = len(data)
         reported = offers
         shared = len(offers) > 1
+        block, block_info = (self._block.choose(phase, data, offers, self._previous, has_samples)
+                             if self._block is not None else (None, None))
         self._critical_prediction = None
         if shared:
             offers, shared_samples = _group_weight_cost.inputs(offers, step, _REPROBE_STEPS)
@@ -401,9 +423,11 @@ class WeightLink:
         payload = data
         encode_s = 0.0
         sparse_payload, sparse_s = None, 0.0
-        if sparse is not None and has_samples and reference and not periodic and step >= self._sparse_retry_at:
+        if block is None and sparse is not None and has_samples and reference and not periodic and step >= self._sparse_retry_at:
             sparse_payload, sparse_s = self._try_sparse(step, data, frame, sparse, fast)
-        if sparse_payload is not None:
+        if block is not None:
+            frame, payload, reason, encode_s = block
+        elif sparse_payload is not None:
             reason, payload = "sparse_saved_time", sparse_payload
         elif not eligible:
             reason = "capability_or_size"
@@ -449,6 +473,9 @@ class WeightLink:
         info = dict(mode=frame["mode"], reason=reason, raw_bytes=size, encoded_bytes=len(payload),
                     remote_download_Bps=rates, encode_s=encode_s + sparse_s, recipient_hosts=len(offers),
                     remote_samples=[{key: offer.get(key) for key in _SAMPLE_FIELDS} for offer in offers])
+        if block_info is not None:
+            self._block.stage(phase, frame["mode"], len(payload), encode_s)
+            info[_block_weight_link.OFFER] = block_info
         if self._publication_attempt is not None:
             info["publication"] = dict(attempt=self.publication_sample, writer_Bps=writer_rate,
                                        effective_Bps=cost_rates if writer_rate is not None else None)
@@ -458,6 +485,9 @@ class WeightLink:
 
     def uses_stdlib_dense(self, size):
         return self._np is None and self._stdlib_weight_bytes is not None and size == self._stdlib_weight_bytes
+
+    def bounds_weight_stream(self, size):
+        return self.uses_stdlib_dense(size) or (self._block is not None and size == self._block.size)
 
     def _delta_base(self, phase, frame, size):
         builtin = frame["mode"] == _DELTA and self.uses_stdlib_dense(size)
@@ -471,6 +501,11 @@ class WeightLink:
         return before
 
     def stream(self, phase, frame, size):
+        if isinstance(frame, dict) and frame.get("mode") == _block_weight.MODE:
+            _check_frame(phase, frame, size)
+            if self._block is None or self._block.size != size:
+                raise ValueError("Unsupported block weight frame")
+            return self._block.decoder(frame, self._previous)
         if (not isinstance(frame, dict) or frame.get("mode") != _DELTA
                 or not self._previous or type(size) is not int or size <= 0 or size % 4):
             return None
@@ -482,6 +517,13 @@ class WeightLink:
 
     def receive(self, phase, frame, payload, size):
         _check_frame(phase, frame, size)
+        if frame["mode"] == _block_weight.MODE:
+            started = time.perf_counter()
+            decoder = self.stream(phase, frame, size)
+            decoder.feed(payload)
+            data = decoder.finish()
+            self.observed_stream_decode(phase, frame, time.perf_counter() - started)
+            return data
         if frame["mode"] == "raw":
             if self._previous is None and frame["keep"] and "sha256" not in frame:
                 raise ValueError("Missing initial weight checksum")
@@ -521,6 +563,8 @@ class WeightLink:
 
     def commit(self, frame, data):
         self._previous = (frame["phase"], data, frame.get("sha256")) if frame["keep"] else None
+        if self._block is not None:
+            self._block.commit(frame)
         mode = frame.get("mode")
         if mode == "raw" and self._sample_phase == int(frame["phase"]):
             step = self._sample_phase

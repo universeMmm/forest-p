@@ -28,7 +28,7 @@ from ._startup_link import (
 )
 from ._warm_tail import WarmTailPlanner
 from ._weight_link import MIN_WEIGHT_BYTES as _MIN_WEIGHT_BYTES, WeightLink as _WeightLink
-from . import _quantized_weight, _rice_weight, _weight_link
+from . import _block_weight, _block_weight_link, _quantized_weight, _rice_weight, _weight_link
 
 
 _CHUNK = 1024 * 1024
@@ -241,6 +241,8 @@ def _put(store, key, header, payload):
     meta = json.dumps(header, separators=(",", ":"), allow_nan=False).encode()
     prefix = struct.pack("<I", len(meta)) + meta
     if type(payload) is not bytes:
+        if type(payload) is _block_weight_link.BlockPayload:
+            return _put_weight_blocks(store, key, prefix, payload)
         # Keep the original byte concatenation semantics for other buffers.
         payload = b"" + payload
     prefix_size = len(prefix)
@@ -270,6 +272,30 @@ def _put(store, key, header, payload):
     return count
 
 
+def _put_weight_blocks(store, key, prefix, payload):
+    """Publish the ordinary Store frame and release its compressed blocks."""
+    size = len(prefix) + len(payload)
+    try:
+        chunks = payload.chunks(prefix, _CHUNK)
+        if size <= _CHUNK:
+            store.set(key, b"I" + next(chunks))
+            return 0
+        attempted = -1
+        try:
+            for attempted, chunk in enumerate(chunks):
+                store.set(f"{key}/{attempted}", chunk)
+        except Exception:
+            for index in range(attempted + 1):
+                with suppress(Exception):
+                    store.delete_key(f"{key}/{index}")
+            raise
+        count = attempted + 1
+        store.set(key, b"C" + struct.pack("<Q", count))
+        return count
+    finally:
+        payload.close()
+
+
 def _put_coalesced(store, key, header, payload):
     """Publish one bounded numeric payload using the existing inline envelope."""
     n = len(payload)
@@ -294,7 +320,8 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
     seconds = 0.
     body_bytes = 0
     rice = isinstance(link, _rice_weight.RiceWeightLink)
-    bounded = rice or isinstance(link, _WeightLink) and link.uses_stdlib_dense(size)
+    weight_link = isinstance(link, _WeightLink)
+    bounded = rice or weight_link and link.bounds_weight_stream(size)
     rice_bounds = None
 
     def checked(index, chunk):
@@ -348,6 +375,11 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
                 rice_bounds = end + minimum, end + maximum
                 if count * _CHUNK < rice_bounds[0] or (count - 1) * _CHUNK >= rice_bounds[1]:
                     raise ValueError("Invalid multipart Rice chunk count")
+            if weight_link and isinstance(frame, dict) and frame.get("mode") == _block_weight.MODE:
+                encoded = frame.get("encoded_bytes")
+                if (type(encoded) is not int or not 0 < encoded < size
+                        or count != (end + encoded + _CHUNK - 1) // _CHUNK):
+                    raise ValueError("Invalid multipart block weight chunk count")
             started = time.perf_counter()
             decoder = link.stream(phase, frame, size)
             if decoder is not None:
@@ -361,7 +393,12 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
                 link.observed_download(body_bytes, seconds, phase)
                 started = time.perf_counter()
                 weights = decoder.finish()
-                link._decode_s = decode_s + time.perf_counter() - started
+                decode_s += time.perf_counter() - started
+                if weight_link:
+                    link.observed_stream_decode(phase, frame, decode_s)
+                    link.observed_weight_read(phase, body_bytes, seconds)
+                else:
+                    link._decode_s = decode_s
                 return header, weights, count
 
     chunks = [first]
@@ -375,6 +412,7 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
             chunks.append(chunk)
         if body_bytes < minimum:
             raise ValueError("Truncated multipart Rice frame")
+    read_s = seconds
     started = time.perf_counter()
     data = b"".join(chunks)
     seconds += time.perf_counter() - started
@@ -383,6 +421,8 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
     payload = data[end:]
     if "error" not in header:
         payload = link.receive(phase, header["weight_frame"], payload, size)
+        if weight_link:
+            link.observed_weight_read(phase, body_bytes, read_s)
     return header, payload, count
 
 
@@ -429,7 +469,7 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
         if strict_gradient_bound and not 1 <= count <= batch_gradient_chunks:
             raise ValueError("Invalid speculative gradient chunk count")
         if weight_size is not None and (isinstance(download, _rice_weight.RiceWeightLink)
-                or isinstance(download, _WeightLink) and download.uses_stdlib_dense(weight_size)):
+                or isinstance(download, _WeightLink) and download.bounds_weight_stream(weight_size)):
             # Bounded readers require the header inside the first chunk.
             maximum_count = 1 + (weight_size + _CHUNK - 1) // _CHUNK
             if not 2 <= count <= maximum_count:
@@ -877,7 +917,8 @@ class HybridTrainer:
                                        and meta.get(_quantized_weight.CAPABILITY) == layout_id)
                 if rank == self._leader and weight_links:
                     if self._root_pair_exact_weights:
-                        self._weight_link = _WeightLink(stdlib_weight_bytes=weight_bytes if rank else None)
+                        self._weight_link = _WeightLink(stdlib_weight_bytes=weight_bytes if rank else None,
+                                                        block_weight_bytes=weight_bytes)
                     elif self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
                         if init_weights is not None:
