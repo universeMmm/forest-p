@@ -1,13 +1,18 @@
 """Acknowledged online selection for wide, lossless grouped uploads."""
 
 from dataclasses import dataclass, replace
-from . import _uplink_dispatch, _wide_gradient, _wide_uplink_policy
+
+from . import _uplink_dispatch, _wide_gradient, _wide_handoff, _wide_uplink_policy
 
 
 CAPABILITY = _wide_gradient.CAPABILITY
 GRANT = "wide_gradient_grant_v1"
 EVIDENCE = "wide_gradient_publication_v1"
 SHAPE = "wide_gradient_sequence_v1"
+HANDOFF = "wide_raw_handoff_v1"
+RAW_SAMPLE = "wide_raw_sample_v1"
+HANDOFF_SOURCE = "wide_raw_handoff"
+OBSERVATION_SOURCE = "wide_raw_observed"
 RAW, FEW1 = _wide_uplink_policy.RAW, _wide_uplink_policy.FEW1
 
 
@@ -52,12 +57,15 @@ def _seconds(value):
 class WideUplink:
     """Stage protocol changes until the existing weight application ACK."""
 
-    def __init__(self, rank, raw_bytes, codec):
+    def __init__(self, rank, raw_bytes, codec, *, handoff=False):
         self.raw_bytes, self.codec = raw_bytes, codec
         self.policy = _wide_uplink_policy.OnlinePolicy(raw_bytes) if rank == 0 else None
         self.phase = 0
         self.mode = RAW
         self.previous = self.current = None
+        self.handoff_enabled = handoff
+        self.handoff = None
+        self.force_raw_sample = False
 
     def allows(self, phase):
         return self.phase == phase and self.mode == FEW1
@@ -112,17 +120,52 @@ class WideUplink:
         return self.policy.advance(phase, self._sample(phase, evidence),
                                    eligible=current is not None, context=current)
 
+    def prepare_handoff(self, phase, evidence, policy, raw_estimate, retained_delay, *, precedence):
+        """Budget the first RAW observation and the short wait for native receipts."""
+        if not self.handoff_enabled or precedence or retained_delay or self.current is None or policy.mode != RAW:
+            return None, None, False
+        if policy.reason in ("lease_raw_review", "link_recheck", "local_work_changed"):
+            sample = self._sample(phase, evidence)
+            basis = dict(next_mode=policy.mode, retired_raw_phase=raw_estimate.phase,
+                         retired_raw_delay=raw_estimate.elapsed_s, retired_raw_slow=raw_estimate.slow,
+                         retained_raw_delay=retained_delay)
+            delay, recovered = 0., False
+            if policy.reason == "lease_raw_review":
+                delay = _wide_handoff.bridge_delay(phase, sample, self.current, **basis)
+            if not delay:
+                delay = _wide_handoff.recovered_bridge_delay(phase, sample, self.current, **basis)
+                recovered = delay > 0
+            if delay:
+                record = dict(mode=_wide_gradient.MODE, source=HANDOFF_SOURCE, source_phase=phase,
+                              handoff_phase=phase, seconds=delay)
+                if recovered:
+                    record["recovered"] = True
+                return record, (phase, self.current.context), True
+        if self.handoff is not None:
+            bridge_phase, bridge_context = self.handoff
+            delay = _wide_handoff.observation_delay(
+                phase, self.current, bridge_phase=bridge_phase, bridge_context=bridge_context,
+                raw_bytes=self.raw_bytes)
+            if delay:
+                follow_up = phase == bridge_phase + 1
+                record = dict(mode="raw-fp32", source=OBSERVATION_SOURCE, source_phase=phase,
+                              handoff_phase=bridge_phase, seconds=delay)
+                return record, self.handoff if follow_up else None, follow_up
+        return None, None, False
+
     def accept(self, phase, grant):
         if (self.phase != phase or type(grant) is not list or len(grant) != 2
                 or type(grant[0]) is not int or grant[0] != phase + 1 or grant[1] not in (RAW, FEW1)):
             raise ValueError("Invalid wide grouped gradient grant")
         return grant[1]
 
-    def commit(self, mode, *, policy=None, ack=0.):
+    def commit(self, mode, *, policy=None, ack=0., handoff=None, force_raw_sample=False):
         if policy is not None:
             self.policy = policy
             if self.current is not None:
                 self.current = replace(self.current, ack=ack)
+        self.handoff = handoff
+        self.force_raw_sample = force_raw_sample
         self.previous, self.current = self.current, None
         self.phase += 1
         self.mode = mode

@@ -650,6 +650,7 @@ class HybridTrainer:
                     info[_ROOT_PAIR_EXACT_WEIGHT] = root_pair_weight_offer
                 if wide_offer is not None:
                     info[_wide_uplink.CAPABILITY] = wide_offer
+                    info[_wide_uplink.HANDOFF] = layout_id
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
                     info["retire_control_v1"] = retirement_offer
@@ -734,6 +735,7 @@ class HybridTrainer:
                 messages, kinds, root_pair_weight_offer, uplink=uplink, ack_protocol=ack_protocol)
             wide = root_pair_weights and wide_offer is not None and all(
                 h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages)
+            wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
             duplex = (uplink and not gradient_bf16 and _uplink_dispatch.supported_compression_size(uplink_bytes)
                       and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages))
             tail_rank = None
@@ -773,6 +775,7 @@ class HybridTrainer:
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
                         **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
                         **({_wide_uplink.CAPABILITY: wide_offer} if wide else {}),
+                        **({_wide_uplink.HANDOFF: layout_id} if wide_handoff else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
@@ -898,7 +901,8 @@ class HybridTrainer:
                     self._uplink_bytes = uplink_bytes
                     if (self._root_pair_exact_weights and self._retire_body_owner is None
                             and wide_offer is not None and meta.get(_wide_uplink.CAPABILITY) == wide_offer):
-                        self._wide_uplink = _wide_uplink.WideUplink(rank, uplink_bytes, wide_codec)
+                        self._wide_uplink = _wide_uplink.WideUplink(
+                            rank, uplink_bytes, wide_codec, handoff=meta.get(_wide_uplink.HANDOFF) == layout_id)
                     if exact_backend is not None and _gradient_uplink.matches(
                             meta.get(_exact_group_gradient.CAPABILITY), layout_id, uplink_bytes):
                         self._exact_gradient_codec = exact_backend
@@ -1453,6 +1457,8 @@ class HybridTrainer:
             shape_plan = None
             warm_paced = False
             before = next_counts
+            handoff = record.get("gradient_budget", {}).get("source") in (
+                _wide_uplink.HANDOFF_SOURCE, _wide_uplink.OBSERVATION_SOURCE)
             if (ordinary_dispatch and self._pending_warm_allocation is None
                     and self._slow_probe_state.recovery is None and caps is not None and any(delays)):
                 next_counts = _uplink_dispatch.apply(global_samples, index + 1, self._rates, self._groups,
@@ -1465,7 +1471,9 @@ class HybridTrainer:
                         if rounded != next_counts:
                             shape_plan = (length, tuple(next_counts))
                             next_counts = rounded
-                    if (shape_plan is None and mixed_caps is not None and self._warm_allocation_group_paced
+                    if handoff:
+                        shape_plan = sequence_length, tuple(before)
+                    elif (shape_plan is None and mixed_caps is not None and self._warm_allocation_group_paced
                             and tuple(mixed_caps) == tuple(caps)):
                         length = warm["next_length"]
                         known = self._warm_allocation_history.known_widths(length)
@@ -1483,9 +1491,12 @@ class HybridTrainer:
             if tail:
                 record["uplink_dispatch"]["common_ack_tail_s"] = common_tail
             if shape_plan is not None:
-                record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
-                if warm_paced:
-                    record["uplink_dispatch"]["cap_tail"]["warm_m5_widths"] = True
+                if handoff:
+                    record["uplink_dispatch"]["handoff_length"] = shape_plan[0]
+                else:
+                    record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
+                    if warm_paced:
+                        record["uplink_dispatch"]["cap_tail"]["warm_m5_widths"] = True
         if ordinary_dispatch and mixed_caps is not None and self._pending_uplink is None:
             length = warm["next_length"]
             known = self._warm_allocation_history.known_widths(length)
@@ -1870,7 +1881,9 @@ class HybridTrainer:
         if full_raw:
             if offer is not None:
                 header[_UPLINK_SAMPLE] = offer
-        started = time.perf_counter() if full_raw and sender.due(phase, wake=self._uplink_wake) else None
+        force_raw = wide is not None and wide.force_raw_sample
+        started = time.perf_counter() if full_raw and sender.due(
+            phase, wake=self._uplink_wake, force=force_raw) else None
         publication_started = time.perf_counter() if wide_context is not None and started is None else started
         count = self._group_gradient_put(self.store, key, header, payload)
         confirmed = self._confirmed_upload(key, started)
@@ -1935,6 +1948,8 @@ class HybridTrainer:
         gradient_grant, next_grant = self._gradient_grant, None
         wide = self._wide_uplink
         wide_policy = wide_mode = wide_decoded = wide_ack = wide_input = None
+        wide_budget = staged_handoff = None
+        force_wide_raw = False
         exact_next = exact_permission = exact_basis = exact_wire = exact_fast_writer = None
         uplink_compressed, bf16_sample = False, None
         prefetch = self._gradient_prefetch
@@ -2121,6 +2136,14 @@ class HybridTrainer:
                                 full_raw_hosts,
                                 prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
                                 precedence=precedence, compressed=uplink_compressed)
+                            if wide is not None:
+                                retained = (dispatcher.retained_raw_delay(uplink_phase + 1)
+                                            if wide_decoded is not None else sum(uplink_decision.delays))
+                                wide_budget, staged_handoff, request_raw = wide.prepare_handoff(
+                                    uplink_phase, reports[1][0].get(_wide_uplink.EVIDENCE), wide_policy,
+                                    dispatcher.single_raw, retained, precedence=precedence)
+                                if request_raw:
+                                    meta[_wide_uplink.RAW_SAMPLE] = uplink_phase + 1
                             exact_sender_delay = 0.
                             if self._exact_gradient_codec is not None:
                                 raw_sample = (gradient_clock[0] if gradient_clock and full_raw_hosts == [True]
@@ -2189,6 +2212,9 @@ class HybridTrainer:
                                                                    source=budget.source, seconds=budget.seconds)
                             elif exact_sender_delay and usable_exact_delay:
                                 meta[_UPLINK_PLAN] = [[0., exact_sender_delay], None]
+                            elif wide_budget is not None:
+                                meta[_UPLINK_PLAN] = [[0., wide_budget["seconds"]], None]
+                                meta["gradient_budget"] = wide_budget
                             elif wide_decoded is not None and not precedence:
                                 delay = dispatcher.retained_raw_delay(uplink_phase + 1)
                                 if delay:
@@ -2279,6 +2305,9 @@ class HybridTrainer:
             if wide is not None and "error" not in meta:
                 try:
                     wide_mode = wide.accept(int(phase), meta.pop(_wide_uplink.GRANT, None))
+                    raw_request = meta.pop(_wide_uplink.RAW_SAMPLE, None)
+                    force_wide_raw = (wide.handoff_enabled and wide_mode == _wide_uplink.RAW
+                                      and type(raw_request) is int and raw_request == int(phase) + 1)
                 except ValueError as exc:
                     meta, weights = {"error": f"rank {self.rank} could not accept the next wide gradient grant: {exc}"}, b""
             if owner is not None:
@@ -2373,7 +2402,7 @@ class HybridTrainer:
             if sender is not None:
                 compute = max(meta["times_s"]) if uplink_sample is not None else None
                 sender.commit(uplink_phase, uplink_sample, compute, full_raw=full_raw, wake=self._uplink_wake,
-                              compressed=uplink_compressed)
+                              compressed=uplink_compressed, force=wide is not None and wide.force_raw_sample)
                 if exact_permission is not None:
                     self._exact_permitted = exact_permission
                     self._exact_basis = exact_basis
@@ -2402,7 +2431,8 @@ class HybridTrainer:
                                                if uplink_compressed and gradient_grant.samples(uplink_phase) else None)
                     self._gradient_cost = bf16_cost
             if wide_mode is not None:
-                wide.commit(wide_mode, policy=wide_policy, ack=wide_ack)
+                wide.commit(wide_mode, policy=wide_policy, ack=wide_ack, handoff=staged_handoff,
+                            force_raw_sample=force_wide_raw)
             if prefetch is not None and (exact_wire is None or gradient_clock):
                 prefetch.observe(gradient_clock[0] if gradient_clock else None)
             return meta

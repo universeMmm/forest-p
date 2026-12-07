@@ -146,14 +146,14 @@ class Sender:
         self._state = _Estimate()
         self._receipt = None
 
-    def due(self, phase, *, wake=False):
+    def due(self, phase, *, wake=False, force=False):
         return (_phase(phase) and phase == self._phase + 1
-                and (phase >= self._state.next_sample or wake and not self._state.slow))
+                and (force is True or phase >= self._state.next_sample or wake and not self._state.slow))
 
     def offer(self, phase):
         return self._receipt.to_wire() if _phase(phase) and phase == self._phase + 1 and self._receipt else None
 
-    def commit(self, phase, receipt, compute_s, *, full_raw=True, wake=False, compressed=False):
+    def commit(self, phase, receipt, compute_s, *, full_raw=True, wake=False, compressed=False, force=False):
         """Call only after the ordinary application acknowledgement succeeds."""
         if not _phase(phase) or phase != self._phase + 1:
             raise ValueError("Out of order grouped uplink sender commit")
@@ -166,7 +166,8 @@ class Sender:
         if full_raw is not True or receipt is not None and not _receipt_ok(receipt, phase, self.raw_bytes):
             self._state = _Estimate()
             receipt = None
-        elif receipt is not None and (not self.due(phase, wake=wake) or not _seconds(compute_s) or compute_s <= 0):
+        elif receipt is not None and (not self.due(phase, wake=wake, force=force)
+                                      or not _seconds(compute_s) or compute_s <= 0):
             receipt = None
         if receipt is not None:
             self._state = _observe(self._state, receipt, compute_s, self._fast_interval,
