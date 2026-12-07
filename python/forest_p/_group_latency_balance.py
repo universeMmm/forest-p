@@ -1,0 +1,265 @@
+"""Private cap-grid prototype for two-host, four-lane RAW training.
+
+The first two lanes share the root host and the last two share the remote
+host. Feed completed phases to OnlinePolicy.commit after the collective ACK.
+Call OnlinePolicy.plan with the ordinary next split, before running that phase.
+"""
+
+from dataclasses import dataclass, replace
+from math import floor
+import sys
+
+
+Rows = tuple[int, int, int, int]
+Times = tuple[float, float, float, float]
+CAPABILITY = "group_latency_balance_v1"
+OBSERVATION = "group_latency_observation_v1"
+MAX_SHIFT = 192
+ROWS_PER_SHIFT_ROW = 40  # At most 2.5% of a batch moves between hosts.
+MIN_MANIFEST_WAIT_S = .020
+MIN_GAIN_S = .020
+MAX_CLOCK_S = 86_400
+MAX_RECEIPT_AGE = 3
+
+
+def _integer(value, minimum=0):
+    return type(value) is int and minimum <= value <= sys.maxsize
+
+
+def _duration(value, *, allow_zero=False):
+    return (type(value) in (int, float) and 0 <= value <= MAX_CLOCK_S
+            and (allow_zero or value > 0))
+
+
+def _rows(values, cap):
+    return (isinstance(values, (tuple, list)) and len(values) == 4 and _integer(cap, 1)
+            and all(_integer(n, cap) for n in values) and sum(values) <= sys.maxsize)
+
+
+@dataclass(frozen=True, slots=True)
+class RawReceipt:
+    phase: int
+    body_bytes: int
+    elapsed_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    phase: int
+    counts: Rows
+    times_s: Times
+    cap: int
+    sequence_length: int
+    next_sequence_length: int | None
+    raw_bytes: int
+    pack_to_last_read_s: float
+    manifest_wait_s: float
+    ack_tail_s: float
+    receipt: RawReceipt | None = None
+    full_raw: bool = True
+    precedence: bool = False
+
+    @property
+    def context(self):
+        return sum(self.counts), self.cap, self.sequence_length, self.raw_bytes
+
+    @property
+    def slopes(self):
+        return tuple(seconds / n for n, seconds in zip(self.counts, self.times_s, strict=True))
+
+    @property
+    def residual_s(self):
+        return max(0., self.pack_to_last_read_s + max(self.times_s[:2]) - max(self.times_s[2:]))
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    counts: Rows
+    reason: str
+    source_phases: tuple[int, ...] = ()
+    receipt_phase: int | None = None
+    remote_residual_s: float | None = None
+    ordinary_arrival_s: float | None = None
+    chosen_arrival_s: float | None = None
+
+    @property
+    def emitted(self):
+        return self.reason == "bounded_skew"
+
+
+def _pair_cost(rows, slopes):
+    return max(rows[0] * slopes[0], rows[1] * slopes[1])
+
+
+def _balanced_pair(base, slopes, shift, cap):
+    """Find the two feasible grid points nearest the equal-time crossing."""
+    first, second = base
+    waves = shift // cap
+    low = max(min(0, waves), -((first - cap) // cap))
+    high = min(max(0, waves), (second + shift - cap) // cap)
+    if low > high:
+        return None
+    total = first + second + shift
+    crossing = total * (slopes[1] / sum(slopes))
+    left = floor((crossing - first) / cap)
+    options = (first + cap * min(high, max(low, k)) for k in (left, left + 1))
+    return min(((n, total - n) for n in options), key=lambda pair: (_pair_cost(pair, slopes), pair))
+
+
+def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
+    """Optimize the two-host arrival bound over signed whole-wave moves."""
+    base = tuple(base)
+    if (not _rows(base, cap) or len(slopes) != 4 or any(not _duration(s) for s in slopes)
+            or not _duration(remote_residual_s) or not _duration(ack_tail_s, allow_zero=True)):
+        return Plan(base, "invalid_solver_inputs")
+    local, remote = base[:2], base[2:]
+    local_slopes, remote_slopes = slopes[:2], slopes[2:]
+
+    def arrival(a, b):
+        return max(_pair_cost(a, local_slopes), _pair_cost(b, remote_slopes) + remote_residual_s)
+
+    ordinary = arrival(local, remote)
+    limit = min(MAX_SHIFT, sum(base) // ROWS_PER_SHIFT_ROW) // cap * cap
+    if not limit:
+        return Plan(base, "no_whole_wave_budget", remote_residual_s=remote_residual_s,
+                    ordinary_arrival_s=ordinary, chosen_arrival_s=ordinary)
+    best, chosen = (ordinary, 0), base
+    for shift in range(-limit, limit + 1, cap):
+        if not shift:
+            continue
+        a = _balanced_pair(local, local_slopes, shift, cap)
+        b = _balanced_pair(remote, remote_slopes, -shift, cap)
+        if a is None or b is None:
+            continue
+        score = arrival(a, b), abs(shift)
+        if score < best:
+            best, chosen = score, a + b
+    useful = ordinary - best[0] >= max(MIN_GAIN_S, .01 * (ordinary + ack_tail_s))
+    reason = "bounded_skew" if useful else "predicted_gain_below_floor"
+    return Plan(chosen if useful else base, reason, remote_residual_s=remote_residual_s,
+                ordinary_arrival_s=ordinary, chosen_arrival_s=best[0] if useful else ordinary)
+
+
+def _invalid_reason(observation):
+    if (observation.full_raw is not True or not _integer(observation.raw_bytes, (64 << 20) + 1)
+            or observation.raw_bytes > 128 << 20):
+        return "unsupported_raw_layout"
+    if observation.precedence is not False:
+        return "another_policy_has_precedence"
+    if (not _rows(observation.counts, observation.cap) or type(observation.counts) is not tuple
+            or type(observation.times_s) is not tuple or len(observation.times_s) != 4
+            or any(not _duration(s) for s in observation.times_s)):
+        return "invalid_compute_observation"
+    if (not _integer(observation.sequence_length, 1) or not _integer(observation.next_sequence_length, 1)
+            or observation.next_sequence_length != observation.sequence_length):
+        return "missing_or_changed_next_shape"
+    if (not _duration(observation.pack_to_last_read_s)
+            or not _duration(observation.manifest_wait_s, allow_zero=True)
+            or observation.manifest_wait_s > observation.pack_to_last_read_s
+            or not _duration(observation.ack_tail_s, allow_zero=True)):
+        return "invalid_root_clock"
+    if observation.manifest_wait_s < max(MIN_MANIFEST_WAIT_S, .5 * observation.pack_to_last_read_s):
+        return "manifest_wait_not_exposed"
+    if not _duration(observation.residual_s):
+        return "no_positive_remote_residual"
+    receipt = observation.receipt
+    if receipt is not None and (type(receipt) is not RawReceipt or not _integer(receipt.phase)
+                                or not 1 <= observation.phase - receipt.phase <= MAX_RECEIPT_AGE
+                                or receipt.body_bytes != observation.raw_bytes or not _duration(receipt.elapsed_s)):
+        return "invalid_or_stale_raw_receipt"
+    return None
+
+
+def offer(groups, layout, raw_bytes, *, exact):
+    if (exact is True and layout is not None and groups == [[0, 1], [2, 3]]
+            and _integer(raw_bytes, (64 << 20) + 1) and raw_bytes <= 128 << 20 and raw_bytes % 4 == 0):
+        return [layout, raw_bytes]
+    return None
+
+
+def encode_timing(phase, pack_to_last_read, manifest_wait, previous_ack_tail, estimate):
+    """Attach root-only timing to the existing result frame."""
+    proof = None
+    if (_integer(estimate.phase) and 1 <= phase - estimate.phase <= MAX_RECEIPT_AGE
+            and _duration(estimate.elapsed_s)):
+        proof = [estimate.phase, estimate.elapsed_s]
+    return [phase, pack_to_last_read, manifest_wait, previous_ack_tail, proof]
+
+
+def read_observation(phase, counts, times, caps, warm, raw_bytes, timing):
+    if (type(timing) is not list or len(timing) != 5 or type(timing[0]) is not int or timing[0] != phase
+            or type(warm) is not dict or type(caps) is not list or len(caps) != 4):
+        return None
+    _, wait, manifest, previous_ack, proof = timing
+    cap = caps[0]
+    if (not _integer(cap, 1) or any(type(c) is not int or c != cap for c in caps)
+            or warm.get("caps") != caps or warm.get("cap") != cap):
+        return None
+    receipt = None
+    if proof is not None:
+        if type(proof) is not list or len(proof) != 2:
+            return None
+        receipt = RawReceipt(proof[0], raw_bytes, proof[1])
+    return Observation(phase, tuple(counts), tuple(times), cap, warm.get("observed_length"),
+                       warm.get("next_length"), raw_bytes, wait, manifest, previous_ack, receipt)
+
+
+class OnlinePolicy:
+    """Retain at most two adjacent, comparable, fully acknowledged observations."""
+
+    def __init__(self):
+        self._last_phase = -1
+        self._history = ()
+        self._status = "collecting_observations"
+
+    def commit(self, observation, *, acknowledged):
+        if acknowledged is not True:
+            return "unacknowledged"
+        if (type(observation) is not Observation or not _integer(observation.phase)
+                or observation.phase <= self._last_phase):
+            return "out_of_order_observation"
+        last = self._last_phase
+        self._last_phase = observation.phase
+        reason = _invalid_reason(observation)
+        if reason is not None:
+            self._history = ()
+            self._status = reason
+            return reason
+        previous = self._history[-1] if self._history else None
+        if previous is None:
+            reason = "collecting_observations"
+        elif observation.phase != last + 1 or observation.context != previous.context:
+            reason = "changed_observation_context"
+        elif any(max(a, b) > 1.15 * min(a, b) for a, b in zip(previous.slopes, observation.slopes, strict=True)):
+            reason = "unstable_compute_rates"
+        elif max(previous.residual_s, observation.residual_s) > 1.25 * min(previous.residual_s, observation.residual_s):
+            reason = "unstable_remote_residual"
+        self._history = (observation,) if reason is not None else (previous, observation)
+        self._status = reason or "observations_stable"
+        return self._status
+
+    def skip(self, phase, reason):
+        """Reset evidence from an acknowledged phase without a usable sample."""
+        if not _integer(phase) or phase <= self._last_phase:
+            return "out_of_order_observation"
+        self._last_phase = phase
+        self._history = ()
+        self._status = reason
+        return reason
+
+    def plan(self, phase, ordinary_counts):
+        """Only ordinary counts for this target phase are known before it runs."""
+        base = tuple(ordinary_counts)
+        if not _integer(phase, 1) or phase != self._last_phase + 1:
+            return Plan(base, "no_adjacent_acknowledged_source")
+        if len(self._history) != 2:
+            return Plan(base, self._status)
+        older, latest = self._history
+        if not _rows(base, latest.cap) or sum(base) != sum(latest.counts):
+            return Plan(base, "changed_target_batch")
+        if latest.receipt is None:
+            return Plan(base, "missing_fresh_raw_receipt")
+        result = solve(base, latest.slopes, cap=latest.cap,
+                       remote_residual_s=min(older.residual_s, latest.residual_s),
+                       ack_tail_s=max(older.ack_tail_s, latest.ack_tail_s))
+        return replace(result, source_phases=(older.phase, latest.phase), receipt_phase=latest.receipt.phase)

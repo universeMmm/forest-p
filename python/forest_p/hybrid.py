@@ -10,6 +10,7 @@ import secrets
 import sys
 from contextlib import ExitStack, nullcontext, suppress
 from datetime import timedelta
+from functools import partial
 from itertools import chain
 from pathlib import Path
 import struct
@@ -18,7 +19,8 @@ import warnings
 from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
-from . import _exact_group_gradient, _host_initial_state, _stream_gradient, _wide_gradient, _wide_uplink
+from . import _exact_group_gradient, _group_latency_balance, _host_initial_state, _stream_gradient
+from . import _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_weight_prefetch import GroupWeightPrefetch, MAX_WINDOW_CHUNKS as _MAX_WEIGHT_WINDOW_CHUNKS
@@ -458,7 +460,7 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False,
     return header, payload, count
 
 
-def _get_gradient_chunks(store, key, count, gradient_clock=None, *, prefetched=False):
+def _get_gradient_chunks(store, key, count, gradient_clock=None, *, prefetched=False, last_read=None):
     """Read the pieces of an already published multipart gradient in bounded windows."""
     started = time.perf_counter() if gradient_clock is not None else None
     batch = True
@@ -478,11 +480,16 @@ def _get_gradient_chunks(store, key, count, gradient_clock=None, *, prefetched=F
             else:
                 if len(values) != len(keys):
                     raise ValueError("Incomplete grouped gradient chunk window")
+                if stop == count and last_read is not None:
+                    last_read.append(time.perf_counter())
                 yield from values
                 del values
                 continue
         for part in keys:
-            yield store.get(part)
+            value = store.get(part)
+            if stop == count and last_read is not None and part == keys[-1]:
+                last_read.append(time.perf_counter())
+            yield value
     if started is not None:
         ended = time.perf_counter()
         gradient_clock.append(ended - started)
@@ -615,6 +622,7 @@ class HybridTrainer:
         self._uplink_bytes = 0
         self._uplink_sender = self._uplink_dispatcher = self._uplink_clock = self._pending_uplink = None
         self._uplink_cap_agnostic = False
+        self._group_latency = None
         self._uplink_wake = False
         self._uplink_tail_rank = None
         uplink_groups, uplink_bytes = None, 0
@@ -628,6 +636,9 @@ class HybridTrainer:
                     members.setdefault(node, []).append(i)
                 if 2 <= len(members) <= 3:
                     uplink_groups = list(members.values())
+        latency_offer = _group_latency_balance.offer(
+            uplink_groups, layout_id, uplink_bytes,
+            exact=approximate_weights is False and approximate_gradients is False)
         compressible_groups = (uplink_groups is not None and len(uplink_groups) == 2
                                and _uplink_dispatch.supported_compression_size(uplink_bytes))
         gradient_backend = None
@@ -727,6 +738,8 @@ class HybridTrainer:
                     info[_uplink_dispatch.CAP_AGNOSTIC] = layout_id
                     info[_uplink_dispatch.DUPLEX] = layout_id
                     info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
+                    if latency_offer is not None:
+                        info[_group_latency_balance.CAPABILITY] = latency_offer
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if exact_backend is not None:
@@ -855,6 +868,9 @@ class HybridTrainer:
             warm_uplink_first = warm_rank is not None and uplink and all(
                 h.get(_warm_allocation.UPLINK_FIRST) is True for h, _ in messages)
             bounded_warm = warm_uplink_first and all(h.get(_warm_allocation.GROUP_BOUNDS) is True for h, _ in messages)
+            latency = (host_block and uplink_cap_agnostic and warm_rank == 0 and latency_offer is not None
+                       and kinds == ["mps", "cpu", "cpu", "cpu"]
+                       and all(h.get(_group_latency_balance.CAPABILITY) == latency_offer for h, _ in messages))
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
@@ -875,6 +891,7 @@ class HybridTrainer:
                         **({_rice_weight.CAPABILITY: layout_id} if rice_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_uplink_dispatch.CAP_AGNOSTIC: layout_id} if uplink_cap_agnostic else {}),
+                        **({_group_latency_balance.CAPABILITY: latency_offer} if latency else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
                         **({_exact_group_gradient.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
@@ -1039,6 +1056,9 @@ class HybridTrainer:
                         if self.rank == 0:
                             self._exact_policy = ExactGrant()
                     self._uplink_cap_agnostic = meta.get(_uplink_dispatch.CAP_AGNOSTIC) == layout_id
+                    if (host_block_weights and self._uplink_cap_agnostic and latency_offer is not None
+                            and meta.get(_group_latency_balance.CAPABILITY) == latency_offer):
+                        self._group_latency = _group_latency_balance.OnlinePolicy()
                     self._uplink_tail_rank = meta.get(_uplink_dispatch.TAIL_M5)
                     if gradient_backend is not None and _gradient_uplink.matches(
                             meta.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes):
@@ -1413,6 +1433,7 @@ class HybridTrainer:
         planner = self._warm_tail if sequence_length is not None and microbatch_size is not None else None
         warm_rank = self._warm_allocation_rank
         warm_key = _warm_allocation.CAPABILITY
+        latency_policy = getattr(self, "_group_latency", None)
         executed_widths = ()
         routing = self._operator_routing
         route_observation = None
@@ -1504,9 +1525,12 @@ class HybridTrainer:
                 value = float(mean_loss)
                 if not math.isfinite(value):
                     raise ValueError("Non-finite hybrid training loss")
-                if threads is not None and elapsed > 0 and threads == torch.get_num_threads():
-                    team_changed = self._last_cpu_threads is not None and threads != self._last_cpu_threads
-                    self._last_cpu_threads = threads
+                if threads is not None and elapsed > 0:
+                    if threads == torch.get_num_threads():
+                        team_changed = self._last_cpu_threads is not None and threads != self._last_cpu_threads
+                        self._last_cpu_threads = threads
+                    elif latency_policy is not None:
+                        team_changed = True
             trainable = self._refresh()
             if self._block8_active and not _quantized_weight.parameters_safe_layout(torch, self._state):
                 raise ValueError(_quantized_weight.LAYOUT_ERROR)
@@ -1599,6 +1623,7 @@ class HybridTrainer:
         record = self._exchange(str(index), compute, reduce)
         warm = record.pop(warm_key, None)
         uplink = record.pop(_UPLINK_PLAN, None)
+        latency_timing = record.pop(_group_latency_balance.OBSERVATION, None)
         if executed_widths:
             planner.observe(sequence_length, executed_widths)
         cold_cost = self._warm_cold_cost
@@ -1709,6 +1734,10 @@ class HybridTrainer:
                             record["uplink_dispatch"]["cap_tail"]["cold_tail_allowance_s"] = cold_allowance
         if warm_ready and not warm_first and self._pending_uplink is None:
             next_counts = self._schedule_warm_allocation(index + 1, global_samples, next_counts, warm, record)
+        if latency_policy is not None:
+            next_counts = self._schedule_group_latency(index, global_samples, counts, next_counts, record,
+                                                       latency_timing, caps, warm, challengers,
+                                                       ordinary_dispatch and uplink is None)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
@@ -1716,6 +1745,38 @@ class HybridTrainer:
             routing.commit(*route_observation)
         self._history.append(record)
         return record
+
+    def _schedule_group_latency(self, phase, total, counts, ordinary, record, timing, caps, warm, challengers,
+                                ordinary_dispatch):
+        policy = self._group_latency
+        observation = _group_latency_balance.read_observation(
+            phase, counts, record["times_s"], caps, warm, self._uplink_bytes, timing)
+        warm_plan = self._pending_warm_allocation
+        if (not ordinary_dispatch or self._pending_uplink is not None
+                or self._slow_probe_state.recovery is not None or challengers or record.get("changed_cpu_teams")):
+            status = policy.skip(phase, "another_policy_has_precedence")
+        elif observation is None:
+            status = policy.skip(phase, "missing_compatible_raw_observation")
+        else:
+            status = policy.commit(observation, acknowledged=True)
+        plan = policy.plan(phase + 1, ordinary)
+        record["group_latency_balance"] = dict(
+            reason=plan.reason, observation=status, source_phases=list(plan.source_phases),
+            receipt_phase=plan.receipt_phase, remote_residual_s=plan.remote_residual_s,
+            ordinary_arrival_s=plan.ordinary_arrival_s, chosen_arrival_s=plan.chosen_arrival_s,
+            pack_to_last_read_s=observation.pack_to_last_read_s if observation is not None else None,
+            manifest_wait_s=observation.manifest_wait_s if observation is not None else None,
+            warm_tails_preserved=plan.emitted and warm_plan is not None, applied=plan.emitted)
+        if plan.emitted:
+            if warm_plan is not None:
+                # The whole-wave moves preserve the tails already chosen by the warm policy.
+                self._pending_warm_allocation = _warm_allocation.Pending(
+                    phase + 1, total, warm_plan.sequence_length, warm_plan.cap, plan.counts)
+            # Use the same sample ranges on all lanes even if the next local cap changes.
+            # The resulting observation invalidates the old estimate after that step.
+            self._pending_uplink = phase + 1, total, tuple(caps), plan.counts
+            return list(plan.counts)
+        return ordinary
 
     def _schedule_warm_allocation(self, phase, total, counts, warm, record):
         length, cap = warm["next_length"], warm["cap"]
@@ -2202,6 +2263,8 @@ class HybridTrainer:
         dispatcher, sender = self._uplink_dispatcher, self._uplink_sender
         uplink_phase = int(phase) if dispatcher is not None or sender is not None else None
         wide_uplink = dispatcher is not None and not _uplink_dispatch.supported_compression_size(self._uplink_bytes)
+        latency_enabled = wide_uplink and getattr(self, "_group_latency", None) is not None
+        latency_ready = latency_manifest_wait = latency_last_read = None
         root_started = time.perf_counter() if dispatcher is not None else None
         uplink_decision = uplink_sample = uplink_published = uplink_ack_done = None
         gradient_grant, next_grant = self._gradient_grant, None
@@ -2243,6 +2306,8 @@ class HybridTrainer:
                     messages.append((i, (header, data)))
                 try:
                     packed = self._pack_group(messages)
+                    if latency_enabled and packed[1].numel() * 4 == self._uplink_bytes:
+                        latency_ready = time.perf_counter()
                 except Exception as e:
                     packed = (dict(error=f"host leader {self.rank}: {e}"), b"")
                 if self.rank:
@@ -2303,6 +2368,14 @@ class HybridTrainer:
                     for members in self._groups[1:]:
                         key = f"{base}/host{members[0]}"
                         manifest = self.store.get(key) if wide is not None else None
+                        read_chunks = _get_gradient_chunks
+                        if latency_ready is not None and accumulator is not None and wide is None:
+                            # read_group normally fetches this manifest before consuming its body.
+                            started = time.perf_counter()
+                            manifest = self.store.get(key)
+                            latency_manifest_wait = time.perf_counter() - started
+                            latency_last_read = []
+                            read_chunks = partial(_get_gradient_chunks, last_read=latency_last_read)
                         incoming = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
                         received_ahead = incoming is not None
                         if manifest is not None and manifest[:1] == _wide_gradient.DESCRIPTOR_MARKER:
@@ -2316,7 +2389,7 @@ class HybridTrainer:
                             wide_input = key, nchunks
                         elif accumulator is not None:
                             incoming = _stream_gradient.read_group(
-                                accumulator, self.store, key, self._batch_gradient_chunks, _get_gradient_chunks,
+                                accumulator, self.store, key, self._batch_gradient_chunks, read_chunks,
                                 _frame_header, (_gradient_uplink.MARKER, _exact_group_gradient.MARKER,
                                                 _wide_gradient.MARKER), manifest=manifest)
                         elif incoming is None:
@@ -2503,6 +2576,13 @@ class HybridTrainer:
                             if (len(self._groups) == 3 and gradient_s is not None
                                     and _uplink_dispatch.needs_dual_sample(gradient_s, compute_s)):
                                 meta[_UPLINK_WAKE] = True
+                            clock = self._uplink_clock
+                            if (latency_last_read and full_raw_hosts == [True] and not precedence
+                                    and _UPLINK_PLAN not in meta and clock is not None
+                                    and clock.phase == uplink_phase - 1):
+                                meta[_group_latency_balance.OBSERVATION] = _group_latency_balance.encode_timing(
+                                    uplink_phase, latency_last_read[0] - latency_ready, latency_manifest_wait,
+                                    clock.ack_residual_s, uplink_decision.single_raw)
                     except Exception as e:
                         meta, weights = dict(error=f"{type(e).__name__}: {e}"), b""
                     if len(self._groups) > 1:
