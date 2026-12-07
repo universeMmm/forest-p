@@ -2,12 +2,15 @@
 
 from hashlib import sha256
 from itertools import chain
+from math import inf
 from time import perf_counter
 
 from . import _block_weight as codec, _block_weight_policy as policy
 
 
 OFFER = "block_weight"
+INITIAL_OFFER = "initial"
+INITIAL_PHASE = "-1"
 _MAX_HEADER = 64 * 1024
 
 
@@ -57,9 +60,48 @@ class Endpoint:
         self.backend, self.size = backend, size
         self.policy = policy.OnlinePolicy(size) if sender else None
         self.pending = self.sent = self.read = self.decode = self.receipt = None
+        self._initial_offer = self._initial_digest = None
 
     def offer(self):
-        return dict(mode=codec.MODE, receipt=self.receipt)
+        result = dict(mode=codec.MODE, receipt=self.receipt)
+        if self._initial_offer is not None:
+            result[INITIAL_OFFER] = self._initial_offer.copy()
+        return result
+
+    def arm_initial(self, data, rate):
+        if self.policy is not None:
+            return INITIAL_PHASE, data, None
+        if type(rate) not in (int, float) or not 0 < rate < inf:
+            return None
+        try:
+            digest = _hash(data)
+        except MemoryError:
+            return None
+        self._initial_offer = dict(phase=-1, base=digest, size=self.size, rate_Bps=rate)
+        return INITIAL_PHASE, data, digest
+
+    def release_initial(self):
+        self._initial_offer = self._initial_digest = None
+
+    def _initial_state(self, peer, offered, previous):
+        initial = offered.get(INITIAL_OFFER)
+        if (peer.get("predecessor") != INITIAL_PHASE or not isinstance(initial, dict)
+                or type(initial.get("phase")) is not int or initial["phase"] != -1
+                or type(initial.get("size")) is not int or initial["size"] != self.size
+                or type(initial.get("base")) is not str or len(initial["base"]) != 64):
+            return None
+        state = self.policy.with_constructor_rate(initial.get("rate_Bps"))
+        if state is self.policy or state.decision(0).action != "pilot":
+            return None
+        started = perf_counter()
+        try:
+            if self._initial_digest is None:
+                self._initial_digest = _hash(previous[1])
+        except MemoryError:
+            return None
+        if initial["base"] != self._initial_digest:
+            return None
+        return state, (INITIAL_PHASE, previous[1], self._initial_digest), perf_counter() - started
 
     def observe_read(self, phase, count, elapsed):
         if self.policy is None:
@@ -97,39 +139,59 @@ class Endpoint:
 
     def choose(self, phase, data, offers, previous, has_samples):
         self.pending = None
-        if self.policy is None or len(data) != self.size or len(offers) != 1:
-            return None, None
-        peer = offers[0]
-        offered = peer.get(OFFER)
-        if not isinstance(offered, dict) or offered.get("mode") != codec.MODE:
+        if self.policy is None or len(data) != self.size:
             return None, None
         step = int(phase)
-        state = self.policy.observe(step, **self._match(step, offered.get("receipt")))
+        initialized = step == 0 and previous is not None and previous[0] == INITIAL_PHASE
+        peer = offers[0] if len(offers) == 1 else {}
+        offered = peer.get(OFFER)
+        offered = offered if isinstance(offered, dict) and offered.get("mode") == codec.MODE else {}
+        if not offered and not initialized:
+            return None, None
+        initial = (self._initial_state(peer, offered, previous)
+                   if initialized and has_samples else None)
+        if initial is None:
+            observed = self._match(step, offered.get("receipt"))
+            state = self.policy.observe(step, **observed) if observed else self.policy.without_constructor_rate()
+            setup_s = 0.
+        else:
+            state, previous, setup_s = initial
         decision = state.decision(step)
         telemetry = dict(action=decision.action, reason=decision.reason,
                          rate_Bps=decision.rate_Bps, decode_s=decision.decode_s)
         self.pending = (step, state, None)
         if decision.action == "refresh_raw":
+            self.pending = (step, state.without_constructor_rate(), None)
             return self._reference(phase, data, "block_" + decision.reason), telemetry
         if decision.action == "skip" or not has_samples:
+            unseeded = state.without_constructor_rate()
+            if unseeded is not state:
+                self.pending = (step, unseeded, None)
+                return self._reference(phase, data, "block_constructor_fallback"), telemetry
             return None, telemetry
         if (previous is None or previous[0] != str(step - 1) or len(previous[1]) != self.size
                 or peer.get("predecessor") != previous[0]):
+            self.pending = (step, state.without_constructor_rate(), None)
             return self._reference(phase, data, "block_full_reference"), telemetry
-        trial, elapsed = self._encode(data, previous, decision)
+        trial, elapsed = self._encode(data, previous, decision, setup_s=setup_s)
         if trial is None:
-            self.pending = (step, state.reject(step), None)
             telemetry.update(action="skip", reason="trial_cost", trial_s=elapsed)
+            unseeded = state.without_constructor_rate()
+            if unseeded is not state:
+                self.pending = (step, unseeded, None)
+                return self._reference(phase, data, "block_constructor_fallback"), telemetry
+            self.pending = (step, state.reject(step), None)
             return None, telemetry
         payload, target, predecessor = trial
         frame = dict(mode=codec.MODE, phase=phase, size=self.size, keep=True, base_phase=previous[0],
                      base=predecessor, sha256=target, encoded_bytes=len(payload))
-        return (frame, payload, "block_saved_time", elapsed), telemetry
+        reason = "block_constructor_saved_time" if initial is not None else "block_saved_time"
+        return (frame, payload, reason, elapsed), telemetry
 
     def _reference(self, phase, data, reason):
         return dict(mode="raw", phase=phase, size=self.size, keep=True, sha256=_hash(data)), data, reason, 0.
 
-    def _encode(self, data, previous, decision):
+    def _encode(self, data, previous, decision, *, setup_s=0.):
         start = perf_counter()
         blocks = {}
         stride = codec.BLOCK_BYTES
@@ -141,14 +203,14 @@ class Endpoint:
                     began = perf_counter()
                     blocks[offset] = encoder.encode_block(offset)
                     probes.append(policy.Pilot(stride, len(blocks[offset]), perf_counter() - began))
-                if not policy.accept_pilot(decision, tuple(probes)):
-                    return None, perf_counter() - start
+                if not policy.accept_pilot(decision, tuple(probes), setup_s=setup_s):
+                    return None, (perf_counter() - start) + setup_s
             payload = BlockPayload(blocks[offset] if offset in blocks else encoder.encode_block(offset)
                                    for offset in range(0, self.size, stride))
             target, predecessor = _hash(data), previous[2] or _hash(previous[1])
         except (MemoryError, ValueError, OverflowError):
-            return None, perf_counter() - start
-        elapsed = perf_counter() - start
+            return None, (perf_counter() - start) + setup_s
+        elapsed = (perf_counter() - start) + setup_s
         if not policy.accept_actual(decision, len(payload), elapsed):
             return None, elapsed
         return (payload, target, predecessor), elapsed
@@ -160,6 +222,8 @@ class Endpoint:
 
     def commit(self, frame):
         phase, mode = int(frame["phase"]), frame.get("mode")
+        if phase == 0:
+            self.release_initial()
         if self.policy is not None:
             pending, self.pending = self.pending, None
             if pending is not None and pending[0] == phase and pending[2] is not None:

@@ -1,7 +1,7 @@
 """Bounded admission for acknowledged blockwise weight downlink samples."""
 
 from dataclasses import dataclass, replace
-from math import ceil, isfinite
+from math import ceil, inf, isfinite
 
 
 RAW_REFRESH_STEPS = 8
@@ -97,7 +97,7 @@ def _profitable(size, rate, wire_bytes, encode_s, decode_s):
     return saved_s > _COST_MARGIN * (encode_s + decode_s) + max(_MIN_GAIN_S, _MIN_GAIN_RATIO * raw_s)
 
 
-def accept_pilot(decision, pilots):
+def accept_pilot(decision, pilots, *, setup_s=0.):
     """Extrapolate two distinct blocks chosen by the caller before whole-frame encoding."""
     if decision.action != "pilot" or type(pilots) is not tuple or len(pilots) != 2:
         return False
@@ -110,7 +110,7 @@ def accept_pilot(decision, pilots):
     ratio = max(block.wire_bytes / block.raw_bytes for block in pilots)
     estimated_wire = ceil(ratio * size)
     # Charge the separately measured canonical digest once over the whole frame.
-    estimated_encode = (max(block.encode_s / block.raw_bytes for block in pilots) + 1 / _HASH_BPS) * size
+    estimated_encode = (max(block.encode_s / block.raw_bytes for block in pilots) + 1 / _HASH_BPS) * size + setup_s
     return _profitable(size, decision.rate_Bps, estimated_wire, estimated_encode, decision.decode_s)
 
 
@@ -132,10 +132,20 @@ class OnlinePolicy:
     _delta: DeltaReceipt | None = None
     _rejected_phase: int = -1
     _rejected_rate: float | None = None
+    _constructor_rate: float | None = None
 
     def __post_init__(self):
         if not supported_size(self.raw_bytes):
             raise ValueError("Unsupported large grouped weight size")
+
+    def with_constructor_rate(self, rate):
+        """Price the verified epoch -1 without treating it as a training RAW receipt."""
+        if self._raw is not None or self._delta is not None or type(rate) not in (int, float) or not 0 < rate < inf:
+            return self
+        return replace(self, _constructor_rate=rate)
+
+    def without_constructor_rate(self):
+        return self if self._constructor_rate is None else replace(self, _constructor_rate=None)
 
     def observe(self, phase, *, raw=None, delta=None):
         """Record the immediately prior ACKed transfer; identity is matched by the caller."""
@@ -146,7 +156,7 @@ class OnlinePolicy:
         if previous <= last:
             return self
         if delta is None and _raw_rate(raw, previous, size) is not None:
-            return replace(self, _raw=raw)
+            return replace(self, _raw=raw, _constructor_rate=None)
         if raw is None and _delta_rate(delta, previous, size) is not None:
             return replace(self, _delta=delta)
         return self
@@ -155,22 +165,25 @@ class OnlinePolicy:
         self._check_phase(phase)
         size = self.raw_bytes
         raw, delta = self._raw, self._delta
-        if raw is None or not 0 < phase - raw.phase < RAW_REFRESH_STEPS:
-            return Decision("refresh_raw", "await_raw" if raw is None else "periodic_raw", size)
-        rate = _raw_rate(raw, raw.phase, size)
+        raw_phase = raw.phase if raw is not None else -1
+        rate = _raw_rate(raw, raw_phase, size) if raw is not None else self._constructor_rate
+        if rate is None or not 0 < phase - raw_phase < RAW_REFRESH_STEPS:
+            return Decision("refresh_raw", "await_raw" if rate is None else "periodic_raw", size)
         rejected = self._rejected_phase
         if (phase <= rejected + _RETRY_STEPS and self._rejected_rate is not None
-                and (raw.phase < rejected or rate * _RATE_CHANGE >= self._rejected_rate)):
+                and (raw_phase < rejected or rate * _RATE_CHANGE >= self._rejected_rate)):
             return Decision("skip", "cooldown", size, rate)
 
         recent_delta = delta is not None and 0 < phase - delta.phase < RAW_REFRESH_STEPS
         decode_s = delta.decode_s if recent_delta else size / _COLD_DECODE_BPS
         if recent_delta and delta.phase > rejected:
-            if delta.phase == phase - 1 and delta.phase > raw.phase:
+            if delta.phase == phase - 1 and delta.phase > raw_phase:
                 observed = _delta_rate(delta, delta.phase, size)
                 if (observed > rate * _RATE_CHANGE
                         and not _profitable(size, observed, delta.wire_bytes, delta.encode_s, decode_s)):
                     return Decision("refresh_raw", "faster_delta_download", size, rate, decode_s)
+                if raw is None:
+                    rate = max(rate, observed)
             if _profitable(size, rate, delta.wire_bytes, delta.encode_s, decode_s):
                 return Decision("reuse", "confirmed_cost", size, rate, decode_s)
             return Decision("skip", "previous_cost", size, rate, decode_s)
@@ -184,10 +197,12 @@ class OnlinePolicy:
     def reject(self, phase):
         """Cooldown after an attempted pilot or encode failed the cost comparison."""
         self._check_phase(phase)
-        if self._raw is None or phase <= max(self._raw.phase, self._rejected_phase):
+        raw = self._raw
+        raw_phase = raw.phase if raw is not None else -1
+        rate = _raw_rate(raw, raw_phase, self.raw_bytes) if raw is not None else self._constructor_rate
+        if rate is None or phase <= max(raw_phase, self._rejected_phase):
             return self
-        return replace(self, _rejected_phase=phase,
-                       _rejected_rate=_raw_rate(self._raw, self._raw.phase, self.raw_bytes))
+        return replace(self, _rejected_phase=phase, _rejected_rate=rate)
 
     @staticmethod
     def _check_phase(phase):

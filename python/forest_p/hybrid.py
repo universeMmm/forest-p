@@ -50,6 +50,7 @@ _ROOT_PAIR_GRADIENTS = "root_pair_gradients_v1"
 _ROOT_PAIR_EXACT_WEIGHT = "root_pair_exact_weight_v2"
 _ROOT_PAIR_WEIGHT_MIN_BYTES = 64 << 20
 _HOST_BLOCK_WEIGHT = "host_block_weight_v1"
+_HOST_INITIAL_BLOCK_WEIGHT = "host_initial_block_weight_v1"
 _ROUTE_FEEDBACK = "route_feedback_v1"
 
 
@@ -517,7 +518,10 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
         else:
             data = b"".join(store.get(f"{key}/{i}") for i in range(count))
         if download is not None:
-            download.observed_download(len(data), time.perf_counter() - start, phase)
+            # The batched constructor path measures the numeric reads before joining the body.
+            elapsed = (gradient_clock[0] if phase == "init" and gradient_clock
+                       else time.perf_counter() - start)
+            download.observed_download(len(data), elapsed, phase)
     else:
         raise ValueError("Invalid hybrid Store message")
     header, end = _frame_header(data)
@@ -650,6 +654,7 @@ class HybridTrainer:
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
+        self._initial_block_sample = None
         same_node_pair = world_size == 2 and (nodes is None or (
             type(nodes) is tuple and len(nodes) == 2 and all(type(node) is int and node >= 0 for node in nodes)
             and nodes[0] == nodes[1]))
@@ -755,6 +760,9 @@ class HybridTrainer:
                         and (rank not in (0, 2) or _block_weight.discover() is not None)):
                     host_block_offer = [layout_id, state_bytes, _block_weight.MODE]
                     info[_HOST_BLOCK_WEIGHT] = host_block_offer
+                    info[_HOST_INITIAL_BLOCK_WEIGHT] = host_block_offer
+                    if rank == 2:
+                        self._initial_block_sample = ConstructorSample(state_bytes)
                 if (approximate_weights is True and multinode
                         and _quantized_weight.supports(self.torch, model, optimizer, rank, state_bytes)):
                     info[_quantized_weight.CAPABILITY] = layout_id
@@ -821,6 +829,8 @@ class HybridTrainer:
             host_block = (compatible and ack_protocol == 1 and host_block_offer is not None
                           and len(weight_peers) == world_size
                           and all(h.get(_HOST_BLOCK_WEIGHT) == host_block_offer for h, _ in messages))
+            host_initial_block = host_block and all(
+                h.get(_HOST_INITIAL_BLOCK_WEIGHT) == host_block_offer for h, _ in messages)
             wide = root_pair_weights and wide_offer is not None and all(
                 h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages)
             wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
@@ -866,6 +876,7 @@ class HybridTrainer:
                         **({_ROOT_PAIR_GRADIENTS: root_pair_offer} if root_pair else {}),
                         **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
                         **({_HOST_BLOCK_WEIGHT: host_block_offer} if host_block else {}),
+                        **({_HOST_INITIAL_BLOCK_WEIGHT: host_block_offer} if host_initial_block else {}),
                         **({_wide_uplink.CAPABILITY: wide_offer} if wide else {}),
                         **({_wide_uplink.HANDOFF: layout_id} if wide_handoff else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
@@ -891,6 +902,7 @@ class HybridTrainer:
         self._route_feedback = meta.get(_ROUTE_FEEDBACK) is True
         init_weights, init_sample = self._startup_init_weights, self._startup_sample
         self._startup_init_weights = self._startup_sample = None
+        initial_block_sample, self._initial_block_sample = self._initial_block_sample, None
         if type(meta.get("ack_protocol")) is int and meta["ack_protocol"] == 1:
             self._ack_success = b"\xff"  # A one-byte success token outside valid UTF-8 error text.
         # Each remote rank uploads one gradient, and all ranks read rank zero's single shared result.
@@ -984,16 +996,23 @@ class HybridTrainer:
                                                         block_weight_bytes=weight_bytes)
                     elif host_block_weights:
                         self._weight_link = _WeightLink(block_weight_bytes=weight_bytes, block_weight_sender=rank == 0)
+                        if init_weights is not None and meta.get(_HOST_INITIAL_BLOCK_WEIGHT) == host_block_offer:
+                            if rank == 0:
+                                self._weight_link.arm_initial(init_weights)
+                            elif initial_block_sample is not None:
+                                rate = initial_block_sample.grouped_rate(weight_bytes, len(self._members))
+                                if rate is not None:
+                                    self._weight_link.arm_initial(init_weights, rate_Bps=rate)
                     elif self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
-                        if init_weights is not None:
+                        if init_weights is not None and init_sample is not None:
                             self._weight_link.arm(init_weights, init_sample)
                     elif (len(self._groups) == 2 and layout_id is not None
                           and meta.get(_rice_weight.CAPABILITY) == layout_id):
                         self._weight_link = _rice_weight.RiceWeightLink()
-                        if init_weights is not None:
+                        if init_weights is not None and init_sample is not None:
                             self._weight_link.arm(init_weights, init_sample)
-                    elif init_weights is not None:
+                    elif init_weights is not None and init_sample is not None:
                         self._weight_link = StartupWeightLink()
                         self._weight_link.arm(init_weights, init_sample)
                     else:
@@ -1166,7 +1185,12 @@ class HybridTrainer:
                     mine = _pair_frame(pair, *mine)
                 put(self.store, f"{base}/rank{self.rank}", *mine)
                 init_sample = self._startup_sample if phase == "init" else None
-                if init_sample is not None:
+                initial_block_sample = self._initial_block_sample if phase == "init" else None
+                if initial_block_sample is not None:
+                    limit = 1 + (initial_block_sample.limit + _CHUNK - 1) // _CHUNK
+                    meta, data, _ = _get(self.store, result_key, initial_block_sample, phase,
+                                         batch_gradient_chunks=limit, gradient_clock=[])
+                elif init_sample is not None:
                     meta, data, _ = _get(self.store, result_key, init_sample, phase)
                 else:
                     meta, data, _ = _get(self.store, result_key)
@@ -1220,8 +1244,12 @@ class HybridTrainer:
                 self._check_acks(statuses)
             if "error" in meta:
                 raise RuntimeError(meta["error"])
-            if phase == "init" and self._startup_sample is not None and _STARTUP_CODEC in meta:
-                self._startup_init_weights = data
+            if phase == "init":
+                small_constructor = self._startup_sample is not None and _STARTUP_CODEC in meta
+                grouped_constructor = (_HOST_INITIAL_BLOCK_WEIGHT in meta
+                                       and (self.rank == 0 or self._initial_block_sample is not None))
+                if small_constructor or grouped_constructor:
+                    self._startup_init_weights = data
             return meta
         except BaseException:
             self._failed = True

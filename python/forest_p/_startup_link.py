@@ -27,14 +27,21 @@ _COLD_DECODER_BYTES_PER_SECOND = 100_000_000
 class ConstructorSample:
     """Capture the one post-manifest constructor download separately from training rates."""
 
-    def __init__(self):
+    def __init__(self, limit=LIMIT):
+        self.limit = limit
         self.bytes = 0
         self.seconds = 0.0
 
     def observed_download(self, count, elapsed, phase):
-        if (phase == "init" and type(count) is int and 0 < count <= LIMIT + _MAX_CONSTRUCTOR_HEADER
+        if (phase == "init" and type(count) is int and 0 < count <= self.limit + _MAX_CONSTRUCTOR_HEADER
                 and type(elapsed) in (int, float) and 0 < elapsed < 86_400):
             self.bytes, self.seconds = count, elapsed
+
+    def grouped_rate(self, size, readers):
+        # Constructor replicas share the connection's capacity. Price the subsequent
+        # single-receiver transfer using the aggregate rate implied by this sample.
+        if self.limit == size and size <= self.bytes and self.seconds > 0:
+            return readers * self.bytes / self.seconds
 
 
 class StartupWeightLink(WeightLink):

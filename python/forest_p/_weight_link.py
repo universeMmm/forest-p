@@ -172,6 +172,16 @@ class WeightLink:
 
     def close(self):
         self._previous = None
+        if self._block is not None:
+            self._block.release_initial()
+
+    def arm_initial(self, data, *, rate_Bps=None):
+        """Retain the exact constructor bytes only after the caller's application barrier."""
+        if (not self._block_only or type(data) is not bytes or len(data) != self._block.size
+                or self._previous is not None or self._last_raw is not None or self._block.sent is not None):
+            return False
+        self._previous = self._block.arm_initial(data, rate_Bps)
+        return self._previous is not None
 
     def offer(self):
         """Piggyback capability, acknowledged predecessor and download observations on the next gradient."""
@@ -534,7 +544,8 @@ class WeightLink:
             self.observed_stream_decode(phase, frame, time.perf_counter() - started)
             return data
         if frame["mode"] == "raw":
-            if self._previous is None and frame["keep"] and "sha256" not in frame:
+            needs_checksum = self._previous is None or self._previous[0] == _block_weight_link.INITIAL_PHASE
+            if needs_checksum and frame["keep"] and "sha256" not in frame:
                 raise ValueError("Missing initial weight checksum")
             if len(payload) != size or ("sha256" in frame and _digest(payload) != frame["sha256"]):
                 raise ValueError("Invalid full weight frame")
