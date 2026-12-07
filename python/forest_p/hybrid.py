@@ -14,6 +14,7 @@ from itertools import chain
 from pathlib import Path
 import struct
 import time
+import warnings
 from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
@@ -1065,8 +1066,8 @@ class HybridTrainer:
         return _tensor_bytes(self.torch.cat([t.detach().resolve_conj().resolve_neg().reshape(-1)
                                               .contiguous().view(self.torch.uint8) for t in self._state]))
 
-    def _can_apply_owned_weights(self, data):
-        if type(data) is not _block_weight._OwnedWeights or self.device.type != "cpu":
+    def _can_apply_weight_buffer(self):
+        if self.device.type != "cpu":
             return False
         torch = self.torch
         native = getattr(torch, "_C", None)
@@ -1083,8 +1084,15 @@ class HybridTrainer:
             raise ValueError("Unexpected hybrid model byte count")
         if not data:
             return
-        storage = data if self._can_apply_owned_weights(data) else bytearray(data)
-        buf = torch.frombuffer(storage, dtype=torch.uint8).to(self.device)
+        direct = type(data) in (_block_weight._OwnedWeights, memoryview) and self._can_apply_weight_buffer()
+        storage = data if direct else bytearray(data)
+        if type(storage) is memoryview and storage.readonly:
+            # Linux maps peer slots read-only. The tensor serves only as a CPU copy source.
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", "The given buffer is not writable", UserWarning)
+                buf = torch.frombuffer(storage, dtype=torch.uint8)
+        else:
+            buf = torch.frombuffer(storage, dtype=torch.uint8).to(self.device)
         offset = 0
         with torch.no_grad():
             for t in self._state:
@@ -1909,9 +1917,9 @@ class HybridTrainer:
                     self._local.signals.set(key, record)
                 return message
 
-    def _read_local(self, key, sender):
+    def _read_local(self, key, sender, *, can_borrow=None):
         try:
-            return self._local.read(key, sender)
+            return self._local.read(key, sender, can_borrow=can_borrow)
         except Exception as exc:
             # A reader-side failure may happen before the sender published its notification.
             if self._local.signals is None:
@@ -2095,6 +2103,7 @@ class HybridTrainer:
         gradient_clock = [] if prefetch is not None else None
         ahead = None
         staged_receiver_budget = None
+        borrowed_weights = None
         try:
             if prefetch is not None:
                 ahead = prefetch.start(_get, f"{base}/host{prefetch.rank}", gradient_clock)
@@ -2105,7 +2114,9 @@ class HybridTrainer:
             if not leader:
                 local_error = self._publish_local(f"{base}/local/input-{self.rank}", *mine)
                 key = f"{base}/local/result-{self._leader}"
-                meta, weights = self._read_local(key, self._leader)
+                meta, weights = self._read_local(key, self._leader, can_borrow=self._can_apply_weight_buffer)
+                if type(weights) is memoryview:
+                    borrowed_weights = weights
                 if self._local.signals is not None:
                     retire_error = self._retire_local(key)
                     local_error = local_error or retire_error
@@ -2461,6 +2472,11 @@ class HybridTrainer:
                     if owner is not None:
                         failure = message
                     status = message.encode()
+                finally:
+                    if borrowed_weights is not None:
+                        # The leader can reuse the shared slot after the application ACK.
+                        borrowed_weights.release()
+                        borrowed_weights = None
                 if local_error and status == self._ack_success:
                     status = local_error.encode()
                 self.store.set(ack_keys[self.rank - 1], status)
@@ -2576,6 +2592,8 @@ class HybridTrainer:
                 prefetch.observe(gradient_clock[0] if gradient_clock else None)
             return meta
         except BaseException as exc:
+            if borrowed_weights is not None:
+                borrowed_weights.release()
             if owner is None:
                 self.close()
                 raise
@@ -2736,7 +2754,7 @@ class _HostMemory:
         control = self.store if self.signals is None else self.signals
         control.set(key, json.dumps([header, len(data)], separators=(",", ":"), allow_nan=False))
 
-    def read(self, key, rank):
+    def read(self, key, rank, *, can_borrow=None):
         control = self.store if self.signals is None else self.signals
         header, size = json.loads(control.get(key))
         if "error" in header and size == 0:
@@ -2744,6 +2762,8 @@ class _HostMemory:
         slot = self.slots[rank]
         if type(size) is not int or not 0 <= size <= slot.size:
             raise ValueError("Invalid local slot length")
+        if can_borrow is not None and size >= _MIN_WEIGHT_BYTES and can_borrow():
+            return header, memoryview(slot.buf)[:size]
         return header, bytes(slot.buf[:size])
 
 
