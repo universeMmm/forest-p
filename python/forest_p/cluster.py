@@ -1,4 +1,4 @@
-"""Launch one sample-parallel training worker per available device on every participating host."""
+"""Launch the sample-parallel training workers on each participating host."""
 from dataclasses import dataclass, field
 from datetime import timedelta
 import math
@@ -30,7 +30,7 @@ class _Endpoint:
 
 
 class _WorkerCPUBudget:
-    """One explicit delegation for a single spawned Linux CPU worker's entry thread."""
+    """Manage the intra-op team of a spawned CPU worker's entry thread."""
 
     _thread_environment = ("OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "OMP_DYNAMIC", "MKL_NUM_THREADS",
                            "MKL_DOMAIN_NUM_THREADS", "MKL_DYNAMIC", "GOMP_CPU_AFFINITY", "KMP_AFFINITY",
@@ -74,6 +74,40 @@ class _WorkerCPUBudget:
         if self._owns():
             self._set(self.original)
         self.active = False
+
+
+def _cpu_worker_teams(workers, native_threads, ceiling):
+    linux_affinity = sys.platform.startswith("linux") and hasattr(os, "sched_getaffinity")
+    cpus = sorted(os.sched_getaffinity(0)) if linux_affinity else ()
+    capacity = len(cpus) if linux_affinity else (getattr(os, "process_cpu_count", os.cpu_count)() or 1)
+    threads = min(max(workers, native_threads), capacity)
+    if ceiling is not None:
+        threads = min(threads, ceiling)
+    if threads < workers:
+        raise ValueError("Multiple CPU workers need at least one available CPU and one budgeted thread each")
+
+    team_size, extra_threads = divmod(threads, workers)
+    mask_size, extra_cpus = divmod(len(cpus), workers)
+    teams = []
+    start = 0
+    for index in range(workers):
+        stop = start + mask_size + (index < extra_cpus)
+        teams.append((team_size + (index < extra_threads), tuple(cpus[start:stop])))
+        start = stop
+    return teams
+
+
+def _pin_cpu_worker(cpus):
+    # Pin the entry thread first. PyTorch or the launcher may already have started helpers.
+    os.sched_setaffinity(0, cpus)
+    main = os.getpid()
+    for task in os.listdir("/proc/self/task"):
+        tid = int(task)
+        if tid != main:
+            try:
+                os.sched_setaffinity(tid, cpus)
+            except ProcessLookupError:
+                continue  # The worker thread exited after enumeration.
 
 
 @dataclass
@@ -226,7 +260,7 @@ def _finish_worker(flushes, budget):
 
 
 def _worker(entry, args, membership, member, endpoint, prefix, seconds, cpu_thread_budget=None,
-            retire_body_owner=None):
+            retire_body_owner=None, cpu_affinity=None):
     torch = require_torch()
     dist = torch.distributed
     connection = endpoint.connect(dist, timedelta(seconds=seconds))
@@ -235,12 +269,17 @@ def _worker(entry, args, membership, member, endpoint, prefix, seconds, cpu_thre
         device = torch.device(member.device)
         if device.type == "cuda":
             torch.cuda.set_device(device)
+        if cpu_affinity:
+            _pin_cpu_worker(cpu_affinity)
         budget = (_WorkerCPUBudget(torch, cpu_thread_budget)
-                  if cpu_thread_budget is not None and device.type == "cpu" and sys.platform.startswith("linux") else None)
+                  if cpu_thread_budget is not None and device.type == "cpu"
+                  and (cpu_affinity is not None or sys.platform.startswith("linux")) else None)
         flushes = [] if retire_body_owner is not None and member.rank == 0 else None
         ctx = ClusterContext(member, membership, device, dist.PrefixStore("workers", scope), _cpu_thread_budget=budget,
                              _retire_body_owner=retire_body_owner, _retirement_flushes=flushes)
         try:
+            if budget is not None and cpu_affinity is not None:
+                budget.use_ceiling()
             entry(ctx, *args)
         except BaseException:
             try:
@@ -283,7 +322,7 @@ def _wait_for_hosts(scope, keys, seconds):
 
 def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
            master_addr=None, master_port=None, host=None, timeout_seconds=300, cpu_thread_budget=None,
-           store_node_rank=None):
+           store_node_rank=None, cpu_workers=1):
     """Start local workers for a single global training pool, once per participating host.
 
     Use a shared, fresh prefix. Pass the same reachable rendezvous address and port to each
@@ -304,6 +343,11 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     launching and spawned processes' PyTorch teams. Leave it unset for application-managed
     threads. A configured threading environment or a changed worker team takes precedence.
     Use this option only for a dedicated training worker with no concurrent tensor work.
+
+    Set cpu_workers to start multiple CPU workers on this host. Each worker has its own
+    rank and all report the device as CPU. Every host must support multiple CPU workers
+    when any host requests them. The workers divide this host's intra-op thread budget.
+    Linux workers also receive disjoint subsets of the launcher's effective CPU affinity.
     """
     if not callable(worker) or not isinstance(prefix, str) or not prefix.strip():
         raise ValueError("Expected a worker function and a fresh, nonempty job prefix")
@@ -334,7 +378,7 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     await_failure_readers = False
     try:
         membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host,
-                                      _managed_libuv=owner_libuv, _managed_store_node=listener)
+                                      _managed_libuv=owner_libuv, _managed_store_node=listener, cpu_workers=cpu_workers)
         args = tuple(args)
         retire_body_owner = None
         if store_node_rank is not None:
@@ -348,10 +392,14 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
         if (cpu_thread_budget is not None and sys.platform.startswith("linux")
                 and any(m.device == "cpu" for m in membership.local_ranks)):
             ceiling = min(cpu_thread_budget, torch.get_num_threads())
+        teams = iter(_cpu_worker_teams(cpu_workers, torch.get_num_threads(), cpu_thread_budget)) if cpu_workers > 1 else None
         for member in membership.local_ranks:
             params = (worker, args, membership, member, endpoint, prefix, timeout_seconds)
             local_budget = ceiling if member.device == "cpu" else None
-            if local_budget is not None or retire_body_owner is not None:
+            if teams is not None and member.device == "cpu":
+                local_budget, cpus = next(teams)
+                params += (local_budget, retire_body_owner, cpus)
+            elif local_budget is not None or retire_body_owner is not None:
                 params += (local_budget, retire_body_owner)
             process = spawn.Process(target=_worker, args=params)
             process.start()
