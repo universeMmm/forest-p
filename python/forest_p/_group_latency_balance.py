@@ -14,6 +14,7 @@ Rows = tuple[int, int, int, int]
 Times = tuple[float, float, float, float]
 CAPABILITY = "group_latency_balance_v1"
 CONTEXT_CAPABILITY = "group_latency_context_v2"
+MIXED_CAPABILITY = "group_latency_mixed_caps_v3"
 OBSERVATION = "group_latency_observation_v1"
 MAX_SHIFT = 192
 ROWS_PER_SHIFT_ROW = 40  # At most 2.5% of a batch moves between hosts.
@@ -75,6 +76,11 @@ class Observation:
     @property
     def residual_s(self):
         return max(0., self.pack_to_last_read_s + max(self.times_s[:2]) - max(self.times_s[2:]))
+
+
+@dataclass(frozen=True, slots=True)
+class MixedObservation(Observation):
+    cap: Rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,13 +151,13 @@ def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
                 ordinary_arrival_s=ordinary, chosen_arrival_s=best[0] if useful else ordinary)
 
 
-def _invalid_reason(observation, *, contextual=False):
+def _invalid_reason(observation, *, contextual=False, valid_rows=_rows):
     if (observation.full_raw is not True or not _integer(observation.raw_bytes, (64 << 20) + 1)
             or observation.raw_bytes > 128 << 20):
         return "unsupported_raw_layout"
     if observation.precedence is not False:
         return "another_policy_has_precedence"
-    if (not _rows(observation.counts, observation.cap) or type(observation.counts) is not tuple
+    if (not valid_rows(observation.counts, observation.cap) or type(observation.counts) is not tuple
             or type(observation.times_s) is not tuple or len(observation.times_s) != 4
             or any(not _duration(s) for s in observation.times_s)):
         return "invalid_compute_observation"
@@ -192,6 +198,8 @@ def negotiate(headers, offered):
     if offered is None or len(headers) != 4 or any(header.get(CAPABILITY) != offered for header in headers):
         return None
     if all(header.get(CONTEXT_CAPABILITY) == offered for header in headers):
+        if all(header.get(MIXED_CAPABILITY) == offered for header in headers):
+            return MIXED_CAPABILITY
         return CONTEXT_CAPABILITY
     return CAPABILITY
 
@@ -202,6 +210,8 @@ def make_policy(result, offered):
         return OnlinePolicy()
     if offered is not None and result.get(CONTEXT_CAPABILITY) == offered:
         return ContextualPolicy()
+    if offered is not None and result.get(MIXED_CAPABILITY) == offered:
+        return MixedContextualPolicy()
     return None
 
 
@@ -214,22 +224,27 @@ def encode_timing(phase, pack_to_last_read, manifest_wait, previous_ack_tail, es
     return [phase, pack_to_last_read, manifest_wait, previous_ack_tail, proof]
 
 
-def read_observation(phase, counts, times, caps, warm, raw_bytes, timing):
+def read_observation(phase, counts, times, caps, warm, raw_bytes, timing, *, mixed=False):
     if (type(timing) is not list or len(timing) != 5 or type(timing[0]) is not int or timing[0] != phase
             or type(warm) is not dict or type(caps) is not list or len(caps) != 4):
         return None
     _, wait, manifest, previous_ack, proof = timing
     cap = caps[0]
-    if (not _integer(cap, 1) or any(type(c) is not int or c != cap for c in caps)
-            or warm.get("caps") != caps or warm.get("cap") != cap):
+    if any(not _integer(c, 1) for c in caps) or warm.get("caps") != caps or warm.get("cap") != cap:
         return None
+    observation_type = Observation
+    if any(c != cap for c in caps):
+        if mixed is not True:
+            return None
+        cap = tuple(caps)
+        observation_type = MixedObservation
     receipt = None
     if proof is not None:
         if type(proof) is not list or len(proof) != 2:
             return None
         receipt = RawReceipt(proof[0], raw_bytes, proof[1])
-    return Observation(phase, tuple(counts), tuple(times), cap, warm.get("observed_length"),
-                       warm.get("next_length"), raw_bytes, wait, manifest, previous_ack, receipt)
+    return observation_type(phase, tuple(counts), tuple(times), cap, warm.get("observed_length"),
+                            warm.get("next_length"), raw_bytes, wait, manifest, previous_ack, receipt)
 
 
 class OnlinePolicy:
@@ -296,8 +311,14 @@ class OnlinePolicy:
 class ContextualPolicy:
     """Keep two comparable ACKed measurements for each of four exact shapes."""
 
+    mixed_caps = False
+    _observation_types = (Observation,)
+    _valid_rows = staticmethod(_rows)
+    _solve = staticmethod(solve)
+
     def __init__(self):
         self._last_phase = -1
+        self._observed_cap = None
         self._current = None
         self._histories = {}
         self._status = "collecting_observations"
@@ -305,14 +326,18 @@ class ContextualPolicy:
     def commit(self, observation, *, acknowledged):
         if acknowledged is not True:
             return "unacknowledged"
-        if (type(observation) is not Observation or not _integer(observation.phase)
+        if (type(observation) not in self._observation_types or not _integer(observation.phase)
                 or observation.phase <= self._last_phase):
             return "out_of_order_observation"
-        if observation.phase != self._last_phase + 1:
+        cap = observation.cap
+        cap_vector_changed = (self.mixed_caps and self._observed_cap is not None and cap != self._observed_cap
+                              and (type(cap) is tuple or type(self._observed_cap) is tuple))
+        if observation.phase != self._last_phase + 1 or cap_vector_changed:
             self._histories.clear()
         self._last_phase = observation.phase
+        self._observed_cap = cap
         self._current = None
-        reason = _invalid_reason(observation, contextual=True)
+        reason = _invalid_reason(observation, contextual=True, valid_rows=self._valid_rows)
         if reason is not None:
             if reason in ("manifest_wait_not_exposed", "no_positive_remote_residual"):
                 # Other shapes can still have exposed upload time when this curve is censored.
@@ -345,6 +370,7 @@ class ContextualPolicy:
         if not _integer(phase) or phase <= self._last_phase:
             return "out_of_order_observation"
         self._last_phase = phase
+        self._observed_cap = None
         self._current = None
         self._histories.clear()
         self._status = reason
@@ -361,7 +387,7 @@ class ContextualPolicy:
         if current.next_sequence_length is None:
             return Plan(base, "missing_target_forecast")
         total, cap, length, raw_bytes = current.context
-        if not _rows(base, cap) or sum(base) != total:
+        if not self._valid_rows(base, cap) or sum(base) != total:
             return Plan(base, "changed_target_batch")
         target = total, cap, current.next_sequence_length, raw_bytes
         history = self._histories.get(target, ())
@@ -377,6 +403,30 @@ class ContextualPolicy:
         residual = min(residuals)
         if length != current.next_sequence_length and max(residuals) > MAX_RESIDUAL_RATIO * residual:
             return Plan(base, "cross_context_residual_mismatch")
-        result = solve(base, latest.slopes, cap=cap, remote_residual_s=residual,
-                       ack_tail_s=max(older.ack_tail_s, latest.ack_tail_s, current.ack_tail_s))
+        result = self._solve(base, latest.slopes, cap=cap, remote_residual_s=residual,
+                             ack_tail_s=max(older.ack_tail_s, latest.ack_tail_s, current.ack_tail_s))
         return replace(result, source_phases=(older.phase, latest.phase), receipt_phase=current.receipt.phase)
+
+
+class MixedContextualPolicy(ContextualPolicy):
+    """Apply the contextual policy on the exact ordered per-rank cap grid."""
+
+    mixed_caps = True
+    _observation_types = (Observation, MixedObservation)
+
+    def __init__(self):
+        from . import _group_latency_mixed
+
+        super().__init__()
+        self._mixed = _group_latency_mixed
+
+    def _valid_rows(self, rows, cap):
+        if type(cap) is int:
+            return _rows(rows, cap)
+        return type(cap) is tuple and self._mixed.valid_rows(rows, cap)
+
+    def _solve(self, base, slopes, *, cap, remote_residual_s, ack_tail_s):
+        if type(cap) is int:
+            return solve(base, slopes, cap=cap, remote_residual_s=remote_residual_s, ack_tail_s=ack_tail_s)
+        return self._mixed.solve_mixed(base, slopes, caps=cap, remote_residual_s=remote_residual_s,
+                                       ack_tail_s=ack_tail_s)

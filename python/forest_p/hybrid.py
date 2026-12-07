@@ -741,6 +741,7 @@ class HybridTrainer:
                     if latency_offer is not None:
                         info[_group_latency_balance.CAPABILITY] = latency_offer
                         info[_group_latency_balance.CONTEXT_CAPABILITY] = latency_offer
+                        info[_group_latency_balance.MIXED_CAPABILITY] = latency_offer
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if exact_backend is not None:
@@ -1750,7 +1751,8 @@ class HybridTrainer:
                                 ordinary_dispatch):
         policy = self._group_latency
         observation = _group_latency_balance.read_observation(
-            phase, counts, record["times_s"], caps, warm, self._uplink_bytes, timing)
+            phase, counts, record["times_s"], caps, warm, self._uplink_bytes, timing,
+            mixed=isinstance(policy, _group_latency_balance.MixedContextualPolicy))
         warm_plan = self._pending_warm_allocation
         if (not ordinary_dispatch or self._pending_uplink is not None
                 or self._slow_probe_state.recovery is not None or challengers or record.get("changed_cpu_teams")):
