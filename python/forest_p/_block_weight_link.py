@@ -76,7 +76,7 @@ class Endpoint:
                 or previous[0] != frame.get("base_phase") or len(previous[1]) != size
                 or (previous[2] or _hash(previous[1])) != frame.get("base")):
             raise ValueError("Block weight frame or acknowledged predecessor mismatch")
-        return self.backend.decoder(previous[1], count, frame.get("sha256"))
+        return self.backend.decoder(previous[1], count, frame.get("sha256"), owned=True)
 
     def _match(self, step, offered):
         sent = self.sent

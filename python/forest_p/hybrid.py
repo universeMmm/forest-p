@@ -1033,13 +1033,26 @@ class HybridTrainer:
         return _tensor_bytes(self.torch.cat([t.detach().resolve_conj().resolve_neg().reshape(-1)
                                               .contiguous().view(self.torch.uint8) for t in self._state]))
 
+    def _can_apply_owned_weights(self, data):
+        if type(data) is not _block_weight._OwnedWeights or self.device.type != "cpu":
+            return False
+        torch = self.torch
+        native = getattr(torch, "_C", None)
+        function_mode = getattr(native, "_is_torch_function_mode_enabled", None)
+        dispatch_depth = getattr(native, "_len_torch_dispatch_stack", None)
+        # User dispatch code must not be passed an alias of a retained weight basis.
+        if function_mode is None or dispatch_depth is None or function_mode() or dispatch_depth():
+            return False
+        return all(type(t) in (torch.Tensor, torch.nn.Parameter) and "copy_" not in vars(t) for t in self._state)
+
     def _load(self, data):
         torch = self.torch
         if len(data) != sum(t.numel() * t.element_size() for t in self._state):
             raise ValueError("Unexpected hybrid model byte count")
         if not data:
             return
-        buf = torch.frombuffer(bytearray(data), dtype=torch.uint8).to(self.device)
+        storage = data if self._can_apply_owned_weights(data) else bytearray(data)
+        buf = torch.frombuffer(storage, dtype=torch.uint8).to(self.device)
         offset = 0
         with torch.no_grad():
             for t in self._state:

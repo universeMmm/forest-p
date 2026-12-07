@@ -70,10 +70,16 @@ class _Encoder:
         return bytes(packet[:_LENGTH.size + body_length])
 
 
+class _OwnedWeights(bytearray):
+    """A verified receiver buffer, held privately until the next application ACK."""
+
+    __slots__ = ()
+
+
 class _Decoder:
-    def __init__(self, codec, before, encoded_bytes, expected_hex):
-        if type(before) is not bytes:
-            raise ValueError("Expected an immutable weight predecessor")
+    def __init__(self, codec, before, encoded_bytes, expected_hex, *, owned=False):
+        if type(before) not in (bytes, _OwnedWeights):
+            raise ValueError("Unexpected weight predecessor buffer")
         size = len(before)
         blocks = _block_count(size)
         if type(encoded_bytes) is not int or not (1 + _LENGTH.size) * blocks <= encoded_bytes <= max_wire_bytes(size):
@@ -84,8 +90,9 @@ class _Decoder:
         if len(self._digest) != sha256().digest_size:
             raise ValueError("Invalid weight SHA-256")
         self._codec = codec
-        self._before = memoryview(before)
-        self._output = memoryview(bytearray(size))
+        self._before = memoryview(before).toreadonly()
+        self._owned = owned
+        self._output = memoryview(_OwnedWeights(size) if owned else bytearray(size))
         capacity = min(BLOCK_BYTES, size)
         self._packet = memoryview(bytearray(capacity + _LENGTH.size))
         self._planes = memoryview(bytearray(capacity))
@@ -108,6 +115,8 @@ class _Decoder:
         self._codec._planes.word_delta_merge_into(self._before[self._offset:end], self._planes[:span], out)
 
     def feed(self, data):
+        if self._output is None:
+            raise ValueError("Weight decoder already finished")
         with memoryview(data).cast("B") as source:
             if len(source) > self._wire_left:
                 raise ValueError("Blockwise weight exceeds its declared encoded length")
@@ -137,11 +146,18 @@ class _Decoder:
                 self._target = _LENGTH.size
 
     def finish(self):
+        if self._output is None:
+            raise ValueError("Weight decoder already finished")
         if self._wire_left or self._filled or self._offset != len(self._output):
             raise ValueError("Truncated blockwise weight frame")
         if sha256(self._output).digest() != self._digest:
             raise ValueError("Reconstructed weight digest mismatch")
-        return bytes(self._output)
+        if not self._owned:
+            return bytes(self._output)
+        result = self._output.obj
+        self._output.release()
+        self._output = None
+        return result
 
 
 class _Codec:
@@ -155,8 +171,8 @@ class _Codec:
     def encode_block(self, before, current, offset):
         return self.encoder(before, current).encode_block(offset)
 
-    def decoder(self, before, encoded_bytes, expected_hex):
-        return _Decoder(self, before, encoded_bytes, expected_hex)
+    def decoder(self, before, encoded_bytes, expected_hex, *, owned=False):
+        return _Decoder(self, before, encoded_bytes, expected_hex, owned=owned)
 
 
 @cache
