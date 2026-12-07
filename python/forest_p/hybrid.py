@@ -21,6 +21,7 @@ from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispa
 from . import _exact_group_gradient, _stream_gradient, _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
+from ._group_weight_prefetch import GroupWeightPrefetch, MAX_WINDOW_CHUNKS as _MAX_WEIGHT_WINDOW_CHUNKS
 from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
 from ._receiver_budget import Read as _ReceiverRead, ReceiverBudget
@@ -33,6 +34,7 @@ from . import _block_weight, _block_weight_link, _block_weight_policy, _quantize
 
 
 _CHUNK = 1024 * 1024
+_WEIGHT_WINDOW_CHUNKS = 4
 _MAX_INLINE_VALUE = 4 * 1024 * 1024  # Entire Store value, including the tag and JSON.
 _MAX_PAIR_SLOT_BYTES = 16 * _CHUNK
 _PAIR_SLOT = "pair_slot_v1"
@@ -318,7 +320,8 @@ def _frame_header(data):
     return json.loads(data[4:end]), end
 
 
-def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False):
+def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False, weight_prefetch=None,
+                       weight_window_chunks=_WEIGHT_WINDOW_CHUNKS):
     seconds = 0.
     body_bytes = 0
     rice = isinstance(link, _rice_weight.RiceWeightLink)
@@ -341,28 +344,38 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
         seconds += time.perf_counter() - begin
         return checked(index, chunk)
 
-    def remaining():
+    def window_keys(start, stop):
+        return [f"{key}/{index}" for index in range(start, stop)]
+
+    def remaining(ahead=None, width=_WEIGHT_WINDOW_CHUNKS):
         nonlocal seconds, batch_chunks
-        for start in range(1, count, 4):
-            stop = min(start + 4, count)
-            if batch_chunks and stop - start > 1:
-                keys = [f"{key}/{index}" for index in range(start, stop)]
+        for start in range(1, count, width):
+            stop = min(start + width, count)
+            window = ahead.take() if ahead is not None else None
+            if window is None and batch_chunks and stop - start > 1:
                 begin = time.perf_counter()
                 try:
-                    values = store.multi_get(keys)
+                    values = store.multi_get(window_keys(start, stop))
                 except NotImplementedError:
                     batch_chunks = False
                 else:
-                    seconds += time.perf_counter() - begin
-                    if len(values) != len(keys):
-                        raise ValueError("Incomplete hybrid Store chunk window")
-                    for index, chunk in enumerate(values, start):
-                        yield checked(index, chunk)
-                    # Drop the previous bounded window before allocating the next one.
-                    del values
-                    continue
+                    window = (values, time.perf_counter() - begin)
+            if window is None:
+                for index in range(start, stop):
+                    yield fetch(index)
+                continue
+            values, elapsed = window
+            del window
+            seconds += elapsed
+            if len(values) != stop - start:
+                raise ValueError("Incomplete hybrid Store chunk window")
             for index in range(start, stop):
-                yield fetch(index)
+                checked(index, values[index - start])
+            if ahead is not None and stop < count:
+                ahead.start(window_keys(stop, min(stop + width, count)))
+            yield from values
+            # Drop the current window before consuming its one pending successor.
+            del values
 
     first = fetch(0)
     complete_header = len(first) >= 4 and struct.unpack_from("<I", first)[0] <= len(first) - 4
@@ -377,7 +390,8 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
                 rice_bounds = end + minimum, end + maximum
                 if count * _CHUNK < rice_bounds[0] or (count - 1) * _CHUNK >= rice_bounds[1]:
                     raise ValueError("Invalid multipart Rice chunk count")
-            if weight_link and isinstance(frame, dict) and frame.get("mode") == _block_weight.MODE:
+            block = weight_link and isinstance(frame, dict) and frame.get("mode") == _block_weight.MODE
+            if block:
                 encoded = frame.get("encoded_bytes")
                 if (type(encoded) is not int or not 0 < encoded < size
                         or count != (end + encoded + _CHUNK - 1) // _CHUNK):
@@ -385,13 +399,28 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False)
             started = time.perf_counter()
             decoder = link.stream(phase, frame, size)
             if decoder is not None:
-                piece = memoryview(first)[end:]
-                decoder.feed(piece)
                 decode_s = time.perf_counter() - started
-                for piece in remaining():
+                block_batched = block and batch_chunks
+                ahead = weight_prefetch if block_batched else None
+                width = weight_window_chunks if block_batched else _WEIGHT_WINDOW_CHUNKS
+                if type(width) is not int or not 1 <= width <= _MAX_WEIGHT_WINDOW_CHUNKS:
+                    raise ValueError("Invalid grouped weight receive window")
+                try:
+                    if ahead is not None:
+                        ahead.start(window_keys(1, min(1 + width, count)))
                     started = time.perf_counter()
-                    decoder.feed(piece)
+                    decoder.feed(memoryview(first)[end:])
                     decode_s += time.perf_counter() - started
+                    del first
+                    for piece in remaining(ahead, width):
+                        started = time.perf_counter()
+                        decoder.feed(piece)
+                        decode_s += time.perf_counter() - started
+                        del piece
+                finally:
+                    # A pending native read must finish before this connection can send ACKs.
+                    if ahead is not None:
+                        ahead.drain()
                 link.observed_download(body_bytes, seconds, phase)
                 started = time.perf_counter()
                 weights = decoder.finish()
@@ -461,7 +490,8 @@ def _get_gradient_chunks(store, key, count, gradient_clock=None, *, prefetched=F
 
 
 def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weight_chunks=False,
-         batch_gradient_chunks=0, gradient_clock=None, strict_gradient_bound=False, manifest=None):
+         batch_gradient_chunks=0, gradient_clock=None, strict_gradient_bound=False, manifest=None,
+         weight_prefetch=None, weight_window_chunks=_WEIGHT_WINDOW_CHUNKS):
     manifest_requested = time.perf_counter() if strict_gradient_bound and gradient_clock is not None else None
     data = store.get(key) if manifest is None else manifest
     if data[:1] == b"I":
@@ -477,7 +507,8 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
             if not 2 <= count <= maximum_count:
                 raise ValueError("Invalid multipart weight manifest count")
         if weight_size is not None and count >= 2:
-            return _get_weight_chunks(store, key, count, download, phase, weight_size, batch_weight_chunks)
+            return _get_weight_chunks(store, key, count, download, phase, weight_size, batch_weight_chunks,
+                                      weight_prefetch, weight_window_chunks)
         start = time.perf_counter() if download is not None else None
         if 1 < count <= batch_gradient_chunks:
             data = b"".join(_get_gradient_chunks(store, key, count, gradient_clock, prefetched=strict_gradient_bound))
@@ -574,6 +605,7 @@ class HybridTrainer:
         self._exact_fast_writer = None
         self._batch_gradient_chunks = 0
         self._gradient_prefetch = None
+        self._weight_prefetch = None
         self._retire_body_owner = self._retire_bodies = None
         self._retire_controls = False
         self._uplink_bytes = 0
@@ -1001,6 +1033,10 @@ class HybridTrainer:
                                                                       dual=len(self._groups) == 3)
         self._batch_weight_chunks = (rank != 0 and self._weight_link is not None
                                      and _native_tcp_connection(store, self.torch.distributed))
+        self._weight_window_chunks = _WEIGHT_WINDOW_CHUNKS
+        if host_block_weights and self._batch_weight_chunks:
+            self._weight_window_chunks = _MAX_WEIGHT_WINDOW_CHUNKS
+            self._weight_prefetch = GroupWeightPrefetch(store)
         self._observe_root_publication = (rank == 0 and self._retire_body_owner is not None and not host_block_weights
                                           and self._weight_link is not None
                                           and _native_tcp_connection(store, self.torch.distributed))
@@ -1035,6 +1071,7 @@ class HybridTrainer:
         self._failed = True
         error = None
         for cleanup in (self._gradient_prefetch.close if self._gradient_prefetch is not None else None,
+                        self._weight_prefetch.close if self._weight_prefetch is not None else None,
                         self._weight_link.close if self._weight_link is not None else None,
                         self._local.close if self._local is not None else None,
                         self._pair.close if self._pair is not None else None,
@@ -2157,7 +2194,8 @@ class HybridTrainer:
                             size = sum(t.numel() * t.element_size() for t in self._state)
                             meta, weights, result_count = _get(
                                 self.store, result_key, link, phase, weight_size=size,
-                                batch_weight_chunks=self._batch_weight_chunks)
+                                batch_weight_chunks=self._batch_weight_chunks, weight_prefetch=self._weight_prefetch,
+                                weight_window_chunks=self._weight_window_chunks)
                         if owner is not None and "error" not in meta:
                             retire_counts = meta.pop("retire_counts", None)
                             if self.rank == owner and retire_counts is not None:
