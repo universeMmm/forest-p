@@ -1,4 +1,5 @@
 """Adaptive, lossless weight transfer between representatives of different hosts."""
+from functools import cache
 import hashlib
 import math
 import time
@@ -42,6 +43,15 @@ def _optional_numpy():
     return numpy
 
 
+@cache
+def _optional_weight_scatter():
+    try:
+        from ._exact_gradient_planes import xor_plane_into
+    except (ImportError, OSError):
+        return None
+    return xor_plane_into
+
+
 def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -57,6 +67,7 @@ class _DeltaDecoder:
 
     def __init__(self, np, before, size, checksum):
         self.np = np
+        self.scatter = _optional_weight_scatter() if np is None else None
         self.base = np.frombuffer(before, np.uint8) if np is not None else before
         self.output = bytearray(size)
         self.view = np.frombuffer(self.output, np.uint8) if np is not None else None
@@ -95,6 +106,8 @@ class _DeltaDecoder:
                 portion = source[used:used + count]
                 if self.np is not None:
                     self.np.bitwise_xor(portion, self.base[target], out=self.view[target])
+                elif self.scatter is not None:
+                    self.scatter(portion, self.base, self.output, offset)
                 else:
                     # Python's big integer operations and strided byte copies
                     # process a bounded plane slice without a per-byte loop.

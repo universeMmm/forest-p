@@ -119,9 +119,41 @@ static PyObject *merge_into(PyObject *module, PyObject *args) {
     Py_RETURN_NONE;
 }
 
+static PyObject *xor_plane_into(PyObject *module, PyObject *args) {
+    Py_buffer delta, before, output;
+    Py_ssize_t offset;
+    (void)module;
+    if (!PyArg_ParseTuple(args, "y*y*w*n:xor_plane_into", &delta, &before, &output, &offset))
+        return NULL;
+
+    int valid = before.len == output.len && output.len > 0 && output.len % 4 == 0 &&
+        offset >= 0 && offset < output.len && delta.len > 0 &&
+        delta.len - 1 <= (output.len - 1 - offset) / 4 &&
+        !overlaps(&delta, &output) && !overlaps(&before, &output);
+    if (valid) {
+        const uint8_t *plane = delta.buf;
+        const uint8_t *base = before.buf;
+        uint8_t *destination = output.buf;
+        /* Keep the GIL while writing to a caller-owned mutable buffer. */
+        for (Py_ssize_t index = 0; index < delta.len; ++index) {
+            const Py_ssize_t position = offset + 4 * index;
+            destination[position] = (uint8_t)(base[position] ^ plane[index]);
+        }
+    } else {
+        PyErr_SetString(PyExc_ValueError, "Invalid or overlapping weight-plane buffers");
+    }
+
+    PyBuffer_Release(&output);
+    PyBuffer_Release(&before);
+    PyBuffer_Release(&delta);
+    if (!valid) return NULL;
+    Py_RETURN_NONE;
+}
+
 static PyMethodDef methods[] = {
     {"split_into", split_into, METH_VARARGS, "Split raw FP32 bytes into disjoint writable planes."},
     {"merge_into", merge_into, METH_VARARGS, "Restore raw FP32 bytes into a disjoint writable buffer."},
+    {"xor_plane_into", xor_plane_into, METH_VARARGS, "Apply a weight byte-plane slice to a disjoint writable buffer."},
     {NULL, NULL, 0, NULL}
 };
 
