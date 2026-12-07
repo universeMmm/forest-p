@@ -18,7 +18,7 @@ import warnings
 from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
-from . import _exact_group_gradient, _stream_gradient, _wide_gradient, _wide_uplink
+from . import _exact_group_gradient, _host_initial_state, _stream_gradient, _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_weight_prefetch import GroupWeightPrefetch, MAX_WINDOW_CHUNKS as _MAX_WEIGHT_WINDOW_CHUNKS
@@ -660,9 +660,10 @@ class HybridTrainer:
             and nodes[0] == nodes[1]))
         pair_sizes = None
         host_block_offer = None
+        shared_init_offer = None
 
         def describe():
-            nonlocal pair_sizes, host_block_offer
+            nonlocal pair_sizes, host_block_offer, shared_init_offer
             if self.device.type not in ("cpu", "cuda", "mps"):
                 raise ValueError("Hybrid training requires a CPU, MPS or CUDA device")
             if rank == 0 and (optimizer is None or not set(self._parameter_ids).issuperset(
@@ -711,6 +712,9 @@ class HybridTrainer:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
                 info["group_fallback"] = 1
+                shared_init_offer = _host_initial_state.offer(nodes, layout_id, state_bytes, _CHUNK)
+                if shared_init_offer is not None:
+                    info[_host_initial_state.CAPABILITY] = shared_init_offer
                 if protected_pair and _host_signal.available():
                     try:
                         timeout = store.timeout
@@ -831,6 +835,8 @@ class HybridTrainer:
                           and all(h.get(_HOST_BLOCK_WEIGHT) == host_block_offer for h, _ in messages))
             host_initial_block = host_block and all(
                 h.get(_HOST_INITIAL_BLOCK_WEIGHT) == host_block_offer for h, _ in messages)
+            shared_init = compatible and ack_protocol == 1 and shared_init_offer is not None and all(
+                h.get(_host_initial_state.CAPABILITY) == shared_init_offer for h, _ in messages)
             wide = root_pair_weights and wide_offer is not None and all(
                 h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages)
             wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
@@ -877,6 +883,7 @@ class HybridTrainer:
                         **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
                         **({_HOST_BLOCK_WEIGHT: host_block_offer} if host_block else {}),
                         **({_HOST_INITIAL_BLOCK_WEIGHT: host_block_offer} if host_initial_block else {}),
+                        **({_host_initial_state.CAPABILITY: shared_init_offer} if shared_init else {}),
                         **({_wide_uplink.CAPABILITY: wide_offer} if wide else {}),
                         **({_wide_uplink.HANDOFF: layout_id} if wide_handoff else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
@@ -945,11 +952,8 @@ class HybridTrainer:
             root_pair = root_pair_offer is not None and meta.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer
             root_pair_weights = (root_pair_weight_offer is not None
                                  and meta.get(_ROOT_PAIR_EXACT_WEIGHT) == root_pair_weight_offer)
-            self._groups, self._local = _discover_host_memory(
-                store, self.prefix, rank, world_size, weight_bytes, grad_bytes,
-                group_fallback=meta.get("group_fallback", False),
-                **({"allow_root_pair": True} if root_pair else {}),
-                **({"verified_root_pair": True} if root_pair_weights else {}))
+            if _host_initial_state.CAPABILITY not in meta:
+                self._prepare_initial_slots(meta, root_pair=root_pair, root_pair_weights=root_pair_weights)
             if self._groups is not None:
                 self._root_pair_exact_weights = root_pair_weights and self._groups == uplink_groups
                 host_block_weights = (host_block_offer is not None and meta.get(_HOST_BLOCK_WEIGHT) == host_block_offer
@@ -1000,7 +1004,8 @@ class HybridTrainer:
                             if rank == 0:
                                 self._weight_link.arm_initial(init_weights)
                             elif initial_block_sample is not None:
-                                rate = initial_block_sample.grouped_rate(weight_bytes, len(self._members))
+                                readers = 1 if _host_initial_state.CAPABILITY in meta else len(self._members)
+                                rate = initial_block_sample.grouped_rate(weight_bytes, readers)
                                 if rate is not None:
                                     self._weight_link.arm_initial(init_weights, rate_Bps=rate)
                     elif self._block8_active:
@@ -1165,12 +1170,35 @@ class HybridTrainer:
             if status != self._ack_success:
                 raise RuntimeError(status.decode(errors="replace") or "Unexpected empty hybrid acknowledgement")
 
+    def _prepare_initial_slots(self, meta, *, root_pair=False, root_pair_weights=False):
+        weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
+        grad_bytes = sum(p.numel() * 4 for p in self.model.parameters() if p.is_floating_point())
+        self._groups, self._local = _discover_host_memory(
+            self.store, self.prefix, self.rank, self.world_size, weight_bytes, grad_bytes,
+            group_fallback=meta.get("group_fallback", False),
+            **({"allow_root_pair": True} if root_pair else {}),
+            **({"verified_root_pair": True} if root_pair_weights else {}))
+
+    def _read_initial_state(self, key):
+        sample = self._initial_block_sample
+        if sample is not None:
+            limit = 1 + (sample.limit + _CHUNK - 1) // _CHUNK
+            meta, data, _ = _get(self.store, key, sample, "init", batch_gradient_chunks=limit, gradient_clock=[])
+        elif self._startup_sample is not None:
+            meta, data, _ = _get(self.store, key, self._startup_sample, "init")
+        else:
+            meta, data, _ = _get(self.store, key)
+        return meta, data
+
     def _exchange(self, phase, local, combine):
         """Each rank posts exactly once, including errors. Only retire a reply after every reader has applied it."""
         if self._groups is not None:
             return self._exchange_grouped(phase, local)
         base = f"{self.prefix}/{phase}"
         result_key = base + "/result"
+        initial = phase == "init"
+        state_key = base + "/state" if initial else None
+        state_chunks = None
         keys = [f"{base}/ack{i}" for i in range(1, self.world_size)]
         step = phase.isdecimal()
         put = self._flat_put if step else _put
@@ -1184,24 +1212,28 @@ class HybridTrainer:
                 if pair is not None:
                     mine = _pair_frame(pair, *mine)
                 put(self.store, f"{base}/rank{self.rank}", *mine)
-                init_sample = self._startup_sample if phase == "init" else None
-                initial_block_sample = self._initial_block_sample if phase == "init" else None
-                if initial_block_sample is not None:
-                    limit = 1 + (initial_block_sample.limit + _CHUNK - 1) // _CHUNK
-                    meta, data, _ = _get(self.store, result_key, initial_block_sample, phase,
-                                         batch_gradient_chunks=limit, gradient_clock=[])
-                elif init_sample is not None:
-                    meta, data, _ = _get(self.store, result_key, init_sample, phase)
+                if initial:
+                    meta, data = self._read_initial_state(result_key)
                 else:
                     meta, data, _ = _get(self.store, result_key)
                 status = self._ack_success
+                shared_init = initial and _host_initial_state.CAPABILITY in meta
+                if shared_init:
+                    self._prepare_initial_slots(meta)
+                    body, data = _host_initial_state.receive(self, base, lambda: self._read_initial_state(state_key))
+                    if "error" in body:
+                        status = body["error"].encode()
                 try:
-                    if "error" not in meta:
+                    if "error" not in meta and status == self._ack_success:
                         if pair is not None:
                             data = _pair_payload(pair, meta, data, 0)
                         self._load(data)
                 except Exception as exc:
                     status = f"rank {self.rank} could not apply weights: {exc}".encode()
+                finally:
+                    if shared_init and type(data) is memoryview:
+                        data.release()
+                        data = b""
                 self.store.set(keys[self.rank - 1], status)
             else:
                 messages = [mine]
@@ -1223,7 +1255,16 @@ class HybridTrainer:
                 if self.world_size > 1:
                     if pair is not None:
                         meta, data = _pair_frame(pair, meta, data)
-                    chunks = put(self.store, result_key, meta, data)
+                    if initial and _host_initial_state.CAPABILITY in meta:
+                        try:
+                            state_chunks = put(self.store, state_key, {}, data)
+                        except Exception as exc:
+                            meta, data = dict(error=f"rank 0 could not publish initial weights: {exc}"), b""
+                    chunks = put(self.store, result_key, meta, b"" if state_chunks is not None else data)
+                    if state_chunks is not None:
+                        self._prepare_initial_slots(meta)
+                        if self._groups is not None and len(self._groups[0]) > 1:
+                            self._publish_local(_host_initial_state.local_result_key(base, 0), {}, data)
             if keys:
                 if self.world_size == 2:
                     statuses = [status if self.rank else self.store.get(keys[0])]
@@ -1238,22 +1279,28 @@ class HybridTrainer:
                         for key in seen:
                             self.store.delete_key(key)
                 if not self.rank:
+                    if state_chunks is not None:
+                        if self._groups is not None:
+                            for group in self._groups:
+                                if len(group) > 1:
+                                    self.store.delete_key(_host_initial_state.local_result_key(base, group[0]))
+                        _delete(self.store, state_key, state_chunks)
                     _delete(self.store, result_key, chunks)
                     for key in keys:
                         self.store.delete_key(key)
                 self._check_acks(statuses)
             if "error" in meta:
                 raise RuntimeError(meta["error"])
-            if phase == "init":
+            if initial:
                 small_constructor = self._startup_sample is not None and _STARTUP_CODEC in meta
                 grouped_constructor = (_HOST_INITIAL_BLOCK_WEIGHT in meta
                                        and (self.rank == 0 or self._initial_block_sample is not None))
-                if small_constructor or grouped_constructor:
+                if data and (small_constructor or grouped_constructor):
                     self._startup_init_weights = data
             return meta
         except BaseException:
             self._failed = True
-            if pair is not None:
+            if pair is not None or initial and self._local is not None:
                 with suppress(BaseException):
                     self.close()
             raise
