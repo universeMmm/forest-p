@@ -664,6 +664,7 @@ class HybridTrainer:
                 info[_warm_allocation.MIXED_CAPS] = 1
                 info[_warm_allocation.CAP_AGNOSTIC] = True
                 info[_warm_allocation.GROUP_PACED] = True
+                info[_warm_allocation.UPLINK_FIRST] = True
                 if self._warm_tail is not None:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
@@ -825,6 +826,8 @@ class HybridTrainer:
                             h.get(_warm_allocation.CAP_AGNOSTIC) is True for h, _ in messages) else {}),
                         **({_warm_allocation.GROUP_PACED: True} if warm_rank == 0 and _warm_allocation.group_paced(
                             [h for h, _ in messages]) else {}),
+                        **({_warm_allocation.UPLINK_FIRST: True} if warm_rank is not None and uplink and all(
+                            h.get(_warm_allocation.UPLINK_FIRST) is True for h, _ in messages) else {}),
                         cold_fill_tail=cold and align and local and all(h.get("cold_fill_tail") == 1 for h, _ in messages),
                         group_fallback=compatible and all(h.get("group_fallback") == 1 for h, _ in messages),
                         cold_cpu=kinds.index("cpu") if cold and local else None, weight_peers=weight_peers), (
@@ -848,6 +851,7 @@ class HybridTrainer:
         self._warm_allocation_mixed_caps = meta.get(_warm_allocation.MIXED_CAPS) == 1
         self._warm_allocation_cap_agnostic = meta.get(_warm_allocation.CAP_AGNOSTIC) is True
         self._warm_allocation_group_paced = meta.get(_warm_allocation.GROUP_PACED) is True
+        self._warm_allocation_uplink_first = meta.get(_warm_allocation.UPLINK_FIRST) is True
         self._warm_allocation_history = WarmTailPlanner() if self._warm_allocation_rank is not None else None
         self._pending_warm_allocation = None
         self._watch_cpu_threads = self.device.type == "cpu" and multinode and meta.get("cpu_rate_v1") == layout_id
@@ -1495,16 +1499,10 @@ class HybridTrainer:
         self._pending_uplink = None
         self._pending_warm_allocation = None
         mixed_caps = warm.get("caps") if warm is not None else None
-        if ordinary_dispatch and mixed_caps is None and warm is not None and warm["next_length"] is not None:
-            length, cap = warm["next_length"], warm["cap"]
-            replacement = _warm_allocation.choose(next_counts, cap, self._warm_allocation_history.known_widths(length),
-                                                  warm_rank)
-            if replacement is not None:
-                required_cap = None if self._warm_allocation_cap_agnostic else cap
-                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, required_cap,
-                                                                         replacement)
-                record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=cap)
-                next_counts = list(replacement)
+        warm_ready = ordinary_dispatch and warm is not None and warm["next_length"] is not None
+        warm_first = warm_ready and mixed_caps is None and not self._warm_allocation_uplink_first
+        if warm_first:
+            next_counts = self._schedule_warm_allocation(index + 1, global_samples, next_counts, warm, record)
         if uplink is not None:
             delays, early_group, *tail = uplink
             common_tail = tail[0] if tail else 0.
@@ -1527,13 +1525,13 @@ class HybridTrainer:
                             next_counts = rounded
                     if handoff:
                         shape_plan = sequence_length, tuple(before)
-                    elif (shape_plan is None and mixed_caps is not None and self._warm_allocation_group_paced
-                            and tuple(mixed_caps) == tuple(caps)):
+                    elif (shape_plan is None and warm_ready and self._can_warm_group_uplink(warm, caps)):
                         length = warm["next_length"]
                         known = self._warm_allocation_history.known_widths(length)
                         shifted = _warm_allocation.choose_mixed(next_counts, caps, known, warm_rank,
                                                                 peer_ranks=self._groups[0])
-                        if shifted is not None:
+                        if shifted is not None and (mixed_caps is not None or self._warm_preserves_uplink(
+                                before, next_counts, shifted, caps, delays)):
                             shape_plan = (length, tuple(next_counts))
                             next_counts = list(shifted)
                             warm_paced = True
@@ -1551,16 +1549,8 @@ class HybridTrainer:
                     record["uplink_dispatch"]["cap_tail"] = dict(length=shape_plan[0], original=list(shape_plan[1]))
                     if warm_paced:
                         record["uplink_dispatch"]["cap_tail"]["warm_m5_widths"] = True
-        if ordinary_dispatch and mixed_caps is not None and self._pending_uplink is None:
-            length = warm["next_length"]
-            known = self._warm_allocation_history.known_widths(length)
-            replacement = _warm_allocation.choose_mixed(next_counts, mixed_caps, known, warm_rank)
-            if replacement is not None:
-                self._pending_warm_allocation = _warm_allocation.Pending(index + 1, global_samples, length, None,
-                                                                         replacement)
-                record["warm_allocation"] = dict(ordinary=next_counts, sequence_length=length, cap=warm["cap"],
-                                                 caps=mixed_caps)
-                next_counts = list(replacement)
+        if warm_ready and not warm_first and self._pending_uplink is None:
+            next_counts = self._schedule_warm_allocation(index + 1, global_samples, next_counts, warm, record)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
@@ -1568,6 +1558,40 @@ class HybridTrainer:
             routing.commit(*route_observation)
         self._history.append(record)
         return record
+
+    def _schedule_warm_allocation(self, phase, total, counts, warm, record):
+        length, cap = warm["next_length"], warm["cap"]
+        caps = warm.get("caps")
+        known = self._warm_allocation_history.known_widths(length)
+        rank = self._warm_allocation_rank
+        metadata = dict(ordinary=counts, sequence_length=length, cap=cap)
+        if caps is None:
+            replacement = _warm_allocation.choose(counts, cap, known, rank)
+        else:
+            replacement = _warm_allocation.choose_mixed(counts, caps, known, rank)
+            metadata["caps"] = caps
+        if replacement is None:
+            return counts
+        required_cap = cap if caps is None and not self._warm_allocation_cap_agnostic else None
+        self._pending_warm_allocation = _warm_allocation.Pending(phase, total, length, required_cap, replacement)
+        record["warm_allocation"] = metadata
+        return list(replacement)
+
+    def _can_warm_group_uplink(self, warm, caps):
+        mixed = warm.get("caps")
+        if mixed is not None:
+            return self._warm_allocation_group_paced and tuple(mixed) == tuple(caps)
+        # An equal-cap warm tweak can move rows only inside the M5 root group.
+        return (self._warm_allocation_uplink_first and self._warm_allocation_rank in self._groups[0]
+                and all(cap == warm["cap"] for cap in caps))
+
+    def _warm_preserves_uplink(self, ordinary, planned, warmed, caps, delays):
+        if any(count < min(base, cap) for count, base, cap in zip(warmed, ordinary, caps, strict=True)):
+            return False
+        deadline = max(delay + max(planned[rank] / self._rates[rank] for rank in lanes)
+                       for lanes, delay in zip(self._groups, delays, strict=True))
+        # The other groups retain their sample counts and their uplink times.
+        return max(warmed[rank] / self._rates[rank] for rank in self._groups[0]) <= deadline
 
     def _collect_warm_allocation(self, offers, counts):
         pending = self._pending_warm_allocation is not None

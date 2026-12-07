@@ -9,6 +9,7 @@ M5_CAPABILITY = "warm_allocation_m5"
 MIXED_CAPS = "warm_allocation_mixed_caps_v1"
 CAP_AGNOSTIC = "warm_allocation_cap_agnostic_v1"
 GROUP_PACED = "warm_allocation_group_paced_v1"
+UPLINK_FIRST = "warm_allocation_uplink_first_v1"
 _V1_RANKS = 3
 _RADIUS = 4
 
