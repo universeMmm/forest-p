@@ -10,6 +10,8 @@ MIXED_CAPS = "warm_allocation_mixed_caps_v1"
 CAP_AGNOSTIC = "warm_allocation_cap_agnostic_v1"
 GROUP_PACED = "warm_allocation_group_paced_v1"
 UPLINK_FIRST = "warm_allocation_uplink_first_v1"
+GROUP_BOUNDS = "warm_allocation_group_bounds_v1"
+COLD_TAIL_COST = "warm_allocation_cold_tail_cost_v1"
 _V1_RANKS = 3
 _RADIUS = 4
 
@@ -192,7 +194,7 @@ def choose(counts, cap, known, mps_rank):
     return tuple(selected)
 
 
-def choose_mixed(counts, caps, known, mps_rank, *, peer_ranks=None):
+def choose_mixed(counts, caps, known, mps_rank, *, peer_ranks=None, bounds=None):
     """Move at most four rows while keeping every peer's callback count bounded."""
     counts = _counts(counts)
     _rank(mps_rank, len(counts))
@@ -206,17 +208,22 @@ def choose_mixed(counts, caps, known, mps_rank, *, peer_ranks=None):
         return None
     waves = tuple(_waves(count, cap) for count, cap in zip(counts, caps))
     peers = [i for i in (range(len(counts)) if peer_ranks is None else peer_ranks) if i != mps_rank]
+    limits = [(1, waves[i] * caps[i]) for i in range(len(counts))]
+    if bounds is not None:
+        for rank, (lower, upper) in bounds.items():
+            limits[rank] = (lower, min(upper, limits[rank][1]))
+    gpu_lower, gpu_upper = limits[mps_rank]
     for distance in range(1, _RADIUS + 1):
         for direction in (-1, 1):
             rows = gpu + direction * distance
-            if rows <= 0 or _waves(rows, cap) != waves[mps_rank] or not _all_known(rows, cap, known):
+            if not gpu_lower <= rows <= gpu_upper or _waves(rows, cap) != waves[mps_rank] or not _all_known(rows, cap, known):
                 continue
-            limits = {i: (waves[i] * caps[i] - counts[i] if direction < 0 else counts[i] - 1) for i in peers}
-            if sum(limits.values()) < distance:
+            room = {i: (limits[i][1] - counts[i] if direction < 0 else counts[i] - limits[i][0]) for i in peers}
+            if sum(room.values()) < distance:
                 continue
             moves = {i: 0 for i in peers}
             for _ in range(distance):
-                rank = min((i for i in peers if moves[i] < limits[i]),
+                rank = min((i for i in peers if moves[i] < room[i]),
                            key=lambda i: ((moves[i] + 1) / counts[i], i))
                 moves[rank] += 1
             changed = list(counts)
@@ -225,6 +232,70 @@ def choose_mixed(counts, caps, known, mps_rank, *, peer_ranks=None):
                 changed[i] -= direction * moves[i]
             return tuple(changed)
     return None
+
+
+class ColdTailCost:
+    """Estimate part of a first-use M5 tail cost from comparable committed passes."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._previous = self._credit = None
+
+    def observe(self, phase, length, widths, caps, counts, times, rank, known):
+        previous, self._previous = self._previous, None
+        if not caps or any(not cap or not count or seconds <= 0
+                           for cap, count, seconds in zip(caps, counts, times, strict=True)):
+            return
+        cap = caps[rank]
+        if cap not in known:
+            return
+        key = length, tuple(caps)
+        tails = tuple(width for width in widths if width != cap)
+        fresh = set(tails).difference(known)
+        if previous is None and len(fresh) != 1:
+            return
+        rows, elapsed = counts[rank], times[rank]
+        waves = _waves(rows, cap)
+        peers = tuple(count / seconds for i, (count, seconds) in enumerate(zip(counts, times, strict=True)) if i != rank)
+        if len(fresh) == 1:
+            self._previous = phase, key, tails, waves, rows, peers, elapsed
+        if previous is None or fresh:
+            return
+        old_phase, old_key, old_tails, old_waves, old_rows, old_peers, old_elapsed = previous
+        if old_phase != phase - 1 or key != old_key:
+            return
+        same_tail = tails == old_tails and old_waves - waves in (0, 1)
+        full_only = not tails and len(old_tails) == 1 and waves >= 2 and old_waves == waves + 1
+        if (not (same_tail or full_only)
+                or any(max(old, new) > 1.2 * min(old, new) for old, new in zip(old_peers, peers, strict=True))):
+            return
+        # Price a missing tail as a full callback before attributing the remainder to first use.
+        predicted_warm = elapsed * max(old_waves / waves, old_rows / rows)
+        first_use = old_elapsed - predicted_warm
+        if first_use > max(.003, elapsed * .1):
+            self._credit = phase, key, .25 * first_use
+
+    def for_shape(self, phase, length, caps):
+        if self._credit is not None:
+            stamp, key, seconds = self._credit
+            if phase - stamp <= 8 and key == (length, tuple(caps)):
+                return seconds
+        return 0.
+
+
+def group_bounds(ordinary, planned, caps, rates, root_group, deadline):
+    """Reuse the uplink floor and bound each local shift at the modeled deadline."""
+    bounds = {}
+    for rank in root_group:
+        count = planned[rank]
+        # A warm adjustment moves at most four rows. Check those integer counts
+        # with the same division as the solver rather than rounding a time product.
+        upper = next((count + extra for extra in range(_RADIUS, 0, -1)
+                      if (count + extra) / rates[rank] <= deadline), count)
+        bounds[rank] = min(ordinary[rank], caps[rank]), upper
+    return bounds
 
 
 @dataclass(frozen=True, slots=True)
