@@ -1,6 +1,6 @@
 """Plan grouped training splits from previously acknowledged raw uploads."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 import sys
 
@@ -157,10 +157,14 @@ class Sender:
         """Call only after the ordinary application acknowledgement succeeds."""
         if not _phase(phase) or phase != self._phase + 1:
             raise ValueError("Out of order grouped uplink sender commit")
+        startup_recheck = (phase == 1 and self._state.phase == 0 and self._state.next_sample == 1
+                           and not self._state.streak)
         if compressed:
             if self._fast_interval != 3 or full_raw is not False or receipt is not None:
                 raise ValueError("Compressed grouped upload cannot confirm a raw transfer")
-            # A deliberate BF16 upload carries no raw sample. Keep the raw probe cadence.
+            # Coded traffic at the optional startup recheck retains the original RAW cadence.
+            if startup_recheck:
+                self._state = replace(self._state, next_sample=self._fast_interval)
             self._receipt, self._phase = None, phase
             return
         if full_raw is not True or receipt is not None and not _receipt_ok(receipt, phase, self.raw_bytes):
@@ -170,8 +174,15 @@ class Sender:
                                       or not _seconds(compute_s) or compute_s <= 0):
             receipt = None
         if receipt is not None:
-            self._state = _observe(self._state, receipt, compute_s, self._fast_interval,
-                                   transfer_floor=self._transfer_floor)
+            estimate = _observe(self._state, receipt, compute_s, self._fast_interval,
+                                transfer_floor=self._transfer_floor)
+            # A cold first step can hide a wide upload that matters after the workers warm up.
+            if (phase == 0 and self._transfer_floor and not estimate.streak
+                    and receipt.elapsed_s >= max(self._transfer_floor, .15 * compute_s)):
+                estimate = replace(estimate, next_sample=1)
+            self._state = estimate
+        if startup_recheck and self._state.phase >= 0 and not self._state.streak:
+            self._state = replace(self._state, next_sample=self._fast_interval)
         self._receipt, self._phase = receipt, phase
 
 
