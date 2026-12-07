@@ -86,10 +86,11 @@ def _pieces(data, size):
         yield data[start:start + size]
 
 
-def read_group(accumulator, store, key, max_chunks, read_chunks, parse_header, compressed_markers):
+def read_group(accumulator, store, key, max_chunks, read_chunks, parse_header, compressed_markers, *, manifest=None):
     """Drain a published raw group while retaining at most a bounded body window."""
     size = accumulator.chunk_size
-    manifest = store.get(key)
+    if manifest is None:
+        manifest = store.get(key)
     count = 0
     try:
         if manifest[:1] == b"I":

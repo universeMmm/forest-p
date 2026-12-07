@@ -266,7 +266,6 @@ class Decision:
     def single_raw(self):
         return self._states[0]
 
-
 class Dispatch:
     """Bounded root policy for one or two remote representatives."""
 
@@ -327,6 +326,10 @@ class Dispatch:
     @property
     def single_raw(self):
         return self._states[0]
+
+    def retained_raw_delay(self, planned_phase):
+        """Use the ordinary expiry window without treating compressed data as a RAW receipt."""
+        return _allowance(self.single_raw, planned_phase)
 
 
 def _within_limits(total, phase, rates, floors, capacities):
