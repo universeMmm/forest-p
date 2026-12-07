@@ -142,11 +142,14 @@ class ClusterContext:
     def devices(self):
         return self.membership.ranks
 
-    def trainer(self, model, optimizer=None, *, dynamic=True, approximate_weights=False, approximate_gradients=False):
+    def trainer(self, model, optimizer=None, *, dynamic=True, approximate_weights=False, approximate_gradients=False,
+                first_batch_calibration=False):
         """Construct the same global collective on every worker, in the same call order.
 
         The optional approximate transport modes change training numerics. All
         participants must opt in and agree on supported grouped transport.
+        First-batch calibration also requires unanimous opt-in and a deterministic,
+        sample-separable FP32 callback. See HybridTrainer for the training contract.
         """
         prefix = f"training/{self._trainers}"
         self._trainers += 1
@@ -157,7 +160,8 @@ class ClusterContext:
         trainer = HybridTrainer(model, optimizer, self.store, rank=self.rank, world_size=self.world_size,
                                 device=self.device, prefix=prefix, dynamic=dynamic, _cluster_nodes=nodes,
                                 _retire_body_owner=self._retire_body_owner, _native_libuv=self.membership._native_libuv,
-                                approximate_weights=approximate_weights, approximate_gradients=approximate_gradients)
+                                approximate_weights=approximate_weights, approximate_gradients=approximate_gradients,
+                                first_batch_calibration=first_batch_calibration)
         if self._cpu_thread_budget is not None:
             trainer._worker_cpu_budget = self._cpu_thread_budget
         if self._retirement_flushes is not None and trainer._retire_bodies is not None:

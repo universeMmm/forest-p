@@ -19,7 +19,7 @@ import warnings
 from copy import copy
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
-from . import _exact_group_gradient, _group_latency_balance, _host_initial_state, _stream_gradient
+from . import _exact_group_gradient, _first_batch_pilot, _group_latency_balance, _host_initial_state, _stream_gradient
 from . import _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
@@ -556,6 +556,20 @@ def _m5_split_copy(torch):
     return split_copy if callable(split_copy) and _is_apple_m5(torch) else None
 
 
+def _first_batch_pilot_caps(kinds):
+    accelerators = ("mps", "cuda")
+    if len(kinds) == 4 and kinds[0] in accelerators and kinds[1] == kinds[3] == "cpu":
+        if kinds[2] == "cpu":
+            return _first_batch_pilot.CAPS
+        if kinds[2] in accelerators:
+            return _first_batch_pilot.DUAL_CAPS
+    return None
+
+
+def _matches_first_batch_ranges(actual, expected):
+    return type(actual) is list and all(type(bound) is int for bound in actual) and actual == expected
+
+
 class HybridTrainer:
     """Assign disjoint global-batch slices to one device per process.
 
@@ -568,12 +582,17 @@ class HybridTrainer:
     The loss callback returns the mean of per-sample losses over its assigned
     slice. Batch-coupled objectives and global BatchNorm statistics require their
     own cross-shard implementation. Registered buffers use rank 0's local state.
+    To enable first_batch_calibration, opt in on every rank and use a deterministic,
+    sample-separable FP32 loss whose gradients are independent of batching, rank
+    and execution order. The eligible initial batch is distributed across two
+    pairs of workers. Rank 0 must use SGD and the model must have no buffers.
     A failed collective is terminal; restart from a checkpoint with a new prefix.
     Configure the shared Store's timeout to bound a disconnected worker's wait.
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
-                 _retire_body_owner=None, _native_libuv=False, approximate_weights=False, approximate_gradients=False):
+                 _retire_body_owner=None, _native_libuv=False, approximate_weights=False, approximate_gradients=False,
+                 first_batch_calibration=False):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -602,6 +621,19 @@ class HybridTrainer:
         self._trainable = [p for p in model.parameters() if p.requires_grad]
         self._parameter_ids = tuple(id(p) for p in model.parameters())
         self._schema = self._current_schema()
+        self._first_batch_calibration_session = None
+        self._first_batch_calibration_caps = None
+        self._first_batch_calibration_proof = None
+        calibration_offer = (
+            layout_id if first_batch_calibration is True and self.dynamic and multinode
+            and world_size == 4 and nodes[0] == nodes[1] and nodes[2] == nodes[3]
+            and approximate_weights is False and approximate_gradients is False
+            and self._trainable and len(self._state) == len(self._parameter_ids)
+            and all(p.dtype == self.torch.float32 for p in self._state)
+            and (rank != 0 or (type(optimizer) is self.torch.optim.SGD
+                               and all(group.get("differentiable") is False for group in optimizer.param_groups)))
+            else None
+        )
 
         self._groups = self._local = self._weight_link = self._pair = None
         self._block8_active = False
@@ -723,6 +755,8 @@ class HybridTrainer:
                     info[_warm_allocation.M5_CAPABILITY] = True
             if info["host_protocol"]:
                 info["group_fallback"] = 1
+                if calibration_offer is not None:
+                    info[_first_batch_pilot.CAPABILITY] = calibration_offer
                 shared_init_offer = _host_initial_state.offer(nodes, layout_id, state_bytes, _CHUNK)
                 if shared_init_offer is not None:
                     info[_host_initial_state.CAPABILITY] = shared_init_offer
@@ -742,6 +776,7 @@ class HybridTrainer:
                         info[_group_latency_balance.CAPABILITY] = latency_offer
                         info[_group_latency_balance.CONTEXT_CAPABILITY] = latency_offer
                         info[_group_latency_balance.MIXED_CAPABILITY] = latency_offer
+                        info[_group_latency_balance.DUAL_GPU_CAPABILITY] = latency_offer
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if exact_backend is not None:
@@ -813,6 +848,13 @@ class HybridTrainer:
             weight_peers = [i for i, (header, _) in enumerate(messages) if header.get("weight_protocol") == 3]
             ack_protocol = int(world_size > 1 and all(
                 type(h.get("ack_protocol")) is int and h["ack_protocol"] == 1 for h, _ in messages))
+            calibration_session = (
+                _first_batch_pilot.new_session()
+                if (compatible and ack_protocol == 1 and calibration_offer is not None
+                    and _first_batch_pilot_caps(kinds) is not None
+                    and all(h.get(_first_batch_pilot.CAPABILITY) == calibration_offer for h, _ in messages))
+                else None
+            )
             coalesced = compatible and all(type(h.get("coalesced_frame")) is int and h["coalesced_frame"] == 1
                                           for h, _ in messages)
             pair_slot = same_node_pair and all(type(h.get(_PAIR_SLOT)) is int and h[_PAIR_SLOT] == 1
@@ -871,11 +913,16 @@ class HybridTrainer:
                 h.get(_warm_allocation.UPLINK_FIRST) is True for h, _ in messages)
             bounded_warm = warm_uplink_first and all(h.get(_warm_allocation.GROUP_BOUNDS) is True for h, _ in messages)
             latency = None
-            if host_block and uplink_cap_agnostic and warm_rank == 0 and kinds == ["mps", "cpu", "cpu", "cpu"]:
-                latency = _group_latency_balance.negotiate([h for h, _ in messages], latency_offer)
+            if host_block and uplink_cap_agnostic and warm_rank == 0:
+                headers = [h for h, _ in messages]
+                if kinds == ["mps", "cpu", "cpu", "cpu"]:
+                    latency = _group_latency_balance.negotiate(headers, latency_offer)
+                elif kinds == ["mps", "cpu", "cuda", "cpu"] and uplink_groups == [[0, 1], [2, 3]]:
+                    latency = _group_latency_balance.negotiate_dual_gpu(headers, latency_offer)
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({_first_batch_pilot.CAPABILITY: calibration_session} if calibration_session else {}),
                         **({_ROUTE_FEEDBACK: True} if any(kind in ("mps", "cuda") for kind in kinds)
                            and all(h.get(_ROUTE_FEEDBACK) is True for h, _ in messages) else {}),
                         **({"host_unix_v1": layout_id} if protected else {}),
@@ -1076,6 +1123,11 @@ class HybridTrainer:
                     elif rank == self._leader:
                         self._uplink_sender = _uplink_dispatch.Sender(uplink_bytes, verified_native=True,
                                                                       dual=len(self._groups) == 3)
+        session = meta.get(_first_batch_pilot.CAPABILITY)
+        if (calibration_offer is not None and self._groups == [[0, 1], [2, 3]]
+                and _first_batch_pilot.valid_session(session)):
+            self._first_batch_calibration_caps = _first_batch_pilot_caps([self.torch.device(d).type for d in self.devices])
+            self._first_batch_calibration_session = session
         self._batch_weight_chunks = (rank != 0 and self._weight_link is not None
                                      and _native_tcp_connection(store, self.torch.distributed))
         self._weight_window_chunks = _WEIGHT_WINDOW_CHUNKS
@@ -1408,12 +1460,18 @@ class HybridTrainer:
         grouped sessions that agree to keep an uplink allocation when a local
         cap changes, each rank subdivides the allocated interval with its
         current cap.
+
+        With negotiated first-batch calibration, an initial batch of 8192 rows
+        padded to length eight can be split into a 128-row probe per rank and
+        its remainder. The full batch still produces one optimizer update.
         """
         if self._failed:
             raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
         torch = self.torch
         index = len(self._history)
-        valid = type(global_samples) is int and global_samples >= 0
+        pilot_session = self._first_batch_calibration_session if index == 0 else None
+        valid = (type(global_samples) is int and global_samples >= 0
+                 and (pilot_session is None or global_samples <= sys.maxsize))
         counts = self._plan(global_samples, index) if valid else [0] * self.world_size
         if self._cold_cpu is not None and valid and (global_samples > 64 or self._cold_fill_tail and global_samples > 1):
             counts = self._first_counts(counts, global_samples, microbatch_size, index)
@@ -1438,9 +1496,25 @@ class HybridTrainer:
         executed_widths = ()
         routing = self._operator_routing
         route_observation = None
+        pilot_outcome = None
 
         def compute():
-            nonlocal executed_widths, route_observation
+            nonlocal executed_widths, pilot_outcome
+            if pilot_session is not None:
+                pilot_outcome = _first_batch_pilot.run_pilot(
+                    self, tuple(counts), global_samples, compute_loss, microbatch_size, sequence_length,
+                    next_sequence_length, session=pilot_session, allocate=_allocate,
+                    expected_caps=self._first_batch_calibration_caps,
+                )
+                if pilot_outcome.counts is not None:
+                    counts[:] = pilot_outcome.counts
+                    self._first_batch_calibration_proof = pilot_outcome.proof
+                    executed_widths = pilot_outcome.widths
+                    try:
+                        return finish_compute(pilot_outcome.loss, pilot_outcome.seconds, pilot_outcome.team_changed,
+                                              None, None)
+                    except Exception as exc:
+                        raise RuntimeError(f"First-batch calibration could not prepare rank {self.rank} gradients") from exc
             if not valid:
                 raise ValueError("global_samples must be a nonnegative integer")
             if microbatch_size is not None and (type(microbatch_size) is not int or microbatch_size < 1):
@@ -1532,6 +1606,11 @@ class HybridTrainer:
                         self._last_cpu_threads = threads
                     elif latency_policy is not None:
                         team_changed = True
+            return finish_compute(value, elapsed, team_changed, partition, route_window)
+
+        def finish_compute(value, elapsed, team_changed, partition, route_window):
+            nonlocal route_observation
+            n = counts[self.rank]
             trainable = self._refresh()
             if self._block8_active and not _quantized_weight.parameters_safe_layout(torch, self._state):
                 raise ValueError(_quantized_weight.LAYOUT_ERROR)
@@ -1546,6 +1625,8 @@ class HybridTrainer:
                                   for p in self._trainable if p.grad is not None])
                 payload = _tensor_bytes(flat)
             head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
+            if self._first_batch_calibration_proof is not None:
+                head[_first_batch_pilot.RANGES] = self._first_batch_calibration_proof[self.rank]
             if (self._route_feedback and route_observation is not None and route_window is not None
                     and route_window.challenged()):
                 head["route_challenger"] = True
@@ -1621,7 +1702,15 @@ class HybridTrainer:
                 result[warm_key] = warm
             return result, self._weights() if self.world_size > 1 else b""
 
-        record = self._exchange(str(index), compute, reduce)
+        if pilot_session is None:
+            record = self._exchange(str(index), compute, reduce)
+        else:
+            try:
+                record = self._exchange(str(index), compute, reduce)
+            finally:
+                self._first_batch_calibration_proof = None
+                self._first_batch_calibration_session = None
+            record["first_batch_calibration"] = pilot_outcome.note
         warm = record.pop(warm_key, None)
         uplink = record.pop(_UPLINK_PLAN, None)
         latency_timing = record.pop(_group_latency_balance.OBSERVATION, None)
@@ -1952,6 +2041,13 @@ class HybridTrainer:
         pending_uplink = self._pending_uplink is not None
         if pending_uplink and any(head.get(_UPLINK_COUNTS) != self._host_counts for _, (head, _) in messages):
             raise ValueError("Workers disagree on the uplink sample plan")
+        proof = getattr(self, "_first_batch_calibration_proof", None)
+        ranges = None
+        if proof is not None:
+            ranges = [head.get(_first_batch_pilot.RANGES) for _, (head, _) in messages]
+            if any(not _matches_first_batch_ranges(actual, proof[rank])
+                   for actual, (rank, _) in zip(ranges, messages)):
+                raise ValueError("Host ranks disagree on first-batch calibration coverage")
         first = messages[0][1][0]
         total, trainable = first["total"], first["trainable"]
         records, parts, resets = [], [], []
@@ -1964,6 +2060,8 @@ class HybridTrainer:
             parts.append((h["mask"], data, h["n"] / total if total else 0.))
         mask, weighted = self._sum_gradients(parts)
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if ranges is not None:
+            header[_first_batch_pilot.RANGES] = ranges
         if self._route_feedback:
             challengers = [rank for rank, (head, _) in messages if head.get("route_challenger") is True]
             if challengers:
@@ -2009,8 +2107,15 @@ class HybridTrainer:
         warm_key = _warm_allocation.CAPABILITY
         warm_offers = [None] * self.world_size if getattr(self, "_warm_allocation_rank", None) is not None else None
         pending_uplink = getattr(self, "_pending_uplink", None) is not None
+        proof = getattr(self, "_first_batch_calibration_proof", None)
         flat_bytes = host_bytes = remote_members = 0
         for group_index, ((h, data), members) in enumerate(zip(reports, self._groups)):
+            if proof is not None:
+                ranges = h.get(_first_batch_pilot.RANGES)
+                if (type(ranges) is not list or len(ranges) != len(members)
+                        or any(not _matches_first_batch_ranges(actual, proof[rank])
+                               for actual, rank in zip(ranges, members))):
+                    raise ValueError("Workers disagree on first-batch calibration coverage")
             if h["total"] != total or h["trainable"] != ref["trainable"]:
                 raise ValueError("Workers disagree on batch size or trainable parameters")
             if [entry[0] for entry in h["members"]] != members:
@@ -2286,6 +2391,10 @@ class HybridTrainer:
                 ahead = prefetch.start(_get, f"{base}/host{prefetch.rank}", gradient_clock)
             try:
                 mine = local()
+            except _first_batch_pilot.PilotError as error:
+                if error.stage != "suffix":
+                    raise
+                mine = (dict(error=str(error)), b"")
             except Exception as e:
                 mine = (dict(error=f"rank {self.rank}: {type(e).__name__}: {e}"), b"")
             if not leader:
@@ -2701,6 +2810,8 @@ class HybridTrainer:
                 self.store.set(seen[self.rank - 1], b"1")
             else:
                 self.store.wait(seen)
+                if phase == "0" and self._first_batch_calibration_session is not None:
+                    _first_batch_pilot.retire(self, self._first_batch_calibration_session, all_acknowledged=True)
                 if wide_input is not None:
                     # An idempotent terminal retry can still be in flight until
                     # the writer observes the result and confirms its application.

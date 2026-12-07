@@ -15,6 +15,7 @@ Times = tuple[float, float, float, float]
 CAPABILITY = "group_latency_balance_v1"
 CONTEXT_CAPABILITY = "group_latency_context_v2"
 MIXED_CAPABILITY = "group_latency_mixed_caps_v3"
+DUAL_GPU_CAPABILITY = "group_latency_dual_gpu_v1"
 OBSERVATION = "group_latency_observation_v1"
 MAX_SHIFT = 192
 ROWS_PER_SHIFT_ROW = 40  # At most 2.5% of a batch moves between hosts.
@@ -204,13 +205,20 @@ def negotiate(headers, offered):
     return CAPABILITY
 
 
+def negotiate_dual_gpu(headers, offered):
+    if (negotiate(headers, offered) == MIXED_CAPABILITY
+            and all(header.get(DUAL_GPU_CAPABILITY) == offered for header in headers)):
+        return DUAL_GPU_CAPABILITY
+    return None
+
+
 def make_policy(result, offered):
     """Use only the version selected in the shared, acknowledged initialization."""
     if offered is not None and result.get(CAPABILITY) == offered:
         return OnlinePolicy()
     if offered is not None and result.get(CONTEXT_CAPABILITY) == offered:
         return ContextualPolicy()
-    if offered is not None and result.get(MIXED_CAPABILITY) == offered:
+    if offered is not None and any(result.get(key) == offered for key in (MIXED_CAPABILITY, DUAL_GPU_CAPABILITY)):
         return MixedContextualPolicy()
     return None
 
