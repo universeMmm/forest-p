@@ -740,6 +740,7 @@ class HybridTrainer:
                     info[_uplink_dispatch.TAIL_M5] = self._warm_tail is not None
                     if latency_offer is not None:
                         info[_group_latency_balance.CAPABILITY] = latency_offer
+                        info[_group_latency_balance.CONTEXT_CAPABILITY] = latency_offer
                 if gradient_backend is not None:
                     info[_gradient_uplink.CAPABILITY] = _gradient_uplink.offer(layout_id, uplink_bytes)
                 if exact_backend is not None:
@@ -868,9 +869,9 @@ class HybridTrainer:
             warm_uplink_first = warm_rank is not None and uplink and all(
                 h.get(_warm_allocation.UPLINK_FIRST) is True for h, _ in messages)
             bounded_warm = warm_uplink_first and all(h.get(_warm_allocation.GROUP_BOUNDS) is True for h, _ in messages)
-            latency = (host_block and uplink_cap_agnostic and warm_rank == 0 and latency_offer is not None
-                       and kinds == ["mps", "cpu", "cpu", "cpu"]
-                       and all(h.get(_group_latency_balance.CAPABILITY) == latency_offer for h, _ in messages))
+            latency = None
+            if host_block and uplink_cap_agnostic and warm_rank == 0 and kinds == ["mps", "cpu", "cpu", "cpu"]:
+                latency = _group_latency_balance.negotiate([h for h, _ in messages], latency_offer)
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
@@ -891,7 +892,7 @@ class HybridTrainer:
                         **({_rice_weight.CAPABILITY: layout_id} if rice_codec else {}),
                         **({_uplink_dispatch.CAPABILITY: _uplink_dispatch.VERSION} if uplink else {}),
                         **({_uplink_dispatch.CAP_AGNOSTIC: layout_id} if uplink_cap_agnostic else {}),
-                        **({_group_latency_balance.CAPABILITY: latency_offer} if latency else {}),
+                        **({latency: latency_offer} if latency is not None else {}),
                         **({_gradient_uplink.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
                            if gradient_bf16 else {}),
                         **({_exact_group_gradient.CAPABILITY: _gradient_uplink.offer(layout_id, uplink_bytes)}
@@ -1056,9 +1057,8 @@ class HybridTrainer:
                         if self.rank == 0:
                             self._exact_policy = ExactGrant()
                     self._uplink_cap_agnostic = meta.get(_uplink_dispatch.CAP_AGNOSTIC) == layout_id
-                    if (host_block_weights and self._uplink_cap_agnostic and latency_offer is not None
-                            and meta.get(_group_latency_balance.CAPABILITY) == latency_offer):
-                        self._group_latency = _group_latency_balance.OnlinePolicy()
+                    if host_block_weights and self._uplink_cap_agnostic:
+                        self._group_latency = _group_latency_balance.make_policy(meta, latency_offer)
                     self._uplink_tail_rank = meta.get(_uplink_dispatch.TAIL_M5)
                     if gradient_backend is not None and _gradient_uplink.matches(
                             meta.get(_gradient_uplink.CAPABILITY), layout_id, uplink_bytes):

@@ -13,6 +13,7 @@ import sys
 Rows = tuple[int, int, int, int]
 Times = tuple[float, float, float, float]
 CAPABILITY = "group_latency_balance_v1"
+CONTEXT_CAPABILITY = "group_latency_context_v2"
 OBSERVATION = "group_latency_observation_v1"
 MAX_SHIFT = 192
 ROWS_PER_SHIFT_ROW = 40  # At most 2.5% of a batch moves between hosts.
@@ -20,6 +21,10 @@ MIN_MANIFEST_WAIT_S = .020
 MIN_GAIN_S = .020
 MAX_CLOCK_S = 86_400
 MAX_RECEIPT_AGE = 3
+MAX_CONTEXTS = 4
+MAX_CONTEXT_AGE = 6
+MAX_LATEST_CONTEXT_AGE = 4
+MAX_RESIDUAL_RATIO = 1.25
 
 
 def _integer(value, minimum=0):
@@ -140,7 +145,7 @@ def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
                 ordinary_arrival_s=ordinary, chosen_arrival_s=best[0] if useful else ordinary)
 
 
-def _invalid_reason(observation):
+def _invalid_reason(observation, *, contextual=False):
     if (observation.full_raw is not True or not _integer(observation.raw_bytes, (64 << 20) + 1)
             or observation.raw_bytes > 128 << 20):
         return "unsupported_raw_layout"
@@ -150,8 +155,13 @@ def _invalid_reason(observation):
             or type(observation.times_s) is not tuple or len(observation.times_s) != 4
             or any(not _duration(s) for s in observation.times_s)):
         return "invalid_compute_observation"
-    if (not _integer(observation.sequence_length, 1) or not _integer(observation.next_sequence_length, 1)
-            or observation.next_sequence_length != observation.sequence_length):
+    if contextual:
+        if not _integer(observation.sequence_length, 1):
+            return "invalid_current_shape"
+        if observation.next_sequence_length is not None and not _integer(observation.next_sequence_length, 1):
+            return "invalid_target_forecast"
+    elif (not _integer(observation.sequence_length, 1) or not _integer(observation.next_sequence_length, 1)
+          or observation.next_sequence_length != observation.sequence_length):
         return "missing_or_changed_next_shape"
     if (not _duration(observation.pack_to_last_read_s)
             or not _duration(observation.manifest_wait_s, allow_zero=True)
@@ -174,6 +184,24 @@ def offer(groups, layout, raw_bytes, *, exact):
     if (exact is True and layout is not None and groups == [[0, 1], [2, 3]]
             and _integer(raw_bytes, (64 << 20) + 1) and raw_bytes <= 128 << 20 and raw_bytes % 4 == 0):
         return [layout, raw_bytes]
+    return None
+
+
+def negotiate(headers, offered):
+    """Select one policy for the whole group, preserving the published fallback."""
+    if offered is None or len(headers) != 4 or any(header.get(CAPABILITY) != offered for header in headers):
+        return None
+    if all(header.get(CONTEXT_CAPABILITY) == offered for header in headers):
+        return CONTEXT_CAPABILITY
+    return CAPABILITY
+
+
+def make_policy(result, offered):
+    """Use only the version selected in the shared, acknowledged initialization."""
+    if offered is not None and result.get(CAPABILITY) == offered:
+        return OnlinePolicy()
+    if offered is not None and result.get(CONTEXT_CAPABILITY) == offered:
+        return ContextualPolicy()
     return None
 
 
@@ -263,3 +291,92 @@ class OnlinePolicy:
                        remote_residual_s=min(older.residual_s, latest.residual_s),
                        ack_tail_s=max(older.ack_tail_s, latest.ack_tail_s))
         return replace(result, source_phases=(older.phase, latest.phase), receipt_phase=latest.receipt.phase)
+
+
+class ContextualPolicy:
+    """Keep two comparable ACKed measurements for each of four exact shapes."""
+
+    def __init__(self):
+        self._last_phase = -1
+        self._current = None
+        self._histories = {}
+        self._status = "collecting_observations"
+
+    def commit(self, observation, *, acknowledged):
+        if acknowledged is not True:
+            return "unacknowledged"
+        if (type(observation) is not Observation or not _integer(observation.phase)
+                or observation.phase <= self._last_phase):
+            return "out_of_order_observation"
+        if observation.phase != self._last_phase + 1:
+            self._histories.clear()
+        self._last_phase = observation.phase
+        self._current = None
+        reason = _invalid_reason(observation, contextual=True)
+        if reason is not None:
+            if reason in ("manifest_wait_not_exposed", "no_positive_remote_residual"):
+                # Other shapes can still have exposed upload time when this curve is censored.
+                self._histories.pop(observation.context, None)
+            else:
+                self._histories.clear()
+            self._status = reason
+            return reason
+        self._current = observation
+        key = observation.context
+        history = self._histories.pop(key, ())
+        previous = history[-1] if history else None
+        if previous is None:
+            reason = "collecting_observations"
+        elif observation.phase + 1 - previous.phase > MAX_CONTEXT_AGE:
+            reason = "stale_target_context"
+        elif any(max(a, b) > 1.15 * min(a, b) for a, b in zip(previous.slopes, observation.slopes, strict=True)):
+            reason = "unstable_compute_rates"
+        elif max(previous.residual_s, observation.residual_s) > MAX_RESIDUAL_RATIO * min(
+                previous.residual_s, observation.residual_s):
+            reason = "unstable_remote_residual"
+        self._histories[key] = (observation,) if reason is not None else (previous, observation)
+        if len(self._histories) > MAX_CONTEXTS:
+            self._histories.pop(next(iter(self._histories)))
+        self._status = reason or "observations_stable"
+        return self._status
+
+    def skip(self, phase, reason):
+        """Reset evidence from an acknowledged phase without a usable sample."""
+        if not _integer(phase) or phase <= self._last_phase:
+            return "out_of_order_observation"
+        self._last_phase = phase
+        self._current = None
+        self._histories.clear()
+        self._status = reason
+        return reason
+
+    def plan(self, phase, ordinary_counts):
+        """Use only ordinary counts and the unanimous shape forecast for this phase."""
+        base = tuple(ordinary_counts)
+        if not _integer(phase, 1) or phase != self._last_phase + 1:
+            return Plan(base, "no_adjacent_acknowledged_source")
+        current = self._current
+        if current is None:
+            return Plan(base, self._status)
+        if current.next_sequence_length is None:
+            return Plan(base, "missing_target_forecast")
+        total, cap, length, raw_bytes = current.context
+        if not _rows(base, cap) or sum(base) != total:
+            return Plan(base, "changed_target_batch")
+        target = total, cap, current.next_sequence_length, raw_bytes
+        history = self._histories.get(target, ())
+        if len(history) != 2:
+            reason = self._status if target == current.context else "collecting_target_context"
+            return Plan(base, reason)
+        older, latest = history
+        if phase - older.phase > MAX_CONTEXT_AGE or phase - latest.phase > MAX_LATEST_CONTEXT_AGE:
+            return Plan(base, "stale_target_context")
+        if current.receipt is None:
+            return Plan(base, "missing_fresh_raw_receipt")
+        residuals = older.residual_s, latest.residual_s, current.residual_s
+        residual = min(residuals)
+        if length != current.next_sequence_length and max(residuals) > MAX_RESIDUAL_RATIO * residual:
+            return Plan(base, "cross_context_residual_mismatch")
+        result = solve(base, latest.slopes, cap=cap, remote_residual_s=residual,
+                       ack_tail_s=max(older.ack_tail_s, latest.ack_tail_s, current.ack_tail_s))
+        return replace(result, source_phases=(older.phase, latest.phase), receipt_phase=current.receipt.phase)
