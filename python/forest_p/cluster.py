@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 
+from ._cluster_config import load_cluster_config as load_cluster_config
 from ._cluster_membership import ClusterMembership, ClusterRank, _validate_topology, register_cluster
 from ._optional import require_torch
 from .hybrid import HybridTrainer, _cpu_capacity

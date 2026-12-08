@@ -7,6 +7,7 @@ when all ranks run on one host. --microbatches specifies one local cap per rank.
 Wall time includes every optimizer update and final device synchronization.
 Cluster uses forest_p.cluster.launch once per host and measures all discovered
 CPU and accelerator workers. Only the coordinator reads the shared fixture.
+Pass --config PATH to read the shared node and benchmark settings from JSON.
 """
 import argparse
 from collections import Counter
@@ -32,6 +33,11 @@ from benchmarks import hybrid_training as common
 from benchmarks import tiny_decoder as tiny, train
 import torch
 from torch.nn import functional as F
+
+
+_BENCHMARK_CHOICES = {"schedule": ("dynamic", "fixed")}
+_BENCHMARK_DEFAULTS = dict(schedule="dynamic", batch=64, steps=8, seed=2101,
+                           data=Path(".training/tiny-shakespeare.txt"), fixture=None, output=None)
 
 
 def make_fixture(args):
@@ -456,39 +462,86 @@ def launch(args):
                 child.wait()
 
 
+def _benchmark_config(settings):
+    unknown = settings.keys() - _BENCHMARK_DEFAULTS
+    if unknown:
+        raise ValueError(f"Unknown benchmark config fields: {', '.join(sorted(unknown))}")
+    values = {}
+    for name, value in settings.items():
+        if name in ("data", "fixture", "output"):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"benchmark.{name} must be a nonempty path string")
+            value = Path(value)
+        elif name in ("batch", "steps", "seed"):
+            if type(value) is not int or (name != "seed" and value < 1):
+                requirement = "an integer" if name == "seed" else "a positive integer"
+                raise ValueError(f"benchmark.{name} must be {requirement}")
+        elif not isinstance(value, str) or value not in _BENCHMARK_CHOICES[name]:
+            raise ValueError(f"benchmark.{name} must be one of: {', '.join(_BENCHMARK_CHOICES[name])}")
+        values[name] = value
+    return values
+
+
+def _parse_args(parser):
+    cli = vars(parser.parse_args())
+    defaults = dict(_BENCHMARK_DEFAULTS, mode="native", num_nodes=1, node_rank=0,
+                    master_addr="127.0.0.1", master_port=None, store_prefix=None, timeout=360)
+    if cli["config"] is not None:
+        from forest_p.cluster import load_cluster_config
+
+        if cli.get("mode", "cluster") != "cluster":
+            parser.error("--config requires cluster mode")
+        conflicts = cli.keys() & {"num_nodes", "master_addr", "master_port"}
+        if conflicts:
+            flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+            parser.error(f"Set cluster topology in --config instead of using {flags}")
+        try:
+            config = load_cluster_config(cli["config"])
+            topology = config.launch_kwargs(node_rank=cli.get("node_rank"))
+            defaults.update(_benchmark_config(config.benchmark))
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        defaults.update(mode="cluster", store_prefix=topology.pop("prefix"),
+                        timeout=topology.pop("timeout_seconds"), **topology)
+    return argparse.Namespace(**(defaults | cli))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode",choices=("native","hybrid","cluster"), default="native")
-    p.add_argument("--schedule",choices=("dynamic","fixed"),default="dynamic")
+    unset = argparse.SUPPRESS
+    p.add_argument("--config", type=Path, help="Read cluster topology and benchmark settings from JSON.")
+    p.add_argument("--mode",choices=("native","hybrid","cluster"), default=unset)
+    p.add_argument("--schedule",choices=_BENCHMARK_CHOICES["schedule"],default=unset)
     p.add_argument("--devices",help="Devices for native or manually launched hybrid mode.")
     p.add_argument("--microbatches",help="Caps in global rank order. Cluster also accepts one shared cap and defaults to CPU 8, MPS 16, CUDA 32.")
-    p.add_argument("--batch",type=int,default=64)
-    p.add_argument("--steps",type=int,default=8)
-    p.add_argument("--seed",type=int,default=2101)
-    p.add_argument("--data",type=Path,default=Path(".training/tiny-shakespeare.txt"))
-    p.add_argument("--fixture",type=Path)
+    p.add_argument("--batch",type=int,default=unset)
+    p.add_argument("--steps",type=int,default=unset)
+    p.add_argument("--seed",type=int,default=unset)
+    p.add_argument("--data",type=Path,default=unset)
+    p.add_argument("--fixture",type=Path,default=unset)
     p.add_argument("--make-fixture",action="store_true")
-    p.add_argument("--output",type=Path)
+    p.add_argument("--output",type=Path,default=unset)
     p.add_argument("--cpu-threads", type=int,
                    help="Exact PyTorch intra-op threads per worker on this host. By default use four, capped by "
                         "available CPUs in Linux hybrid and cluster CPU workers without a thread-change schedule.")
     p.add_argument("--cpu-thread-change", action="append", default=[], metavar="STEP=THREADS",
                    help="Change intra-op threads on this host's CPU workers before a training step. Repeat for more changes.")
     p.add_argument("--local-ranks",help="Comma-separated ranks on this host; defaults to all.")
-    p.add_argument("--store-prefix",help="Fresh job namespace, shared by all hosts.")
-    p.add_argument("--num-nodes",type=int,default=1,help="Number of participating hosts in cluster mode.")
-    p.add_argument("--node-rank",type=int,default=0,help="Index of this host in cluster mode.")
-    p.add_argument("--master-addr",default="127.0.0.1")
-    p.add_argument("--master-port",type=int)
-    p.add_argument("--timeout",type=int,default=360)
+    p.add_argument("--store-prefix",default=unset,help="Fresh job namespace, shared by all hosts.")
+    p.add_argument("--num-nodes",type=int,default=unset,help="Number of participating hosts in cluster mode.")
+    p.add_argument("--node-rank",type=int,default=unset,help="Index of this host in cluster mode.")
+    p.add_argument("--master-addr",default=unset)
+    p.add_argument("--master-port",type=int,default=unset)
+    p.add_argument("--timeout",type=int,default=unset)
     p.add_argument("--expected-trainer-sha")
     p.add_argument("--file-store",type=Path,help=argparse.SUPPRESS)
     p.add_argument("--rank",type=int,help=argparse.SUPPRESS)
-    args = p.parse_args()
+    args = _parse_args(p)
     args.auto_cpu_threads = args.cpu_threads is None and not args.cpu_thread_change
     if args.cpu_threads is None:
         args.cpu_threads = 4
-    if min(args.batch,args.steps,args.cpu_threads,args.timeout) < 1 or (args.master_port is not None and not 0 < args.master_port <= 65535):
+    if (min(args.batch, args.steps, args.cpu_threads) < 1 or args.timeout <= 0
+            or (args.master_port is not None and not 0 < args.master_port <= 65535)):
         p.error("Batch, steps, CPU threads and timeout must be positive, and the port must be in [1,65535]")
     args.cpu_thread_changes = {}
     for change in args.cpu_thread_change:

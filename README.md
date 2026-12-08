@@ -8,13 +8,14 @@
 forest-p/
 ├── python/forest_p/  Python 训练包
 │   ├── nn.py         PyTorch 算子接入
-│   ├── cluster.py    节点会合与设备登记
+│   ├── cluster.py    节点配置、会合与设备登记
 │   └── hybrid.py     样本动态派发、梯度归并与权重同步
 ├── csrc/             CUDA 算子与原生编解码扩展
 ├── benchmarks/       训练示例与性能对照
 ├── src/              Rust CPU／Metal 作业执行器
 ├── cluster/          Rust 多节点执行与 gRPC 协议
-├── examples/         Rust 示例
+├── examples/         Rust 示例与 Python 集群配置
+│   └── cluster.json  单节点和多节点共用的配置模板
 ├── assets/readme/    架构图与算法图
 ├── pyproject.toml    Python 包配置
 ├── setup.py          可选原生扩展构建
@@ -76,33 +77,29 @@ python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
 
 ### 单节点
 
-在一台主机上运行，启动器自动登记本机的 CPU 和 PyTorch 可用的 GPU。
+`examples/cluster.json` 的 `nodes` 默认只有一个条目，启动器会在本机登记 CPU 和 PyTorch 可用的 GPU。
 
 ```sh
-python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 1 --node-rank 0 --batch 16 --steps 3 --output .training/single-node.json
+python benchmarks/hybrid_decoder_scaling.py --config examples/cluster.json
 ```
 
 只验证自动选择的单个设备时，可运行 `python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt`。
 
 ### 多节点
 
-各主机需有不同的主机名，使用同一份源码，并分别从源码根目录启动一次。用节点 0 的局域网 IP 替换下面的 `192.168.1.10`，确保其他节点能访问节点 0 的 TCP `29500` 端口。
+在同一份配置里填入各主机的名称。节点数量由 `nodes` 的条目数决定，列表顺序对应从 0 开始的节点编号。每台主机可用 `python -c "import socket; print(socket.gethostname())"` 查询自己的名称。
 
-**节点 0**启动协调端并保存训练报告。
-
-```sh
-python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 0 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3 --output .training/cluster-demo.json
-```
-
-**节点 1**启动。训练数据和初始权重由节点 0 同步。
+例如，将 `nodes` 改为 `["macbook", "ubuntu"]`，在配置顶层设置 `"master_addr": "192.168.1.10"` 和 `"master_port": 29500`。地址用第一台主机的实际局域网 IP，端口需能被其他主机访问。各台主机使用同一份源码和配置，从源码根目录分别运行：
 
 ```sh
-python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 1 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3
+python benchmarks/hybrid_decoder_scaling.py --config examples/cluster.json
 ```
 
-扩到三台时，三端均设置 `--num-nodes 3`，节点编号用 `0`、`1`、`2`。同一作业保持地址、端口、批量、步数和 `--store-prefix` 一致。每次重跑使用新的作业前缀和输出路径。单节点和多节点报告均可通过 `workers` 查看各节点、设备和实际样本数，通过 `history[].allocations` 查看每步分片。
+启动器按本机主机名确定节点编号。节点 0 同步训练数据与初始权重，并按 `benchmark.output` 写入报告。每次重跑更新 `prefix` 和输出路径。
 
-接入自定义训练时，每台主机以相同拓扑参数调用 `forest_p.cluster.launch`。各工作进程通过 `ctx.trainer` 建立训练器，调用 `step` 处理全局批次中分到的样本。
+单节点和多节点报告均可通过 `workers` 查看各节点、设备和实际样本数，通过 `history[].allocations` 查看每步分片。
+
+接入自定义训练时，从 `forest_p.cluster` 导入 `launch` 和 `load_cluster_config`，用 `launch(train, **load_cluster_config("examples/cluster.json").launch_kwargs())` 启动。各工作进程通过 `ctx.trainer` 建立训练器，调用 `step` 处理分到的样本。
 
 ## 验证与性能对照
 

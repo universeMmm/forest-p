@@ -1,0 +1,10 @@
+{
+  "nodes": ["localhost"],
+  "prefix": "cluster-demo-01",
+  "benchmark": {
+    "data": ".training/tiny-shakespeare.txt",
+    "output": ".training/cluster-demo.json",
+    "batch": 16,
+    "steps": 3
+  }
+}
