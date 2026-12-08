@@ -2,6 +2,25 @@
 
 面向 PyTorch 模型训练的 Python 加速框架。启动时自动选择设备，训练中学习算子路径，集群中按设备速度和网络状况动态分配样本。
 
+## 目录结构
+
+```text
+forest-p/
+├── python/forest_p/  Python 训练包
+│   ├── nn.py         PyTorch 算子接入
+│   ├── cluster.py    节点会合与设备登记
+│   └── hybrid.py     样本动态派发、梯度归并与权重同步
+├── csrc/             CUDA 算子与原生编解码扩展
+├── benchmarks/       训练示例与性能对照
+├── src/              Rust CPU／Metal 作业执行器
+├── cluster/          Rust 多节点执行与 gRPC 协议
+├── examples/         Rust 示例
+├── assets/readme/    架构图与算法图
+├── pyproject.toml    Python 包配置
+├── setup.py          可选原生扩展构建
+└── Cargo.toml        Rust 实现的构建配置
+```
+
 ## 架构一览
 
 ![系统架构图。启动探测后，单设备执行在线算子选路，异构集群动态分片并同步训练](assets/readme/architecture.png)
@@ -38,27 +57,40 @@
 
 图示为协商通过的分组路径。TCPStore 承载跨机交换。权重差分基于已确认帧，周期性发送原始帧以刷新估计。作业也可显式启用 BF16 梯度或带误差反馈的 INT8 权重，具体取决于各进程的能力。
 
-## 快速运行
+## 快速开始
 
-基础包需要 Python 3.10+，可独立输出设备报告。训练使用 PyTorch 2.7+。NVIDIA 训练需要兼容的驱动和 CUDA 版 PyTorch，构建可选内核时才需要匹配的 CUDA Toolkit 与编译器。
+### 安装与准备
+
+从源码根目录安装。基础包需要 Python 3.10+，可用 `python -m pip install .` 独立安装并查看设备报告。以下单节点和多节点示例使用支持 `torch.distributed` 的 PyTorch 2.7+。NVIDIA 训练需要兼容的驱动和 CUDA 版 PyTorch，构建可选内核时才需要匹配的 CUDA Toolkit 与编译器。
 
 ```sh
-python -m pip install .
-python -m forest_p
 python -m pip install ".[torch]"
-python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
-python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt
+python -m forest_p
 ```
 
-<details>
-<summary>连接多台主机</summary>
-
-各主机需有不同的主机名，使用同一份源码和支持 `torch.distributed` 的 PyTorch，并分别从源码根目录启动一次。用节点 0 的局域网 IP 替换下面的 `192.168.1.10`，其 TCP 端口 `29500` 需能被其他节点访问。启动器会登记各主机的 CPU 和 PyTorch 可用的 GPU。
-
-**节点 0**准备语料并启动。训练报告写入新的输出路径。
+在单节点主机或多节点的节点 0 准备示例语料。
 
 ```sh
 python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
+```
+
+### 单节点
+
+在一台主机上运行，启动器自动登记本机的 CPU 和 PyTorch 可用的 GPU。
+
+```sh
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 1 --node-rank 0 --batch 16 --steps 3 --output .training/single-node.json
+```
+
+只验证自动选择的单个设备时，可运行 `python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt`。
+
+### 多节点
+
+各主机需有不同的主机名，使用同一份源码，并分别从源码根目录启动一次。用节点 0 的局域网 IP 替换下面的 `192.168.1.10`，确保其他节点能访问节点 0 的 TCP `29500` 端口。
+
+**节点 0**启动协调端并保存训练报告。
+
+```sh
 python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 0 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3 --output .training/cluster-demo.json
 ```
 
@@ -68,11 +100,9 @@ python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-
 python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 1 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3
 ```
 
-扩到三台时，三端均设置 `--num-nodes 3`，节点编号用 `0`、`1`、`2`。同一作业的地址、端口、批量、步数和 `--store-prefix` 保持一致，每次新作业换一个前缀。节点 0 的报告通过 `workers` 记录各节点、设备和实际样本数，通过 `history[].allocations` 记录每步分片。
+扩到三台时，三端均设置 `--num-nodes 3`，节点编号用 `0`、`1`、`2`。同一作业保持地址、端口、批量、步数和 `--store-prefix` 一致。每次重跑使用新的作业前缀和输出路径。单节点和多节点报告均可通过 `workers` 查看各节点、设备和实际样本数，通过 `history[].allocations` 查看每步分片。
 
 接入自定义训练时，每台主机以相同拓扑参数调用 `forest_p.cluster.launch`。各工作进程通过 `ctx.trainer` 建立训练器，调用 `step` 处理全局批次中分到的样本。
-
-</details>
 
 ## 验证与性能对照
 
