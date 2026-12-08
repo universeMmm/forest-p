@@ -50,6 +50,30 @@ python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
 python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt
 ```
 
+<details>
+<summary>连接多台主机</summary>
+
+各主机需有不同的主机名，使用同一份源码和支持 `torch.distributed` 的 PyTorch，并分别从源码根目录启动一次。用节点 0 的局域网 IP 替换下面的 `192.168.1.10`，其 TCP 端口 `29500` 需能被其他节点访问。启动器会登记各主机的 CPU 和 PyTorch 可用的 GPU。
+
+**节点 0**准备语料并启动。训练报告写入新的输出路径。
+
+```sh
+python benchmarks/train.py prepare --data .training/tiny-shakespeare.txt
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 0 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3 --output .training/cluster-demo.json
+```
+
+**节点 1**启动。训练数据和初始权重由节点 0 同步。
+
+```sh
+python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-rank 1 --master-addr 192.168.1.10 --master-port 29500 --store-prefix demo-01 --batch 16 --steps 3
+```
+
+扩到三台时，三端均设置 `--num-nodes 3`，节点编号用 `0`、`1`、`2`。同一作业的地址、端口、批量、步数和 `--store-prefix` 保持一致，每次新作业换一个前缀。节点 0 的报告通过 `workers` 记录各节点、设备和实际样本数，通过 `history[].allocations` 记录每步分片。
+
+接入自定义训练时，每台主机以相同拓扑参数调用 `forest_p.cluster.launch`。各工作进程通过 `ctx.trainer` 建立训练器，调用 `step` 处理全局批次中分到的样本。
+
+</details>
+
 ## 验证与性能对照
 
 | 对照任务 | 入口 |
