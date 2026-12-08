@@ -4,7 +4,8 @@ from contextvars import ContextVar
 import os
 from threading import Lock
 
-from ._mps_bf16_ffn_shader import HIDDEN, PRODUCTS, SHAPE, WIDTH, render
+from ._mps_bf16_ffn_shader import render
+from ._mps_ffn_geometry import HIDDEN, PRODUCTS, SHAPE, launch_product
 from ._mps_mlp_shader import HEADER
 from ._optional import require_torch
 
@@ -20,13 +21,6 @@ _receipt = ContextVar("forest_p_bf16_ffn_receipt", default=None)
 _setup_lock = Lock()
 _attempted = False
 _ops = None
-
-
-class _ReceiptSink:
-    def append(self, event):
-        current = _receipt.get()
-        if current is not None and event[0] == "forward":
-            current.append(event[1])
 
 
 def available():
@@ -49,18 +43,13 @@ def available():
         return _ops is not None
 
 
-def _multiply(library, name, left, right, output, *extra):
-    rows, cols, _, _, tile = PRODUCTS[name]
-    getattr(library, name)(left, right, output, *extra, **tile.launch(rows, cols))
-
-
 def _metal_forward(library, x, up, down):
     u, d = (t.resolve_neg().bfloat16() for t in (up, down))
     z = x.new_empty((*x.shape[:-1], HIDDEN))
     h = torch.empty_like(z)
     out = torch.empty_like(x)
-    _multiply(library, "up", x.resolve_neg(), u, h, z)
-    _multiply(library, "down", h, d, out)
+    launch_product(library, "up", x.resolve_neg(), u, h, z)
+    launch_product(library, "down", h, d, out)
     return out, z, h, u, d
 
 
@@ -69,10 +58,10 @@ def _metal_backward(library, dy, x, z, h, u, d):
     dx = torch.empty_like(x)
     du = torch.empty_like(u, dtype=torch.float32)
     dd = torch.empty_like(d, dtype=torch.float32)
-    _multiply(library, "gate", dy, d, gradient, z)
-    _multiply(library, "input_grad", gradient, u, dx)
-    _multiply(library, "up_grad", gradient, x.resolve_neg(), du)
-    _multiply(library, "down_grad", dy, h, dd)
+    launch_product(library, "gate", dy, d, gradient, z)
+    launch_product(library, "input_grad", gradient, u, dx)
+    launch_product(library, "up_grad", gradient, x.resolve_neg(), du)
+    launch_product(library, "down_grad", dy, h, dd)
     return dx, du, dd
 
 
@@ -91,7 +80,6 @@ def _register(library, native_forward, native_backward):
                "-> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)")
     ops.define("mps_bf16_ffn_route_backward(Tensor dy, Tensor x, Tensor z, Tensor h, Tensor u, Tensor d, Tensor route) "
                "-> (Tensor, Tensor, Tensor)")
-    sink = _ReceiptSink()
 
     def forward(x, up, down, token):
         branch = _read_route(token)
@@ -99,18 +87,17 @@ def _register(library, native_forward, native_backward):
             values = _metal_forward(library, x, up, down)
         else:
             values = native_forward(*(t.detach() for t in (x, up, down)))
-        sink.append(("forward", branch))
+        receipt = _receipt.get()
+        if receipt is not None:
+            receipt.append(branch)
         return (*values, torch.tensor(branch, dtype=torch.int64, device="cpu"))
 
     def backward(dy, x, z, h, u, d, token):
         branch = _read_route(token)
         dy = dy.resolve_neg().contiguous()
         if branch == METAL:
-            values = _metal_backward(library, dy, x, z, h, u, d)
-        else:
-            values = native_backward(*(t.detach() for t in (dy, x, z, h, u, d)))
-        sink.append(("backward", branch))
-        return values
+            return _metal_backward(library, dy, x, z, h, u, d)
+        return native_backward(*(t.detach() for t in (dy, x, z, h, u, d)))
 
     ops.impl("mps_bf16_ffn_route", forward, "MPS")
     ops.impl("mps_bf16_ffn_route_backward", backward, "MPS")

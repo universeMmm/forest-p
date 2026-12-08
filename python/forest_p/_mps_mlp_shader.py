@@ -5,16 +5,7 @@ from typing import NamedTuple
 
 import torch
 
-
-class Tile(NamedTuple):
-    rows: int
-    cols: int
-    simdgroups: int
-    panel: int = 1
-
-    def launch(self, rows, cols):
-        lanes = 32 * self.simdgroups
-        return {"threads": (rows // self.rows) * (cols // self.cols) * lanes, "group_size": lanes}
+from ._mps_ffn_geometry import Tile
 
 
 class Tiling(NamedTuple):

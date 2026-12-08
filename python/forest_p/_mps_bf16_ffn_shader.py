@@ -1,31 +1,6 @@
 """Metal TensorOps shader for the qualified M5 BF16 feed-forward shape."""
 
-from typing import NamedTuple
-
-
-SHAPE = (4, 512, 512)
-ROWS, WIDTH, HIDDEN = 2048, 512, 2048
-
-
-class Tile(NamedTuple):
-    rows: int
-    cols: int
-    simdgroups: int
-    panel: int = 1
-
-    def launch(self, rows, cols):
-        lanes = 32 * self.simdgroups
-        return {"threads": (rows // self.rows) * (cols // self.cols) * lanes, "group_size": lanes}
-
-
-PRODUCTS = {
-    "up": (ROWS, HIDDEN, WIDTH, "nt", Tile(64, 64, 4)),
-    "down": (ROWS, WIDTH, HIDDEN, "nt", Tile(32, 64, 2, 4)),
-    "gate": (ROWS, HIDDEN, WIDTH, "nn", Tile(32, 64, 2, 4)),
-    "input_grad": (ROWS, WIDTH, HIDDEN, "nn", Tile(32, 64, 2, 4)),
-    "up_grad": (HIDDEN, WIDTH, ROWS, "tn", Tile(64, 32, 2)),
-    "down_grad": (WIDTH, HIDDEN, ROWS, "tn", Tile(32, 128, 4, 4)),
-}
+from ._mps_ffn_geometry import PRODUCTS
 
 VIEW = r"""
 inline auto bf_view(device bfloat* data, int rows, int cols) {

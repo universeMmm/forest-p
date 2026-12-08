@@ -1,9 +1,29 @@
-"""Paired statistics for repeated runs of the same Tiny Shakespeare workload."""
+"""Report publication and paired statistics for training benchmarks."""
 
 import itertools
+import json
 import math
+import os
+from pathlib import Path
 import random
 import statistics
+import tempfile
+
+
+def write_json_atomic(path, value, *, overwrite=True, trailing_newline=False, **formatting):
+    """Stage a complete JSON report beside its destination before publishing it."""
+    stream = tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8")
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(value, stream, allow_nan=False, **formatting)
+            if trailing_newline:
+                stream.write("\n")
+        if not overwrite and path.exists():
+            raise FileExistsError(path)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def effect(ratios, *, fraction_saved=False):

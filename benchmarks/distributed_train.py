@@ -4,7 +4,6 @@ import argparse
 from contextlib import nullcontext
 from importlib.metadata import version
 import json
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -14,6 +13,7 @@ import torch
 from torch import distributed as dist
 from torch.nn import functional as F
 
+from benchmarks.report import write_json_atomic
 from benchmarks.tiny_decoder import BATCH, LENGTH, LR, Corpus, TinyDecoder
 from benchmarks.train import CORPUS_SHA, checked_data
 from forest_p import backend_info
@@ -37,14 +37,7 @@ def rank_zero(session, action):
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(value, f, indent=2, allow_nan=False)
-            f.write("\n")
-        os.replace(name, path)
-    finally:
-        Path(name).unlink(missing_ok=True)
+    write_json_atomic(path, value, trailing_newline=True, indent=2)
 
 
 def save_checkpoint(path, session, model, engine, optimizer, generator, config, step):

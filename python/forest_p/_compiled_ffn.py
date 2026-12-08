@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn.modules import module as torch_module
 
 from . import _orchestration as policy
-from ._mps_bf16_ffn import HIDDEN, METAL, NATIVE, SHAPE, _ReceiptSink, _receipt, available
+from ._mps_bf16_ffn import HIDDEN, METAL, NATIVE, SHAPE, _receipt, available
 from ._optional import require_torch
 
 

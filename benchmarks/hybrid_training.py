@@ -8,16 +8,16 @@ import importlib
 import importlib.util
 import json
 import math
-import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from benchmarks.report import write_json_atomic
 
 
 WORKLOADS = {
@@ -108,25 +108,14 @@ def fixture_bytes(args):
 
 
 def sync(device):
-    import torch
+    from benchmarks.devices import sync as synchronize
 
-    if device.type == "mps":
-        torch.mps.synchronize()
-    elif device.type == "cuda":
-        torch.cuda.synchronize(device)
+    synchronize(device)
 
 
 def publish(path, result):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as f:
-        json.dump(result, f, allow_nan=False, indent=2)
-        tmp = Path(f.name)
-    try:
-        if path.exists():
-            raise FileExistsError(path)
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    write_json_atomic(path, result, overwrite=False, indent=2)
 
 
 def comparison(run, filename):

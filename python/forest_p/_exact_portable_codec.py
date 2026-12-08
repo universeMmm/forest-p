@@ -19,16 +19,18 @@ def _check_raw_size(size):
         raise ValueError("Invalid FP32 frame size")
 
 
+def _zstd_window_size(descriptor):
+    base = 1 << (10 + (descriptor >> 3))
+    return base + (base >> 3) * (descriptor & 7)
+
+
 def _check_window(packet, start, length):
     # RFC 8878 bounds the history window with either one descriptor byte or,
     # for a single-segment frame, the frame content size validated by the provider.
     if length < 6 or packet[start:start + 4] != _ZSTD_MAGIC:
         raise ValueError("Expected a Zstd exponent frame")
-    if not packet[start + 4] & 0x20:
-        descriptor = packet[start + 5]
-        base = 1 << (10 + (descriptor >> 3))
-        if base + (base >> 3) * (descriptor & 7) > _MAX_EXPONENT_BYTES:
-            raise ValueError("Zstd exponent window exceeds the supported size")
+    if not packet[start + 4] & 0x20 and _zstd_window_size(packet[start + 5]) > _MAX_EXPONENT_BYTES:
+        raise ValueError("Zstd exponent window exceeds the supported size")
 
 
 class PortableExponentZstd:

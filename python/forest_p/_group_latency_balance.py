@@ -118,29 +118,23 @@ def _balanced_pair(base, slopes, shift, cap):
     return min(((n, total - n) for n in options), key=lambda pair: (_pair_cost(pair, slopes), pair))
 
 
-def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
-    """Optimize the two-host arrival bound over signed whole-wave moves."""
-    base = tuple(base)
-    if (not _rows(base, cap) or len(slopes) != 4 or any(not _duration(s) for s in slopes)
-            or not _duration(remote_residual_s) or not _duration(ack_tail_s, allow_zero=True)):
-        return Plan(base, "invalid_solver_inputs")
-    local, remote = base[:2], base[2:]
-    local_slopes, remote_slopes = slopes[:2], slopes[2:]
-
+def _search_shifts(base, local_slopes, remote_slopes, split_local, split_remote, *,
+                   stride, remote_residual_s, ack_tail_s):
+    """Score feasible host shifts and retain the ordinary split below the gain floor."""
     def arrival(a, b):
         return max(_pair_cost(a, local_slopes), _pair_cost(b, remote_slopes) + remote_residual_s)
 
-    ordinary = arrival(local, remote)
-    limit = min(MAX_SHIFT, sum(base) // ROWS_PER_SHIFT_ROW) // cap * cap
+    ordinary = arrival(base[:2], base[2:])
+    limit = min(MAX_SHIFT, sum(base) // ROWS_PER_SHIFT_ROW) // stride * stride
     if not limit:
         return Plan(base, "no_whole_wave_budget", remote_residual_s=remote_residual_s,
                     ordinary_arrival_s=ordinary, chosen_arrival_s=ordinary)
     best, chosen = (ordinary, 0), base
-    for shift in range(-limit, limit + 1, cap):
+    for shift in range(-limit, limit + 1, stride):
         if not shift:
             continue
-        a = _balanced_pair(local, local_slopes, shift, cap)
-        b = _balanced_pair(remote, remote_slopes, -shift, cap)
+        a = split_local(shift)
+        b = split_remote(-shift)
         if a is None or b is None:
             continue
         score = arrival(a, b), abs(shift)
@@ -150,6 +144,22 @@ def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
     reason = "bounded_skew" if useful else "predicted_gain_below_floor"
     return Plan(chosen if useful else base, reason, remote_residual_s=remote_residual_s,
                 ordinary_arrival_s=ordinary, chosen_arrival_s=best[0] if useful else ordinary)
+
+
+def solve(base, slopes, *, cap, remote_residual_s, ack_tail_s):
+    """Optimize the two-host arrival bound over signed whole-wave moves."""
+    base = tuple(base)
+    if (not _rows(base, cap) or len(slopes) != 4 or any(not _duration(s) for s in slopes)
+            or not _duration(remote_residual_s) or not _duration(ack_tail_s, allow_zero=True)):
+        return Plan(base, "invalid_solver_inputs")
+    local, remote = base[:2], base[2:]
+    local_slopes, remote_slopes = slopes[:2], slopes[2:]
+    return _search_shifts(
+        base, local_slopes, remote_slopes,
+        lambda shift: _balanced_pair(local, local_slopes, shift, cap),
+        lambda shift: _balanced_pair(remote, remote_slopes, shift, cap),
+        stride=cap, remote_residual_s=remote_residual_s, ack_tail_s=ack_tail_s,
+    )
 
 
 def _invalid_reason(observation, *, contextual=False, valid_rows=_rows):

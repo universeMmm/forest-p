@@ -5,21 +5,8 @@ from functools import cache
 import torch
 from torch.nn import functional as F
 
-from ._mps_mlp_shader import HEADER, Tile
-
-
-SHAPE = (4, 512, 512)
-ROWS, WIDTH, HIDDEN = 2048, 512, 2048
-SCALE = 4096
-# Output geometry, reduction length, input orientation, and current FFN tiling.
-PRODUCTS = {
-    "up": (ROWS, HIDDEN, WIDTH, "nt", Tile(64, 64, 4)),
-    "down": (ROWS, WIDTH, HIDDEN, "nt", Tile(32, 64, 2, 4)),
-    "gate": (ROWS, HIDDEN, WIDTH, "nn", Tile(32, 64, 2, 4)),
-    "input_grad": (ROWS, WIDTH, HIDDEN, "nn", Tile(32, 64, 2, 4)),
-    "up_grad": (HIDDEN, WIDTH, ROWS, "tn", Tile(64, 32, 2)),
-    "down_grad": (WIDTH, HIDDEN, ROWS, "tn", Tile(32, 128, 4, 4)),
-}
+from ._mps_ffn_geometry import HIDDEN, PRODUCTS, ROWS, SHAPE, WIDTH, launch_product
+from ._mps_mlp_shader import HEADER
 
 PACK = r"""
 inline auto half_view(device half* data, int rows, int cols) {
@@ -113,19 +100,14 @@ def available():
     return _available()
 
 
-def multiply(lib, name, left, right, out, *extra):
-    rows, cols, _, _, tile = PRODUCTS[name]
-    getattr(lib, name)(left, right, out, *extra, **tile.launch(rows, cols))
-
-
 def forward(x, up, down):
     lib = compile_kernel()
     input_half, up_half, down_half = (v.resolve_neg().half() for v in (x, up, down))
     hidden = x.new_empty((ROWS, HIDDEN), dtype=torch.float16)
     slope = x.new_empty((ROWS, HIDDEN))
     out = torch.empty_like(x)
-    multiply(lib, "up", input_half, up_half, hidden, slope)
-    multiply(lib, "down", hidden, down_half, out)
+    launch_product(lib, "up", input_half, up_half, hidden, slope)
+    launch_product(lib, "down", hidden, down_half, out)
     return out, hidden, slope, input_half, up_half, down_half
 
 
@@ -134,13 +116,13 @@ def backward(dout, hidden, slope, x, up, down):
     scaled = torch.empty_like(dout, dtype=torch.float16, memory_format=torch.contiguous_format)
     lib.pack_cotangent(dout.resolve_neg().contiguous(), scaled, threads=ROWS * WIDTH, group_size=128)
     dpre = torch.empty_like(hidden)
-    multiply(lib, "gate", scaled, down, dpre, slope)
+    launch_product(lib, "gate", scaled, down, dpre, slope)
     dx = torch.empty_like(x, dtype=torch.float32)
     dw_up = torch.empty_like(up, dtype=torch.float32)
     dw_down = torch.empty_like(down, dtype=torch.float32)
-    multiply(lib, "input_grad", dpre, up, dx)
-    multiply(lib, "up_grad", dpre, x, dw_up)
-    multiply(lib, "down_grad", scaled, hidden, dw_down)
+    launch_product(lib, "input_grad", dpre, up, dx)
+    launch_product(lib, "up_grad", dpre, x, dw_up)
+    launch_product(lib, "down_grad", scaled, hidden, dw_down)
     return dx, dw_up, dw_down
 
 

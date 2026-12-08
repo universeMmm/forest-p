@@ -8,6 +8,7 @@ from functools import cache
 import torch
 
 from ._mps_shader import SOURCE, TILED_256
+from ._residual_rms_autograd import fake_gradients, register_residual_rms_norm
 
 
 _TYPES = {torch.float32: "float", torch.bfloat16: "bfloat"}
@@ -141,34 +142,11 @@ _OPS.impl("mps_residual_rms_norm", _forward, "MPS")
 _OPS.impl("mps_residual_rms_norm_backward", _backward_kernel, "MPS")
 
 
-@torch.library.register_fake("forest_p::mps_residual_rms_norm")
-def _fake_forward(x, residual, weight, eps):
-    inv = x.new_empty((x.numel() // x.shape[-1],), dtype=torch.float32)
-    return x.new_empty(x.shape), x.new_empty(x.shape), inv
-
-
-@torch.library.register_fake("forest_p::mps_residual_rms_norm_backward")
 def _fake_backward(dy, ds, summed, weight, inv):
-    return summed.new_empty(summed.shape), weight.new_empty(weight.shape)
+    return fake_gradients(summed, weight)
 
 
-def _setup_context(ctx, inputs, output):
-    _, _, weight, _ = inputs
-    _, summed, inv = output
-    ctx.set_materialize_grads(False)
-    ctx.mark_non_differentiable(inv)
-    ctx.save_for_backward(summed, weight, inv)
-
-
-def _backward(ctx, dy, ds, _grad_inv):
-    if dy is None:
-        return ds, ds, None, None
-    summed, weight, inv = ctx.saved_tensors
-    dx, dw = torch.ops.forest_p.mps_residual_rms_norm_backward.default(dy, ds, summed, weight, inv)
-    return dx, dx, dw, None
-
-
-torch.library.register_autograd("forest_p::mps_residual_rms_norm", _backward, setup_context=_setup_context)
+register_residual_rms_norm("mps_residual_rms_norm", _fake_backward)
 
 
 def mps_residual_rms_norm(x, residual, weight, eps):

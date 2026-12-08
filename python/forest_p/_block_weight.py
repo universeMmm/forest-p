@@ -5,7 +5,7 @@ from hashlib import sha256
 import struct
 import sys
 
-from ._exact_portable_codec import _NativeZstd, _OptionalZstd, _StdlibZstd, _ZSTD_MAGIC
+from ._exact_portable_codec import _NativeZstd, _OptionalZstd, _StdlibZstd, _ZSTD_MAGIC, _zstd_window_size
 
 
 MODE = "word-delta-zstd-block-v1"
@@ -31,11 +31,9 @@ def _check_zstd_frame(packet, start):
     flags = packet[start + 4]
     if flags & 0x1B:
         raise ValueError("Zstd weight blocks cannot use a dictionary or reserved frame flags")
-    if not flags & 0x20:  # Single-segment frames use the validated content size as their window.
-        descriptor = packet[start + 5]
-        base = 1 << (10 + (descriptor >> 3))
-        if base + (base >> 3) * (descriptor & 7) > _MAX_WINDOW:
-            raise ValueError("Zstd weight block window exceeds the allowed size")
+    # Single-segment frames use the validated content size as their window.
+    if not flags & 0x20 and _zstd_window_size(packet[start + 5]) > _MAX_WINDOW:
+        raise ValueError("Zstd weight block window exceeds the allowed size")
 
 
 class _Encoder:
