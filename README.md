@@ -106,11 +106,8 @@ python benchmarks/hybrid_decoder_scaling.py --mode cluster --num-nodes 2 --node-
 
 ## 验证与性能对照
 
-| 对照任务 | 入口 |
-| --- | --- |
-| 单设备原生 PyTorch／forest-p 与 NVIDIA 厂商方案 | `benchmarks/train.py compare` |
-| 变长训练的动态／固定派发 | `benchmarks/compare_orchestration.py --variable-length` |
-| 同一模型的单设备／同机异构／跨机 | `benchmarks/hybrid_decoder_scaling.py --mode cluster` |
-| 多卡 DDP／DeepSpeed ZeRO-2 | `benchmarks/compare_distributed.py` |
+![Apple M5 单卡配对实测。原生 PyTorch 和 forest-p 的稳态吞吐分别为 14,297 和 17,099 token/s。完成 400 步分别用时 95.22 和 88.46 秒。达到验证损失 2.40 分别用时 150.13 和 139.98 秒](assets/readme/m5-training-benchmark.png)
 
-对照固定模型、初始状态、批次与精度，比较**整段吞吐**和**达到同等验证损失的耗时**。集群已实测 Mac＋Ubuntu 和 Mac＋Windows 双机，三逻辑节点已在同机验证。Linux CUDA、同机多张 NVIDIA 卡、三台实体机联训及厂商方案速度对照待实测。
+这组历史实测使用 forest-p 0.4.0、Apple M5 单卡和 8 层 TinyDecoder（2,550 万参数）。两组使用同一份 Tiny Shakespeare 数据、FP32、PyTorch 2.15.0、`torch.compile` 和融合 AdamW。柱高为 6 个随机种子的中位数，百分比根据同种子结果配对计算。可用 `benchmarks/train.py compare --workload medium` 在当前环境复测。
+
+集群已实测 Mac＋Ubuntu 和 Mac＋Windows 双机，三逻辑节点已在同机验证。Linux CUDA、同机多张 NVIDIA 卡、三台实体机联训及厂商方案速度对照待实测。
