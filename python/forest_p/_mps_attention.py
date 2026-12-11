@@ -169,7 +169,7 @@ def _setup_context(ctx, inputs, output):
     ctx.save_for_backward(x, prob)
 
 
-def _differentiate(ctx, dout, *, s512):
+def _differentiate(ctx, dout, backward):
     if dout is None:
         return None
     x, prob = ctx.saved_tensors
@@ -179,17 +179,16 @@ def _differentiate(ctx, dout, *, s512):
         with torch.autocast("mps", enabled=False):
             out = packed_causal_attention(x, enabled=False)
             return torch.autograd.grad(out, x, dout, create_graph=True)[0]
-    if s512:
-        return torch.ops.forest_p.mps_packed_causal_attention_s512_backward.default(dout, x, prob)
-    return torch.ops.forest_p.mps_packed_causal_attention_backward.default(dout, x, prob)
+    # Saved-tensor hooks may restore the same values with different strides.
+    return backward(dout, x.contiguous(), prob.contiguous())
 
 
 def _backward(ctx, dout, _):
-    return _differentiate(ctx, dout, s512=False)
+    return _differentiate(ctx, dout, torch.ops.forest_p.mps_packed_causal_attention_backward.default)
 
 
 def _backward_s512(ctx, dout, _):
-    return _differentiate(ctx, dout, s512=True)
+    return _differentiate(ctx, dout, torch.ops.forest_p.mps_packed_causal_attention_s512_backward.default)
 
 
 torch.library.register_autograd("forest_p::mps_packed_causal_attention", _backward, setup_context=_setup_context)

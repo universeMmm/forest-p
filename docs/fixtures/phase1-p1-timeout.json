@@ -1,0 +1,629 @@
+{
+  "fixture_version": 1,
+  "contract_version": "phase1/v1",
+  "config": {
+    "job_id": "j1",
+    "dag_version": "dag-1",
+    "decision": "D",
+    "batch": "B",
+    "retry_batch": "B-retry",
+    "cpu": "cpu0",
+    "gpu": "gpu0",
+    "operator": "op@1",
+    "policy_version": "baseline-1",
+    "model_version": "cold-1",
+    "ready_order": [
+      "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
+      "T13", "T14", "T15", "T16", "T17", "T18", "T19", "T20", "T21", "T22", "T23", "T24",
+      "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34", "T35", "T36",
+      "T37", "T38", "T39", "T40", "T41", "T42", "T43", "T44", "T45", "T46", "T47", "T48",
+      "T49", "T50", "T51", "T52", "T53", "T54", "T55", "T56", "T57", "T58", "T59", "T60",
+      "T61", "T62", "T63", "T64", "T65", "T66", "T67", "T68", "T69", "T70", "T71", "T72",
+      "T73", "T74", "T75", "T76", "T77", "T78", "T79", "T80"
+    ],
+    "selected": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"],
+    "join": "J",
+    "join_slots": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"],
+    "targets": [
+      "J", "T9", "T10", "T11", "T12", "T13", "T14", "T15", "T16", "T17", "T18", "T19",
+      "T20", "T21", "T22", "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31",
+      "T32", "T33", "T34", "T35", "T36", "T37", "T38", "T39", "T40", "T41", "T42", "T43",
+      "T44", "T45", "T46", "T47", "T48", "T49", "T50", "T51", "T52", "T53", "T54", "T55",
+      "T56", "T57", "T58", "T59", "T60", "T61", "T62", "T63", "T64", "T65", "T66", "T67",
+      "T68", "T69", "T70", "T71", "T72", "T73", "T74", "T75", "T76", "T77", "T78", "T79",
+      "T80"
+    ],
+    "input_encoding": "ASCII(task_id)",
+    "source_epoch": 1,
+    "clock_domain": "fixture-ms",
+    "cpu_units": 10,
+    "unit": "slot",
+    "units_per_attempt": 1,
+    "gpu_backlog_pct": 80,
+    "cpu_headroom_pct": 100,
+    "trial": "P/v1",
+    "u_ms": 100,
+    "g_ms": 50,
+    "send_ms": 10,
+    "window_ids": ["cpu-accept/v1", "cpu-complete/v1", "gpu-wait/v1"],
+    "accept_deadline_ms": 610,
+    "complete_horizon_ms": 600,
+    "gpu_deadline_ms": 600,
+    "gpu_cohort": ["gpu0/queue0/base1"],
+    "gpu_wait_baseline_ms": 10,
+    "gpu_wait_target_ms": 8,
+    "test_key_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+  },
+  "reports": {
+    "report/T1/g1": {
+      "attempt": "T1/g1",
+      "executor": "cpu0",
+      "object": "j1/T1/g1/out0/v1",
+      "bytes_hex": "5431",
+      "input_sha256": ["1f93603db53bfad5c92390f735d0cbb8617b4ab8214ae91c5664a3d1e9b009c8"],
+      "output_sha256": "1f93603db53bfad5c92390f735d0cbb8617b4ab8214ae91c5664a3d1e9b009c8",
+      "tag_hex": "93ba5979e286ea3a25f4588f36e6ede46e145ab905714cd65f5bd8b6dbb7d265"
+    },
+    "report/T2/g1": {
+      "attempt": "T2/g1",
+      "executor": "cpu0",
+      "object": "j1/T2/g1/out0/v1",
+      "bytes_hex": "5432",
+      "input_sha256": ["0f617ba98e6a0f426517e51aff86858da592399abcde80b1b5995a6d0b71a055"],
+      "output_sha256": "0f617ba98e6a0f426517e51aff86858da592399abcde80b1b5995a6d0b71a055",
+      "tag_hex": "6e746748b30afa8bd19161566a3703e65d603129d22722728017d6b707a0a282"
+    },
+    "report/T3/g1": {
+      "attempt": "T3/g1",
+      "executor": "cpu0",
+      "object": "j1/T3/g1/out0/v1",
+      "bytes_hex": "5433",
+      "input_sha256": ["5dd67f7fb9c529cb28245800137482c9c2fdff9b7d22f54cd3bfa90c59b78481"],
+      "output_sha256": "5dd67f7fb9c529cb28245800137482c9c2fdff9b7d22f54cd3bfa90c59b78481",
+      "tag_hex": "2703eb629a67073fc203a1f7ff1001cc0d713e6740a643c33e3dc3a7990a6f3c"
+    },
+    "report/T4/g1": {
+      "attempt": "T4/g1",
+      "executor": "cpu0",
+      "object": "j1/T4/g1/out0/v1",
+      "bytes_hex": "5434",
+      "input_sha256": ["11ee5e9af3eec0dc5afa6d11db4f11e5a7a9ec95a8668da51b20155729a32bbe"],
+      "output_sha256": "11ee5e9af3eec0dc5afa6d11db4f11e5a7a9ec95a8668da51b20155729a32bbe",
+      "tag_hex": "6f3b5408ebc470efafcd973d3da809af00b05604b560afce790fbfdf69feff17"
+    },
+    "report/T5/g1": {
+      "attempt": "T5/g1",
+      "executor": "cpu0",
+      "object": "j1/T5/g1/out0/v1",
+      "bytes_hex": "5435",
+      "input_sha256": ["020d01e5b92677a3996c6d0e9fde6322095a0b486b7fbee5252d5e4915317bf4"],
+      "output_sha256": "020d01e5b92677a3996c6d0e9fde6322095a0b486b7fbee5252d5e4915317bf4",
+      "tag_hex": "ce72ba8af4b2a06cc06e01607b68c5c15ddb87d53df8ff5d7541e3846a4d21b6"
+    },
+    "report/T6/g1": {
+      "attempt": "T6/g1",
+      "executor": "cpu0",
+      "object": "j1/T6/g1/out0/v1",
+      "bytes_hex": "5436",
+      "input_sha256": ["6dbdaf93ad1fc37e98ef72e58061ea61d8ab7c614d5cc7b919393de4afda1c33"],
+      "output_sha256": "6dbdaf93ad1fc37e98ef72e58061ea61d8ab7c614d5cc7b919393de4afda1c33",
+      "tag_hex": "52ce91a6144fdee5f930169ccd488ad2e4b7f42bc8b6ef8a4342713231e0f451"
+    },
+    "report/T7/g1": {
+      "attempt": "T7/g1",
+      "executor": "cpu0",
+      "object": "j1/T7/g1/out0/v1",
+      "bytes_hex": "5437",
+      "input_sha256": ["f005e93def09f72e6e16f17cc61ccf78677b30cd40ec2f567ff1df0bb0579056"],
+      "output_sha256": "f005e93def09f72e6e16f17cc61ccf78677b30cd40ec2f567ff1df0bb0579056",
+      "tag_hex": "f3900bddb6c1d49d47148ff142507d08d12ea69e78cccae82045daa9dbda5556"
+    },
+    "report/T8/g1": {
+      "attempt": "T8/g1",
+      "executor": "cpu0",
+      "object": "j1/T8/g1/out0/v1",
+      "bytes_hex": "5438",
+      "input_sha256": ["605fc1d6af3a04face979860f6af22a131134c538a1f2dd99982b6c4f405374e"],
+      "output_sha256": "605fc1d6af3a04face979860f6af22a131134c538a1f2dd99982b6c4f405374e",
+      "tag_hex": "f0ff306c42e1251d68b70a3ec57f0b7cfb719c2ed19430ac92dee2bb08603133"
+    },
+    "report/T4/g2": {
+      "attempt": "T4/g2",
+      "executor": "cpu0",
+      "object": "j1/T4/g2/out0/v1",
+      "bytes_hex": "5434",
+      "input_sha256": ["11ee5e9af3eec0dc5afa6d11db4f11e5a7a9ec95a8668da51b20155729a32bbe"],
+      "output_sha256": "11ee5e9af3eec0dc5afa6d11db4f11e5a7a9ec95a8668da51b20155729a32bbe",
+      "tag_hex": "1cf7a4ce790e2661d28be16cc3c7c0d03b2a20e8fcbe1705b6c329ee447568cb"
+    }
+  },
+  "history": [
+    {
+      "ref": "H0", "event_id": "H0", "source": "coordinator", "kind": "ClaimBatch",
+      "occurred_ms": 0, "deliver_ms": 0, "gate": "run",
+      "body": {"batch": "B", "members": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"], "decision": "D", "trial": "P/v1"}
+    },
+    {
+      "ref": "H1", "event_id": "H1", "source": "sender", "kind": "Sent",
+      "occurred_ms": 10, "deliver_ms": 10, "gate": "run",
+      "body": {"batch": "B", "command": "cmd/B"}
+    },
+    {
+      "ref": "A1.1", "event_id": "A1.1", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 20, "deliver_ms": 20, "gate": "run",
+      "body": {"attempt": "T1/g1", "batch": "B", "reservation": "R/T1/g1"}
+    },
+    {
+      "ref": "A1.2", "event_id": "A1.2", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 21, "deliver_ms": 21, "gate": "run",
+      "body": {"attempt": "T2/g1", "batch": "B", "reservation": "R/T2/g1"}
+    },
+    {
+      "ref": "A1.3", "event_id": "A1.3", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 22, "deliver_ms": 22, "gate": "run",
+      "body": {"attempt": "T3/g1", "batch": "B", "reservation": "R/T3/g1"}
+    },
+    {
+      "ref": "A1.4", "event_id": "A1.4", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 23, "deliver_ms": 23, "gate": "run",
+      "body": {"attempt": "T4/g1", "batch": "B", "reservation": "R/T4/g1"}
+    },
+    {
+      "ref": "A1.5", "event_id": "A1.5", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 24, "deliver_ms": 24, "gate": "run",
+      "body": {"attempt": "T5/g1", "batch": "B", "reservation": "R/T5/g1"}
+    },
+    {
+      "ref": "A1.6", "event_id": "A1.6", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 25, "deliver_ms": 25, "gate": "run",
+      "body": {"attempt": "T6/g1", "batch": "B", "reservation": "R/T6/g1"}
+    },
+    {
+      "ref": "A2", "event_id": "A2", "source": "cpu0", "kind": "HandoffReport",
+      "occurred_ms": 11, "deliver_ms": 32, "gate": "run",
+      "body": {"batch": "B", "command": "cmd/B", "handed": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"]}
+    },
+    {
+      "ref": "A3", "event_id": "A1.2", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 21, "deliver_ms": 33, "gate": "run",
+      "body": {"attempt": "T2/g1", "batch": "B", "reservation": "R/T2/g1"}
+    },
+    {
+      "ref": "A4", "event_id": "A4", "source": "cpu0", "kind": "HandoffReport",
+      "occurred_ms": 11, "deliver_ms": 34, "gate": "run",
+      "body": {"batch": "B", "command": "cmd/B", "handed": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"]}
+    },
+    {
+      "ref": "A5.1", "event_id": "A5.1", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 40, "deliver_ms": 40, "gate": "run",
+      "body": {"attempt": "T1/g1", "batch": "B", "reservation": "R/T1/g1"}
+    },
+    {
+      "ref": "A5.2", "event_id": "A5.2", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 41, "deliver_ms": 41, "gate": "run",
+      "body": {"attempt": "T2/g1", "batch": "B", "reservation": "R/T2/g1"}
+    },
+    {
+      "ref": "A5.3", "event_id": "A5.3", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 42, "deliver_ms": 42, "gate": "run",
+      "body": {"attempt": "T3/g1", "batch": "B", "reservation": "R/T3/g1"}
+    },
+    {
+      "ref": "A6.1", "event_id": "A6.1", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 50, "deliver_ms": 50, "gate": "hold",
+      "body": {"attempt": "T1/g1", "report": "report/T1/g1"}
+    },
+    {
+      "ref": "A6.2", "event_id": "A6.2", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 51, "deliver_ms": 51, "gate": "hold",
+      "body": {"attempt": "T2/g1", "report": "report/T2/g1"}
+    },
+    {
+      "ref": "A6.3", "event_id": "A6.3", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 52, "deliver_ms": 52, "gate": "hold",
+      "body": {"attempt": "T3/g1", "report": "report/T3/g1"}
+    },
+    {
+      "ref": "A7.1", "event_id": "A7.1", "source": "coordinator", "kind": "CommitVerified",
+      "occurred_ms": 60, "deliver_ms": 60, "gate": "release",
+      "body": {"attempt": "T1/g1", "verified_ref": "A6.1"}
+    },
+    {
+      "ref": "A7.2", "event_id": "A7.2", "source": "coordinator", "kind": "CommitVerified",
+      "occurred_ms": 61, "deliver_ms": 61, "gate": "release",
+      "body": {"attempt": "T2/g1", "verified_ref": "A6.2"}
+    },
+    {
+      "ref": "A7.3", "event_id": "A7.3", "source": "coordinator", "kind": "CommitVerified",
+      "occurred_ms": 62, "deliver_ms": 62, "gate": "release",
+      "body": {"attempt": "T3/g1", "verified_ref": "A6.3"}
+    },
+    {
+      "ref": "A8.1", "event_id": "A8.1", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 70, "deliver_ms": 70, "gate": "run",
+      "body": {"attempt": "T1/g1", "batch": "B", "reservation": "R/T1/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "A8.2", "event_id": "A8.2", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 71, "deliver_ms": 71, "gate": "run",
+      "body": {"attempt": "T2/g1", "batch": "B", "reservation": "R/T2/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "A8.3", "event_id": "A8.3", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 72, "deliver_ms": 72, "gate": "run",
+      "body": {"attempt": "T3/g1", "batch": "B", "reservation": "R/T3/g1", "part": "slot0", "amount": 1}
+    }
+  ],
+  "snapshot": {
+    "id": "P1",
+    "cut_ref": "A8.3",
+    "through_seq": 23,
+    "clock_ms": 72,
+    "journal_ref": "history",
+    "sets": {
+      "dispatch.ready": [
+        "T9", "T10", "T11", "T12", "T13", "T14", "T15", "T16", "T17", "T18", "T19", "T20",
+        "T21", "T22", "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32",
+        "T33", "T34", "T35", "T36", "T37", "T38", "T39", "T40", "T41", "T42", "T43", "T44",
+        "T45", "T46", "T47", "T48", "T49", "T50", "T51", "T52", "T53", "T54", "T55", "T56",
+        "T57", "T58", "T59", "T60", "T61", "T62", "T63", "T64", "T65", "T66", "T67", "T68",
+        "T69", "T70", "T71", "T72", "T73", "T74", "T75", "T76", "T77", "T78", "T79", "T80"
+      ],
+      "B.members": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"],
+      "B.sent": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"],
+      "B.ack": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1"],
+      "B.pending": ["T7/g1", "T8/g1"],
+      "B.unknown": [],
+      "B-retry.members": [],
+      "B-retry.sent": [],
+      "B-retry.ack": [],
+      "B-retry.unknown": [],
+      "dispatch.held": ["R/T4/g1", "R/T5/g1", "R/T6/g1", "R/T7/g1", "R/T8/g1"],
+      "dispatch.released": ["R/T1/g1#slot0", "R/T2/g1#slot0", "R/T3/g1#slot0"],
+      "J.edges": ["T1", "T2", "T3"],
+      "J.ready": [],
+      "accept.cover": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1"],
+      "complete.cover": ["T1/g1", "T2/g1", "T3/g1"],
+      "gpu.samples": [],
+      "retry.completed": [],
+      "trial.active": ["P/v1"],
+      "trial.timeout": [],
+      "windows.open": ["cpu-accept/v1", "cpu-complete/v1", "gpu-wait/v1"],
+      "windows.closed": [],
+      "results.holders": ["T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"],
+      "results.committed": ["T1/g1", "T2/g1", "T3/g1"],
+      "results.revoked": [],
+      "results.verified_waiting": []
+    },
+    "receipts": {
+      "T1": "A7.1",
+      "T2": "A7.2",
+      "T3": "A7.3"
+    },
+    "trial_close_ref": null,
+    "counts": {
+      "dispatch": [8, 6, 2, 0, 5, 3, 0],
+      "expectations": [6, 3, 1, 0],
+      "results": [5, 3]
+    }
+  },
+  "inputs": [
+    {
+      "ref": "B1", "event_id": "B1", "source": "timer", "kind": "TrialDeadline",
+      "occurred_ms": 159, "deliver_ms": 159, "gate": "run",
+      "body": {"trial": "P/v1", "deadline_ms": 160}
+    },
+    {
+      "ref": "B2", "event_id": "B2", "source": "timer", "kind": "TrialDeadline",
+      "occurred_ms": 160, "deliver_ms": 160, "gate": "run",
+      "body": {"trial": "P/v1", "deadline_ms": 160}
+    },
+    {
+      "ref": "B3", "event_id": "B3", "source": "timer", "kind": "TrialDeadline",
+      "occurred_ms": 160, "deliver_ms": 161, "gate": "run",
+      "body": {"trial": "P/v1", "deadline_ms": 160}
+    },
+    {
+      "ref": "B4", "event_id": "B4", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 52, "deliver_ms": 162, "gate": "run",
+      "body": {"attempt": "T3/g1", "report": "report/T3/g1"}
+    },
+    {
+      "ref": "B.F1.1", "event_id": "B.F1.1", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 200, "deliver_ms": 200, "gate": "run",
+      "body": {"attempt": "T7/g1", "batch": "B", "reservation": "R/T7/g1"}
+    },
+    {
+      "ref": "B.F1.2", "event_id": "B.F1.2", "source": "cpu0", "kind": "Accepted",
+      "occurred_ms": 201, "deliver_ms": 201, "gate": "run",
+      "body": {"attempt": "T8/g1", "batch": "B", "reservation": "R/T8/g1"}
+    },
+    {
+      "ref": "B.F2.1", "event_id": "B.F2.1", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 210, "deliver_ms": 210, "gate": "run",
+      "body": {"attempt": "T4/g1", "batch": "B", "reservation": "R/T4/g1"}
+    },
+    {
+      "ref": "B.F2.2", "event_id": "B.F2.2", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 211, "deliver_ms": 211, "gate": "run",
+      "body": {"attempt": "T5/g1", "batch": "B", "reservation": "R/T5/g1"}
+    },
+    {
+      "ref": "B.F2.3", "event_id": "B.F2.3", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 212, "deliver_ms": 212, "gate": "run",
+      "body": {"attempt": "T6/g1", "batch": "B", "reservation": "R/T6/g1"}
+    },
+    {
+      "ref": "B.F2.4", "event_id": "B.F2.4", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 213, "deliver_ms": 213, "gate": "run",
+      "body": {"attempt": "T7/g1", "batch": "B", "reservation": "R/T7/g1"}
+    },
+    {
+      "ref": "B.F2.5", "event_id": "B.F2.5", "source": "cpu0", "kind": "Completed",
+      "occurred_ms": 214, "deliver_ms": 214, "gate": "run",
+      "body": {"attempt": "T8/g1", "batch": "B", "reservation": "R/T8/g1"}
+    },
+    {
+      "ref": "B.F3.1", "event_id": "B.F3.1", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 220, "deliver_ms": 220, "gate": "run",
+      "body": {"attempt": "T4/g1", "report": "report/T4/g1"}
+    },
+    {
+      "ref": "B.F3.2", "event_id": "B.F3.2", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 221, "deliver_ms": 221, "gate": "run",
+      "body": {"attempt": "T5/g1", "report": "report/T5/g1"}
+    },
+    {
+      "ref": "B.F3.3", "event_id": "B.F3.3", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 222, "deliver_ms": 222, "gate": "run",
+      "body": {"attempt": "T6/g1", "report": "report/T6/g1"}
+    },
+    {
+      "ref": "B.F3.4", "event_id": "B.F3.4", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 223, "deliver_ms": 223, "gate": "run",
+      "body": {"attempt": "T7/g1", "report": "report/T7/g1"}
+    },
+    {
+      "ref": "B.F3.5", "event_id": "B.F3.5", "source": "cpu0", "kind": "ResultReport",
+      "occurred_ms": 224, "deliver_ms": 224, "gate": "run",
+      "body": {"attempt": "T8/g1", "report": "report/T8/g1"}
+    },
+    {
+      "ref": "B.F4.1", "event_id": "B.F4.1", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 230, "deliver_ms": 230, "gate": "run",
+      "body": {"attempt": "T4/g1", "batch": "B", "reservation": "R/T4/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "B.F4.2", "event_id": "B.F4.2", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 231, "deliver_ms": 231, "gate": "run",
+      "body": {"attempt": "T5/g1", "batch": "B", "reservation": "R/T5/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "B.F4.3", "event_id": "B.F4.3", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 232, "deliver_ms": 232, "gate": "run",
+      "body": {"attempt": "T6/g1", "batch": "B", "reservation": "R/T6/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "B.F4.4", "event_id": "B.F4.4", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 233, "deliver_ms": 233, "gate": "run",
+      "body": {"attempt": "T7/g1", "batch": "B", "reservation": "R/T7/g1", "part": "slot0", "amount": 1}
+    },
+    {
+      "ref": "B.F4.5", "event_id": "B.F4.5", "source": "cpu0", "kind": "Released",
+      "occurred_ms": 234, "deliver_ms": 234, "gate": "run",
+      "body": {"attempt": "T8/g1", "batch": "B", "reservation": "R/T8/g1", "part": "slot0", "amount": 1}
+    }
+  ],
+  "assertions": [
+    {
+      "input_ref": "B1",
+      "dispatch": [],
+      "expectations": [{"code": "RecheckPending", "key": "P/v1", "refs": ["H1"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 1, 0], "results": [5, 3]},
+      "add": {},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B2",
+      "dispatch": [],
+      "expectations": [{"code": "TimeoutUnlocked", "key": "P/v1", "refs": ["H1", "B2"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 0, 1], "results": [5, 3]},
+      "add": {"trial.timeout": ["P/v1"]},
+      "remove": {"trial.active": ["P/v1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B3",
+      "dispatch": [],
+      "expectations": [{"code": "AlreadyClosed", "key": "P/v1", "refs": ["B2"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 0, 1], "results": [5, 3]},
+      "add": {},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B4",
+      "dispatch": [],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T3/g1", "refs": ["A6.3"]}, {"code": "AlreadyCommitted", "key": "T3/g1", "refs": ["A7.3"]}],
+      "counts": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 0, 1], "results": [5, 3]},
+      "add": {},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F1.1",
+      "dispatch": [{"code": "Accepted", "key": "T7/g1", "refs": ["A2"]}],
+      "expectations": [{"code": "Covered", "key": "cpu-accept/v1:T7/g1", "refs": ["H0"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 7, 1, 0, 5, 3, 0], "expectations": [7, 3, 0, 1], "results": [5, 3]},
+      "add": {"B.ack": ["T7/g1"], "accept.cover": ["T7/g1"]},
+      "remove": {"B.pending": ["T7/g1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F1.2",
+      "dispatch": [{"code": "Accepted", "key": "T8/g1", "refs": ["A2"]}],
+      "expectations": [{"code": "Covered", "key": "cpu-accept/v1:T8/g1", "refs": ["H0"]}, {"code": "Closed", "key": "cpu-accept/v1", "refs": ["B.F1.2"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 3, 0, 1], "results": [5, 3]},
+      "add": {"B.ack": ["T8/g1"], "accept.cover": ["T8/g1"], "windows.closed": ["cpu-accept/v1"]},
+      "remove": {"B.pending": ["T8/g1"], "windows.open": ["cpu-accept/v1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F2.1",
+      "dispatch": [],
+      "expectations": [{"code": "Covered", "key": "cpu-complete/v1:T4/g1", "refs": ["A1.4"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 4, 0, 1], "results": [5, 3]},
+      "add": {"complete.cover": ["T4/g1"]},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F2.2",
+      "dispatch": [],
+      "expectations": [{"code": "Covered", "key": "cpu-complete/v1:T5/g1", "refs": ["A1.5"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 5, 0, 1], "results": [5, 3]},
+      "add": {"complete.cover": ["T5/g1"]},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F2.3",
+      "dispatch": [],
+      "expectations": [{"code": "Covered", "key": "cpu-complete/v1:T6/g1", "refs": ["A1.6"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 6, 0, 1], "results": [5, 3]},
+      "add": {"complete.cover": ["T6/g1"]},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F2.4",
+      "dispatch": [],
+      "expectations": [{"code": "Covered", "key": "cpu-complete/v1:T7/g1", "refs": ["B.F1.1"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 7, 0, 1], "results": [5, 3]},
+      "add": {"complete.cover": ["T7/g1"]},
+      "remove": {},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F2.5",
+      "dispatch": [],
+      "expectations": [{"code": "Covered", "key": "cpu-complete/v1:T8/g1", "refs": ["B.F1.2"]}, {"code": "Closed", "key": "cpu-complete/v1", "refs": ["B.F2.5"]}],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 3, 0], "expectations": [8, 8, 0, 1], "results": [5, 3]},
+      "add": {"complete.cover": ["T8/g1"], "windows.closed": ["cpu-complete/v1"]},
+      "remove": {"windows.open": ["cpu-complete/v1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F3.1",
+      "dispatch": [{"code": "EdgeSatisfied", "key": "T4", "refs": ["B.F3.1"]}],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T4/g1", "refs": ["B.F3.1"]}, {"code": "Committed", "key": "T4/g1", "refs": ["H0", "B.F3.1"]}],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 4, 0], "expectations": [8, 8, 0, 1], "results": [4, 4]},
+      "add": {"J.edges": ["T4"], "results.committed": ["T4/g1"]},
+      "remove": {"results.holders": ["T4/g1"]},
+      "receipt_set": {"T4": "B.F3.1"}
+    },
+    {
+      "input_ref": "B.F3.2",
+      "dispatch": [{"code": "EdgeSatisfied", "key": "T5", "refs": ["B.F3.2"]}],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T5/g1", "refs": ["B.F3.2"]}, {"code": "Committed", "key": "T5/g1", "refs": ["H0", "B.F3.2"]}],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 5, 0], "expectations": [8, 8, 0, 1], "results": [3, 5]},
+      "add": {"J.edges": ["T5"], "results.committed": ["T5/g1"]},
+      "remove": {"results.holders": ["T5/g1"]},
+      "receipt_set": {"T5": "B.F3.2"}
+    },
+    {
+      "input_ref": "B.F3.3",
+      "dispatch": [{"code": "EdgeSatisfied", "key": "T6", "refs": ["B.F3.3"]}],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T6/g1", "refs": ["B.F3.3"]}, {"code": "Committed", "key": "T6/g1", "refs": ["H0", "B.F3.3"]}],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 6, 0], "expectations": [8, 8, 0, 1], "results": [2, 6]},
+      "add": {"J.edges": ["T6"], "results.committed": ["T6/g1"]},
+      "remove": {"results.holders": ["T6/g1"]},
+      "receipt_set": {"T6": "B.F3.3"}
+    },
+    {
+      "input_ref": "B.F3.4",
+      "dispatch": [{"code": "EdgeSatisfied", "key": "T7", "refs": ["B.F3.4"]}],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T7/g1", "refs": ["B.F3.4"]}, {"code": "Committed", "key": "T7/g1", "refs": ["H0", "B.F3.4"]}],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 7, 0], "expectations": [8, 8, 0, 1], "results": [1, 7]},
+      "add": {"J.edges": ["T7"], "results.committed": ["T7/g1"]},
+      "remove": {"results.holders": ["T7/g1"]},
+      "receipt_set": {"T7": "B.F3.4"}
+    },
+    {
+      "input_ref": "B.F3.5",
+      "dispatch": [{"code": "EdgeSatisfied", "key": "T8", "refs": ["B.F3.5"]}, {"code": "JoinReady", "key": "J", "refs": ["B.F3.5"]}],
+      "expectations": [],
+      "results": [{"code": "Verified", "key": "T8/g1", "refs": ["B.F3.5"]}, {"code": "Committed", "key": "T8/g1", "refs": ["H0", "B.F3.5"]}],
+      "counts": {"dispatch": [8, 8, 0, 0, 5, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"J.edges": ["T8"], "results.committed": ["T8/g1"], "J.ready": ["J"]},
+      "remove": {"results.holders": ["T8/g1"]},
+      "receipt_set": {"T8": "B.F3.5"}
+    },
+    {
+      "input_ref": "B.F4.1",
+      "dispatch": [{"code": "Released", "key": "R/T4/g1#slot0", "refs": ["H0"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 4, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"dispatch.released": ["R/T4/g1#slot0"]},
+      "remove": {"dispatch.held": ["R/T4/g1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F4.2",
+      "dispatch": [{"code": "Released", "key": "R/T5/g1#slot0", "refs": ["H0"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 3, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"dispatch.released": ["R/T5/g1#slot0"]},
+      "remove": {"dispatch.held": ["R/T5/g1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F4.3",
+      "dispatch": [{"code": "Released", "key": "R/T6/g1#slot0", "refs": ["H0"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 2, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"dispatch.released": ["R/T6/g1#slot0"]},
+      "remove": {"dispatch.held": ["R/T6/g1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F4.4",
+      "dispatch": [{"code": "Released", "key": "R/T7/g1#slot0", "refs": ["H0"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 1, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"dispatch.released": ["R/T7/g1#slot0"]},
+      "remove": {"dispatch.held": ["R/T7/g1"]},
+      "receipt_set": {}
+    },
+    {
+      "input_ref": "B.F4.5",
+      "dispatch": [{"code": "Released", "key": "R/T8/g1#slot0", "refs": ["H0"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [8, 8, 0, 0, 0, 8, 1], "expectations": [8, 8, 0, 1], "results": [0, 8]},
+      "add": {"dispatch.released": ["R/T8/g1#slot0"]},
+      "remove": {"dispatch.held": ["R/T8/g1"]},
+      "receipt_set": {}
+    }
+  ]
+}

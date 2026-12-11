@@ -44,6 +44,8 @@ forest-p/
 
 单设备 eager 可复用相近序列长度的实测结果。`training_report(optimizer)` 查看选路记录，`nn.compile_training` 支持符合条件的 M5 BF16 前馈图内选路。
 
+遇到 TorchDynamo 图中断时，M5 BF16 前馈会走普通编译路径，并在后续前向重新尝试全图捕获。重试间隔最多为 32 次优化器更新，或在 1 秒后到期，以先达到的条件为准。发生回退的更新会跳过选路计时。[编译选路实现](python/forest_p/_compiled_ffn.py)
+
 ### 异构派发与梯度归并
 
 ![异构训练时序图。各设备按分片计算，主机代表汇总梯度，rank 0 按样本数加权归并并更新模型。图含最迟梯度到达时间目标和全局梯度公式](assets/readme/hybrid-training.png)
@@ -57,6 +59,12 @@ forest-p/
 ![集群通信流程图。按能力和实测成本选用原始 FP32 帧或无损压缩与差分，接收端校验、应用并回执](assets/readme/cluster-transport.png)
 
 图示为协商通过的分组路径。TCPStore 承载跨机交换。权重差分基于已确认帧，周期性发送原始帧以刷新估计。作业也可显式启用 BF16 梯度或带误差反馈的 INT8 权重，具体取决于各进程的能力。
+
+### 作业恢复与训练报告
+
+Rust 集群在有并发上限的后台任务中准备作业、编码分片和读取已签名的检查点。`forest-submit` 的 `--status` 只读取已发布的状态，`--explain` 为整份图报告复用同一份工作节点探测结果。若在入场期间取消作业，调度器先恢复检查点，再持久化租约撤销。[图状态查询](cluster/src/graph.rs) · [调度器](cluster/src/scheduler.rs)
+
+分布式训练在写入检查点前拒绝非有限验证损失，并在进入 ZeRO-2 初始化前协调各进程的 DeepSpeed 可用性检查。单机对照按配置记录失败，保留其他已完成的结果，并以原子方式发布 JSON 报告。[分布式训练](benchmarks/distributed_train.py) · [单机对照](benchmarks/train.py)
 
 ## 快速开始
 
@@ -108,3 +116,13 @@ python benchmarks/hybrid_decoder_scaling.py --config examples/cluster.json
 这组历史实测使用 forest-p 0.4.0、Apple M5 单卡和 8 层 TinyDecoder（2,550 万参数）。两组使用同一份 Tiny Shakespeare 数据、FP32、PyTorch 2.15.0、`torch.compile` 和融合 AdamW。柱高为 6 个随机种子的中位数，百分比根据同种子结果配对计算。可用 `benchmarks/train.py compare --workload medium` 在当前环境复测。
 
 集群已实测 Mac＋Ubuntu 和 Mac＋Windows 双机，三逻辑节点已在同机验证。Linux CUDA、同机多张 NVIDIA 卡、三台实体机联训及厂商方案速度对照待实测。
+
+### 本机微基准
+
+| 场景 | 指标 | 优化前 | 优化后 |
+| --- | --- | ---: | ---: |
+| `forest-submit --status` 查询含 8 MiB 输入的未提交图 | CLI 端到端耗时中位数 | 3.11 秒 | 79 毫秒 |
+| 8 MiB 作业与 2 MiB 检查点，真实工作节点回环传输 | 最长 Tokio 轮询的中位数 | 53.3 毫秒 | 32 微秒 |
+| Apple M5，默认 Inductor，单层 BF16 前馈持续触发图中断 | 含 SGD 更新的训练步耗时中位数 | 58 毫秒 | 3.4 毫秒 |
+
+CLI 基准使用同一份图 JSON 交错运行两版，各测 5 次，返回内容一致。分片基准在回环中传输 15 个分片，校验返回的授权和检查点，端到端中位数约为 442 毫秒和 436 毫秒，两组耗时区间有重叠。M5 用例在模型切回可捕获分支后，同一输入于第 13 次更新恢复 Metal。[提交命令](cluster/src/bin/forest-submit.rs) · [分片传输](cluster/src/transport.rs) · [编译回退](python/forest_p/_compiled_ffn.py)

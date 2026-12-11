@@ -1,0 +1,94 @@
+{
+  "format_version": "phase1/receipt-audit-v1",
+  "case_id": "C5",
+  "report_file": "phase1-replay-fault-c5-business-only.json",
+  "scenario": "business_only",
+  "receipt_fault": "missing_receive",
+  "session_ref": "run",
+  "run_ref": "delivery_run",
+  "initial": {
+    "counts": {"protocol": [0, 0, 0], "business": [0, 0, 0]},
+    "attempt_counts": [0, 0],
+    "pending": []
+  },
+  "steps": [
+    {
+      "op": "deliver",
+      "input": {"site": "protocol", "value": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"}},
+      "bind_seq": "seq_p",
+      "expect": {
+        "result": {"mode": "pass", "value": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"}},
+        "counts": {"protocol": [1, 0, 0], "business": [0, 0, 0]},
+        "attempt_counts": [0, 0],
+        "pending": ["seq_p"]
+      }
+    },
+    {
+      "op": "record_received",
+      "input": {
+        "receiver": "protocol",
+        "read_from": 0,
+        "seq_ref": "seq_p",
+        "value": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"}
+      },
+      "expect": {
+        "result": {"outcome": "accepted"},
+        "counts": {"protocol": [1, 0, 1], "business": [0, 0, 0]},
+        "attempt_counts": [1, 0],
+        "pending": []
+      }
+    },
+    {
+      "op": "deliver",
+      "input": {
+        "site": "business",
+        "value": {
+          "phase": "step_assertion",
+          "input_index": 4,
+          "input_ref": "C5",
+          "last_passed_ref": "C4",
+          "module": "dispatch"
+        }
+      },
+      "bind_seq": "seq_b",
+      "expect": {
+        "result": {"mode": "replace", "value": null},
+        "counts": {"protocol": [1, 0, 1], "business": [1, 1, 0]},
+        "attempt_counts": [1, 0],
+        "pending": ["seq_b"]
+      }
+    },
+    {
+      "op": "finish",
+      "input": {"run_ref": "delivery_run"},
+      "expect": {
+        "result": {"status": "failed", "first_error_step": 3},
+        "counts": {"protocol": [1, 0, 1], "business": [1, 1, 0]},
+        "attempt_counts": [1, 0],
+        "pending": ["seq_b"]
+      }
+    }
+  ],
+  "expected_audit": {
+    "status": "failed",
+    "issued_steps": [0, 2],
+    "receipt_attempt_steps": [1],
+    "accepted_steps": [1],
+    "rejected_steps": [],
+    "first_error": {
+      "at": 3,
+      "reason": "missing_receive",
+      "owner": "business",
+      "receiver": null,
+      "reported_seq": null,
+      "expected_seq": "seq_b",
+      "evidence_steps": [2, 3]
+    },
+    "pending": [{"seq_ref": "seq_b", "site": "business", "issued_at": 2}],
+    "settled_at": 3
+  },
+  "outer": {
+    "case_verdict_ref": "report#/expected_verdict",
+    "expected_test": "pass_if_matched"
+  }
+}

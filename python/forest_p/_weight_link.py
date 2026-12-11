@@ -62,6 +62,30 @@ def _check_frame(phase, frame, size):
         raise ValueError("Weight frame phase, size or retention flag mismatch")
 
 
+class _RawDecoder:
+    """Fill a single owned weight buffer without retaining unread chunks."""
+
+    def __init__(self, size, checksum):
+        self._output = memoryview(_block_weight._OwnedWeights(size))
+        self._checksum = checksum
+        self._offset = 0
+
+    def feed(self, piece):
+        end = self._offset + len(piece)
+        if end > len(self._output):
+            raise ValueError("Invalid full weight frame")
+        self._output[self._offset:end] = piece
+        self._offset = end
+
+    def finish(self):
+        output = self._output
+        if self._offset != len(output) or (self._checksum is not None and _digest(output) != self._checksum):
+            raise ValueError("Invalid full weight frame")
+        weights = output.obj
+        output.release()
+        return weights
+
+
 class _DeltaDecoder:
     """Restore byte planes into one bounded destination as Store chunks arrive."""
 
@@ -129,15 +153,19 @@ class _DeltaDecoder:
 class WeightLink:
     """Keep at most one acknowledged reference on each participating host representative."""
 
-    def __init__(self, *, stdlib_weight_bytes=None, block_weight_bytes=None, block_weight_sender=None):
+    def __init__(self, *, stdlib_weight_bytes=None, block_weight_bytes=None, block_weight_sender=None,
+                 block_weight_readers=1, _defer_block_raw_refresh=False):
         if stdlib_weight_bytes is not None and (
                 type(stdlib_weight_bytes) is not int or not 0 < stdlib_weight_bytes <= ROOT_PAIR_MAX_WEIGHT_BYTES
                 or stdlib_weight_bytes % 4):
             raise ValueError("Invalid negotiated standard-library weight size")
-        self._block_only = block_weight_sender is not None
-        if self._block_only and (type(block_weight_sender) is not bool or block_weight_bytes is None
-                                 or stdlib_weight_bytes is not None):
-            raise ValueError("Invalid block-only weight role")
+        negotiated_block = block_weight_sender is not None
+        if ((negotiated_block and (type(block_weight_sender) is not bool or block_weight_bytes is None
+                                   or stdlib_weight_bytes is not None))
+                or type(block_weight_readers) is not int or block_weight_readers not in (1, 2)
+                or (block_weight_readers == 2 and not negotiated_block)):
+            raise ValueError("Invalid negotiated block weight role or reader count")
+        self._block_only = negotiated_block and block_weight_readers == 1
         self._np = None if self._block_only else _optional_numpy()
         self._stdlib_weight_bytes = stdlib_weight_bytes
         self._block = None
@@ -146,9 +174,11 @@ class WeightLink:
                 raise ValueError("Invalid negotiated block weight size")
             backend = _block_weight.discover()
             if backend is not None:
-                sender = block_weight_sender if self._block_only else stdlib_weight_bytes is None
-                self._block = _block_weight_link.Endpoint(backend, block_weight_bytes, sender=sender)
-            elif self._block_only:
+                sender = block_weight_sender if negotiated_block else stdlib_weight_bytes is None
+                self._block = _block_weight_link.Endpoint(
+                    backend, block_weight_bytes, sender=sender, defer_periodic_raw=_defer_block_raw_refresh,
+                    readers=block_weight_readers)
+            elif negotiated_block:
                 raise ValueError("Negotiated block weight codec is unavailable")
         self._previous = None
         self._rate = None
@@ -195,7 +225,7 @@ class WeightLink:
                                decode_s=self._sparse_decode_s) if self._np is not None else None,
         )
         if self._block is not None:
-            offer[_block_weight_link.OFFER] = self._block.offer()
+            offer[_block_weight_link.OFFER] = self._block.offer(self._previous[2] if self._previous else None)
         return offer
 
     def observed_download(self, count, elapsed, phase):
@@ -505,8 +535,11 @@ class WeightLink:
     def uses_stdlib_dense(self, size):
         return self._np is None and self._stdlib_weight_bytes is not None and size == self._stdlib_weight_bytes
 
+    def uses_owned_raw(self, size):
+        return self._block is not None and size == self._block.size
+
     def bounds_weight_stream(self, size):
-        return self.uses_stdlib_dense(size) or (self._block is not None and size == self._block.size)
+        return self.uses_stdlib_dense(size) or self.uses_owned_raw(size)
 
     def _delta_base(self, phase, frame, size):
         builtin = frame["mode"] == _DELTA and self.uses_stdlib_dense(size)
@@ -525,6 +558,9 @@ class WeightLink:
             if self._block is None or self._block.size != size:
                 raise ValueError("Unsupported block weight frame")
             return self._block.decoder(frame, self._previous)
+        if isinstance(frame, dict) and frame.get("mode") == "raw" and self.uses_owned_raw(size):
+            _check_frame(phase, frame, size)
+            return _RawDecoder(size, self._raw_checksum(frame))
         if (not isinstance(frame, dict) or frame.get("mode") != _DELTA
                 or not self._previous or type(size) is not int or size <= 0 or size % 4):
             return None
@@ -533,6 +569,17 @@ class WeightLink:
         _check_frame(phase, frame, size)
         before = self._delta_base(phase, frame, size)
         return _DeltaDecoder(self._np, before, size, frame["sha256"])
+
+    def _raw_checksum(self, frame):
+        needs_checksum = self._previous is None or self._previous[0] == _block_weight_link.INITIAL_PHASE
+        if needs_checksum and frame["keep"] and "sha256" not in frame:
+            raise ValueError("Missing initial weight checksum")
+        if "sha256" in frame:
+            checksum = frame["sha256"]
+            if type(checksum) is not str or len(checksum) != 64:
+                raise ValueError("Invalid full weight frame")
+            return checksum
+        return None
 
     def receive(self, phase, frame, payload, size):
         _check_frame(phase, frame, size)
@@ -544,10 +591,8 @@ class WeightLink:
             self.observed_stream_decode(phase, frame, time.perf_counter() - started)
             return data
         if frame["mode"] == "raw":
-            needs_checksum = self._previous is None or self._previous[0] == _block_weight_link.INITIAL_PHASE
-            if needs_checksum and frame["keep"] and "sha256" not in frame:
-                raise ValueError("Missing initial weight checksum")
-            if len(payload) != size or ("sha256" in frame and _digest(payload) != frame["sha256"]):
+            checksum = self._raw_checksum(frame)
+            if len(payload) != size or (checksum is not None and _digest(payload) != checksum):
                 raise ValueError("Invalid full weight frame")
             self._decode_s = 0.0
             return payload

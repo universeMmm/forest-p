@@ -1,11 +1,14 @@
 """Acknowledged block weights on the existing grouped training channel."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from hashlib import sha256
 from itertools import chain
 from math import inf
 from time import perf_counter
 
 from . import _block_weight as codec, _block_weight_policy as policy
+from ._exact_portable_codec import _NativeZstd
 
 
 OFFER = "block_weight"
@@ -56,16 +59,20 @@ def _seconds(value):
 class Endpoint:
     """Keep transport measurements private until the completed application barrier."""
 
-    def __init__(self, backend, size, *, sender):
+    def __init__(self, backend, size, *, sender, defer_periodic_raw=False, readers=1):
         self.backend, self.size = backend, size
+        self.readers = readers
         self.policy = policy.OnlinePolicy(size) if sender else None
+        self._defer_periodic_raw = sender and defer_periodic_raw
         self.pending = self.sent = self.read = self.decode = self.receipt = None
         self._initial_offer = self._initial_digest = None
 
-    def offer(self):
+    def offer(self, predecessor_sha256=None):
         result = dict(mode=codec.MODE, receipt=self.receipt)
         if self._initial_offer is not None:
             result[INITIAL_OFFER] = self._initial_offer.copy()
+        if self.readers > 1 and predecessor_sha256 is not None:
+            result["predecessor_sha256"] = predecessor_sha256
         return result
 
     def arm_initial(self, data, rate):
@@ -137,31 +144,63 @@ class Endpoint:
             return {"delta": policy.DeltaReceipt(step - 1, self.size, wire_bytes, elapsed, encode_s, decoded)}
         return {}
 
+    @staticmethod
+    def _paired_observation(receipts):
+        if all("raw" in receipt for receipt in receipts):
+            return {"raw": max((receipt["raw"] for receipt in receipts),
+                               key=lambda raw: raw.download_s / raw.read_bytes)}
+        if all("delta" in receipt for receipt in receipts):
+            return {"delta": max((receipt["delta"] for receipt in receipts),
+                                 key=lambda delta: delta.download_s + delta.decode_s)}
+        return {}
+
     def choose(self, phase, data, offers, previous, has_samples):
         self.pending = None
         if self.policy is None or len(data) != self.size:
             return None, None
         step = int(phase)
-        initialized = step == 0 and previous is not None and previous[0] == INITIAL_PHASE
-        peer = offers[0] if len(offers) == 1 else {}
-        offered = peer.get(OFFER)
-        offered = offered if isinstance(offered, dict) and offered.get("mode") == codec.MODE else {}
-        if not offered and not initialized:
+        initialized = self.readers == 1 and step == 0 and previous is not None and previous[0] == INITIAL_PHASE
+        peers = offers if len(offers) == self.readers else ({},) * self.readers
+        block_offers = [peer.get(OFFER) for peer in peers]
+        block_offers = [o if isinstance(o, dict) and o.get("mode") == codec.MODE else {} for o in block_offers]
+        if not all(block_offers) and not initialized:
             return None, None
+        peer, offered = peers[0], block_offers[0]
         initial = (self._initial_state(peer, offered, previous)
                    if initialized and has_samples else None)
+        observed, receipts = {}, ()
         if initial is None:
-            observed = self._match(step, offered.get("receipt"))
+            if self.readers == 1:
+                observed = self._match(step, offered.get("receipt"))
+            else:
+                receipts = tuple(self._match(step, offer.get("receipt")) for offer in block_offers)
+                observed = self._paired_observation(receipts)
+                if (self.sent is not None and self.sent[0] == step - 1
+                        and self.sent[1] in ("raw", codec.MODE) and not observed):
+                    self.pending = (step, self.policy, None)
+                    return None, dict(action="skip", reason="await_reader_pair")
             state = self.policy.observe(step, **observed) if observed else self.policy.without_constructor_rate()
             setup_s = 0.
         else:
             state, previous, setup_s = initial
+        reference = (previous is not None and previous[0] == str(step - 1) and len(previous[1]) == self.size
+                     and all(source.get("predecessor") == previous[0] for source in peers)
+                     and (self.readers == 1 or (previous[2] is not None and all(
+                         source.get("predecessor_sha256") == previous[2] for source in block_offers))))
         decision = state.decision(step)
+        if self._defer_periodic_raw and decision.reason == "periodic_raw" and has_samples and reference:
+            fresh = observed.get("delta")
+            if fresh is not None and state is not self.policy and state._delta is fresh:
+                decision = state.defer_periodic_raw(step, self.policy._delta, decision)
         telemetry = dict(action=decision.action, reason=decision.reason,
                          rate_Bps=decision.rate_Bps, decode_s=decision.decode_s)
         self.pending = (step, state, None)
         if decision.action == "refresh_raw":
             self.pending = (step, state.without_constructor_rate(), None)
+            if (self.readers == 2 and has_samples and reference and "delta" in observed
+                    and decision.reason in ("periodic_raw", "faster_delta_download")
+                    and state.unretained_fast_raw(step, tuple(receipt["delta"] for receipt in receipts))):
+                return self._reference(phase, data, "block_fast_raw_probe", keep=False), telemetry
             return self._reference(phase, data, "block_" + decision.reason), telemetry
         if decision.action == "skip" or not has_samples:
             unseeded = state.without_constructor_rate()
@@ -169,13 +208,15 @@ class Endpoint:
                 self.pending = (step, unseeded, None)
                 return self._reference(phase, data, "block_constructor_fallback"), telemetry
             return None, telemetry
-        if (previous is None or previous[0] != str(step - 1) or len(previous[1]) != self.size
-                or peer.get("predecessor") != previous[0]):
+        if not reference:
             self.pending = (step, state.without_constructor_rate(), None)
             return self._reference(phase, data, "block_full_reference"), telemetry
         trial, elapsed = self._encode(data, previous, decision, setup_s=setup_s)
         if trial is None:
             telemetry.update(action="skip", reason="trial_cost", trial_s=elapsed)
+            if decision.reason == "defer_periodic_raw":
+                self.pending = (step, state.reject(step), None)
+                return self._reference(phase, data, "block_periodic_raw"), telemetry
             unseeded = state.without_constructor_rate()
             if unseeded is not state:
                 self.pending = (step, unseeded, None)
@@ -188,8 +229,11 @@ class Endpoint:
         reason = "block_constructor_saved_time" if initial is not None else "block_saved_time"
         return (frame, payload, reason, elapsed), telemetry
 
-    def _reference(self, phase, data, reason):
-        return dict(mode="raw", phase=phase, size=self.size, keep=True, sha256=_hash(data)), data, reason, 0.
+    def _reference(self, phase, data, reason, *, keep=True):
+        frame = dict(mode="raw", phase=phase, size=self.size, keep=keep)
+        if keep:
+            frame["sha256"] = _hash(data)
+        return frame, data, reason, 0.
 
     def _encode(self, data, previous, decision, *, setup_s=0.):
         start = perf_counter()
@@ -205,9 +249,19 @@ class Endpoint:
                     probes.append(policy.Pilot(stride, len(blocks[offset]), perf_counter() - began))
                 if not policy.accept_pilot(decision, tuple(probes), setup_s=setup_s):
                     return None, (perf_counter() - start) + setup_s
-            payload = BlockPayload(blocks[offset] if offset in blocks else encoder.encode_block(offset)
-                                   for offset in range(0, self.size, stride))
-            target, predecessor = _hash(data), previous[2] or _hash(previous[1])
+            native = isinstance(getattr(self.backend, "_zstd", None), _NativeZstd)
+            with (ThreadPoolExecutor(max_workers=1) if native else nullcontext()) as worker:
+                target_digest = None
+                if worker is not None:
+                    try:
+                        # Both the native encoder and SHA-256 can release the GIL over immutable input.
+                        target_digest = worker.submit(_hash, data)
+                    except (RuntimeError, OSError):
+                        pass  # A denied thread start can use the synchronous digest.
+                payload = BlockPayload(blocks[offset] if offset in blocks else encoder.encode_block(offset)
+                                       for offset in range(0, self.size, stride))
+                target = _hash(data) if target_digest is None else target_digest.result()
+                predecessor = previous[2] or _hash(previous[1])
         except (MemoryError, ValueError, OverflowError):
             return None, (perf_counter() - start) + setup_s
         elapsed = (perf_counter() - start) + setup_s

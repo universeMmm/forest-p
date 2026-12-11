@@ -15,7 +15,10 @@ pub enum ResponsePool {
     SourceAndDosePooled,
     Baseline,
 }
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 impl ResponsePool {
     fn contains(self, wanted: ResponseBucket, sample: ResponseBucket) -> bool {
         wanted.target_free == sample.target_free
@@ -103,7 +106,10 @@ pub struct ResponseBucket {
     pub block_work: u8,
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 pub(super) mod model {
     use super::*;
     use crate::Placement;
@@ -183,6 +189,15 @@ pub(super) mod model {
         effects: VecDeque<Impact>,
     }
     impl Book {
+        #[cfg(test)]
+        pub fn predict(
+            &self,
+            direction: Placement,
+            kind: Expected,
+            bucket: ResponseBucket,
+        ) -> ResponseEstimate {
+            self.predict_at(direction, kind, bucket, Duration::from_millis(8))
+        }
         pub fn predict_at(
             &self,
             direction: Placement,
@@ -312,6 +327,25 @@ pub(super) mod model {
                 weight,
             });
         }
+        #[cfg(test)]
+        pub fn record(
+            &mut self,
+            direction: Placement,
+            kind: Expected,
+            bucket: ResponseBucket,
+            latency: Duration,
+            weight: u8,
+        ) {
+            self.set(
+                self.samples.len() as u64 + 1,
+                direction,
+                kind,
+                bucket,
+                latency,
+                weight,
+                false,
+            );
+        }
         #[allow(clippy::too_many_arguments)]
         pub fn set(
             &mut self,
@@ -386,6 +420,196 @@ pub(super) mod model {
             } else {
                 WindowStatus::Confirmed
             };
+        }
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn fallback_preserves_target_capacity_and_censored_coverage() {
+            let leaf = ResponseBucket {
+                source_wait: 1,
+                target_free: 4,
+                block_work: 1,
+            };
+            let mut book = Book::default();
+            for seq in 0..10 {
+                let delay = if seq < 4 { 10 } else { 50 };
+                book.set(
+                    seq,
+                    Placement::Metal,
+                    Expected::Committed,
+                    leaf,
+                    Duration::from_millis(delay),
+                    2,
+                    seq >= 4,
+                );
+                book.observe_effect(Placement::Metal, leaf, seq as i128 - 4, 2);
+            }
+            let query = |bucket| {
+                book.predict_at(
+                    Placement::Metal,
+                    Expected::Committed,
+                    bucket,
+                    Duration::from_millis(50),
+                )
+            };
+            let observed = query(leaf);
+            assert_eq!(
+                (
+                    observed.coverage.hit,
+                    observed.coverage.miss,
+                    observed.coverage.unknown
+                ),
+                (8, 12, 0)
+            );
+            assert_eq!(observed.median, None);
+            assert_eq!(
+                query(ResponseBucket {
+                    source_wait: 3,
+                    ..leaf
+                })
+                .pool,
+                ResponsePool::SourceWaitPooled
+            );
+            assert_eq!(
+                query(ResponseBucket {
+                    block_work: 2,
+                    ..leaf
+                })
+                .pool,
+                ResponsePool::SourceAndDosePooled
+            );
+            let saturated = ResponseBucket {
+                target_free: 0,
+                ..leaf
+            };
+            assert_eq!(query(saturated).pool, ResponsePool::Baseline);
+            assert_eq!(
+                book.effect(Placement::Metal, saturated).pool,
+                ResponsePool::Baseline
+            );
+            assert_eq!(book.effect(Placement::Metal, leaf).median_ns, Some(0));
+        }
+        #[test]
+        fn censored_tail_and_late_revisions() {
+            let b = ResponseBucket {
+                source_wait: 1,
+                target_free: 3,
+                block_work: 0,
+            };
+            let mut book = Book::default();
+            for replica in 0..2 {
+                for (i, (ms, censor)) in [(20, false), (30, true), (40, false), (50, true)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    book.set(
+                        replica * 4 + i as u64,
+                        Placement::Cpu,
+                        Expected::Committed,
+                        b,
+                        Duration::from_millis(ms),
+                        2,
+                        censor,
+                    );
+                }
+            }
+            let get = |book: &Book| book.predict(Placement::Cpu, Expected::Committed, b);
+            assert_eq!(get(&book).median, Some(Duration::from_millis(40)));
+            assert_eq!(get(&book).upper, None);
+            for id in [3, 7] {
+                book.set(
+                    id,
+                    Placement::Cpu,
+                    Expected::Committed,
+                    b,
+                    Duration::from_millis(70),
+                    2,
+                    false,
+                );
+            }
+            assert_eq!(get(&book).samples, 8);
+            assert_eq!(get(&book).upper, Some(Duration::from_millis(70)));
+        }
+        #[test]
+        fn source_wait_effect_keeps_both_signs_and_excludes_interference() {
+            let b = ResponseBucket {
+                source_wait: 1,
+                target_free: 4,
+                block_work: 0,
+            };
+            let mut book = Book::default();
+            for delta in [-20, -15, -10, -5, 0, 3] {
+                book.observe_effect(Placement::Cpu, b, delta, 2)
+            }
+            book.observe_effect(Placement::Cpu, b, 999, 0);
+            let e = book.effect(Placement::Cpu, b);
+            assert_eq!(e.interval_ns, Some([-20, 3]));
+            assert_eq!(e.samples, 6);
+            assert_eq!(
+                book.effect(
+                    Placement::Cpu,
+                    ResponseBucket {
+                        source_wait: 3,
+                        ..b
+                    }
+                )
+                .source,
+                EstimateSource::Parent
+            );
+            assert!(book.effect(Placement::Metal, b).interval_ns.is_none());
+        }
+        #[test]
+        fn windows_and_buckets_do_not_pool_ack_with_commit_or_count_interference() {
+            let mut book = Book::default();
+            let b = ResponseBucket {
+                source_wait: 1,
+                target_free: 3,
+                block_work: 1,
+            };
+            let later = ResponseBucket {
+                source_wait: 3,
+                ..b
+            };
+            for _ in 0..6 {
+                book.record(
+                    Placement::Cpu,
+                    Expected::Accepted,
+                    b,
+                    Duration::from_micros(20),
+                    2,
+                );
+            }
+            for _ in 0..10 {
+                book.record(Placement::Cpu, Expected::Committed, b, Duration::ZERO, 0);
+            }
+            assert_eq!(
+                book.predict(Placement::Metal, Expected::NextSourceAdmission, b)
+                    .source,
+                EstimateSource::Unknown
+            );
+            let e = book.predict(Placement::Cpu, Expected::Accepted, b);
+            assert_eq!(e.source, EstimateSource::Exact);
+            assert_eq!(
+                book.predict(Placement::Cpu, Expected::Accepted, later)
+                    .source,
+                EstimateSource::Parent
+            );
+            let mut ack = ResponseWindow::new(e, Duration::ZERO, Duration::from_millis(2));
+            ack.expire(Duration::from_millis(2));
+            assert_eq!(ack.status, WindowStatus::Unconfirmed);
+            ack.confirm(Duration::from_millis(2), 1);
+            assert_eq!(ack.status, WindowStatus::Late);
+            assert_eq!(ack.weight, 0.5);
+            let mut commit = ResponseWindow::new(
+                book.predict(Placement::Cpu, Expected::Committed, b),
+                Duration::ZERO,
+                Duration::from_millis(2),
+            );
+            commit.expire(Duration::from_millis(2));
+            assert_eq!(commit.status, WindowStatus::UnknownAtDeadline);
+            assert_eq!(commit.observed, None);
         }
     }
 }

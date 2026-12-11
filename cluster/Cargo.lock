@@ -364,6 +364,7 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
+ "windows-sys",
 ]
 
 [[package]]

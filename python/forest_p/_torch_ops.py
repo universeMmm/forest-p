@@ -24,6 +24,13 @@ def _legacy_preference(name, device):
 
 _version = re.match(r"(\d+)\.(\d+)", str(torch.__version__))
 prefer_fused = _step_preference if tuple(map(int, _version.groups())) >= (2, 14) else _legacy_preference
+_TRANSFORMS_ACTIVE = getattr(torch._C, "_are_functorch_transforms_active", None)
+
+
+def _uses_autograd_transforms():
+    # The custom operators register reverse-mode gradients without the transform rules.
+    return (_TRANSFORMS_ACTIVE is None or _TRANSFORMS_ACTIVE()
+            or getattr(torch.autograd.forward_ad, "_current_level", 0) != -1)
 
 
 def _route(name, tensor, parameter=None, *inputs):
@@ -89,6 +96,7 @@ def gelu_mlp(
     if (enabled and x.device.type == "mps" and _mps_mlp is not None
             and torch.is_grad_enabled()
             and (x.requires_grad or up_weight.requires_grad or down_weight.requires_grad)
+            and not _uses_autograd_transforms()
             and not torch.is_autocast_enabled("mps") and _mps_mlp.supports(x, up_weight, down_weight)
             and _route("gelu_mlp", x, up_weight if up_weight.requires_grad else
                        down_weight if down_weight.requires_grad else None, up_weight, down_weight)):
@@ -130,17 +138,18 @@ def packed_causal_attention(qkv: torch.Tensor, *, enabled: bool = True) -> torch
         raise ValueError("Expected packed QKV with shape [batch, sequence, 3, heads, head_dim]")
     if enabled and not torch.is_grad_enabled():
         _evaluation_boundary()
-    if (enabled and _mps_attention is not None and _mps_attention.supports(qkv)
-            and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
-        if _mps_attention.s512_training(qkv):
-            out, _ = torch.ops.forest_p.mps_packed_causal_attention_s512.default(qkv)
-        else:
-            out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
-        return out
-    if (enabled and _mps_attention_d16 is not None and _mps_attention_d16.supports(qkv)
-            and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
-        out, _ = torch.ops.forest_p.mps_packed_causal_attention_d16.default(qkv)
-        return out
+    if enabled and qkv.device.type == "mps" and not _uses_autograd_transforms():
+        if (_mps_attention is not None and _mps_attention.supports(qkv)
+                and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
+            if _mps_attention.s512_training(qkv):
+                out, _ = torch.ops.forest_p.mps_packed_causal_attention_s512.default(qkv)
+            else:
+                out, _ = torch.ops.forest_p.mps_packed_causal_attention.default(qkv)
+            return out
+        if (_mps_attention_d16 is not None and _mps_attention_d16.supports(qkv)
+                and (not qkv.requires_grad or _route("packed_causal_attention", qkv))):
+            out, _ = torch.ops.forest_p.mps_packed_causal_attention_d16.default(qkv)
+            return out
     query, key, value = qkv.permute(2, 0, 3, 1, 4).unbind(0)
     out = F.scaled_dot_product_attention(query, key, value, is_causal=True)
     return out.transpose(1, 2).contiguous()
@@ -187,7 +196,7 @@ def _supports_inputs(x: torch.Tensor, residual: torch.Tensor, weight: torch.Tens
 def rms_norm(
     x: torch.Tensor,
     weight: torch.Tensor,
-    eps: float = 1e-5,
+    eps: float | None = 1e-5,
     *,
     enabled: bool = True,
 ) -> torch.Tensor:
@@ -196,6 +205,7 @@ def rms_norm(
         _evaluation_boundary()
     if (enabled and x.device.type == "mps" and _mps_plain_norm is not None
             and torch.is_grad_enabled() and x.requires_grad and weight.requires_grad
+            and not _uses_autograd_transforms()
             and not torch.is_autocast_enabled("mps") and _mps_plain_norm.supports(x, weight, eps)
             and _route("rms_norm", x, weight, weight)):
         normalized, _ = torch.ops.forest_p.mps_rms_norm.default(x, weight, eps)
@@ -207,7 +217,7 @@ def residual_rms_norm(
     x: torch.Tensor,
     residual: torch.Tensor,
     weight: torch.Tensor,
-    eps: float = 1e-6,
+    eps: float | None = 1e-6,
     *,
     enabled: bool = True,
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -215,17 +225,21 @@ def residual_rms_norm(
 
     Both outputs use the dtype of the sum. The optional Metal and CUDA kernels
     handle contiguous BF16 or FP32 inputs and a one-dimensional scale. Other inputs use native
-    PyTorch on the original device. Setting enabled=False always selects that path.
+    PyTorch on the original device. Pass eps=None for PyTorch's dtype-dependent epsilon.
+    Setting enabled=False always selects the native path.
     """
     if enabled and not torch.is_grad_enabled():
         _evaluation_boundary()
-    training = enabled and (x.requires_grad or residual.requires_grad or weight.requires_grad)
-    if (enabled and EXTENSION_LOADED and _supports_inputs(x, residual, weight, eps)
+    try_fused = enabled and eps is not None
+    training = try_fused and (x.requires_grad or residual.requires_grad or weight.requires_grad)
+    if (try_fused and EXTENSION_LOADED and not _uses_autograd_transforms()
+            and _supports_inputs(x, residual, weight, eps)
             and (not training or _route("residual_rms_norm", x, weight if weight.requires_grad else None,
                                         residual, weight))):
         normalized, summed, _ = torch.ops.forest_p.residual_rms_norm.default(x, residual, weight, eps)
         return normalized, summed
-    if (enabled and x.device.type == "mps" and _mps is not None and _mps.mps_supports(x, residual, weight, eps)
+    if (try_fused and x.device.type == "mps" and _mps is not None and not _uses_autograd_transforms()
+            and _mps.mps_supports(x, residual, weight, eps)
             and (not training or _route("residual_rms_norm", x, weight if weight.requires_grad else None,
                                         residual, weight))):
         return _mps.mps_residual_rms_norm(x, residual, weight, eps)

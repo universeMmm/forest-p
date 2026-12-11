@@ -2,16 +2,19 @@
 import argparse
 from collections import Counter
 from datetime import timedelta
+import errno
 from hashlib import sha256
 from io import BytesIO
 import importlib
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 if __name__ == "__main__" and not __package__:
@@ -97,14 +100,37 @@ def load_fixture(fixture_bytes, args):
     return f
 
 
-def fixture_bytes(args):
+def _save_generated_fixture(args, out):
     import torch
 
+    torch.save(make_fixture(args.workload, args.seed, args.steps), out)
+
+
+def fixture_bytes(args):
     if args.fixture and not args.make_fixture:
         return args.fixture.read_bytes()
     out = BytesIO()
-    torch.save(make_fixture(args.workload, args.seed, args.steps), out)
+    _save_generated_fixture(args, out)
     return out.getvalue()
+
+
+def write_fixture(path, serialize):
+    """Publish a complete training fixture only if the destination is new."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+    with tempfile.TemporaryDirectory(prefix=".forest-p-fixture-", dir=path.parent) as stage:
+        temporary = Path(stage) / "fixture.pt"
+        with temporary.open("xb") as out:
+            serialize(out)
+        if os.name == "nt":
+            temporary.rename(path)  # Windows rename fails if the destination exists.
+        else:
+            os.link(temporary, path)
 
 
 def sync(device):
@@ -333,9 +359,7 @@ def main():
     if args.make_fixture:
         if not args.fixture:
             p.error("--make-fixture requires --fixture PATH")
-        args.fixture.parent.mkdir(parents=True,exist_ok=True)
-        with args.fixture.open("xb") as out:
-            out.write(fixture_bytes(args))
+        write_fixture(args.fixture, lambda out: _save_generated_fixture(args, out))
     elif args.output is None:
         p.error("--output is required for training")
     elif args.rank is None:

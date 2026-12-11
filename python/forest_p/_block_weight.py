@@ -87,6 +87,7 @@ class _Decoder:
         self._digest = bytes.fromhex(expected_hex)
         if len(self._digest) != sha256().digest_size:
             raise ValueError("Invalid weight SHA-256")
+        self._reconstructed_digest = sha256()
         self._codec = codec
         self._before = memoryview(before).toreadonly()
         self._owned = owned
@@ -139,6 +140,7 @@ class _Decoder:
                     self._target += body_length
                     continue
                 self._apply(span)
+                self._reconstructed_digest.update(self._output[self._offset:self._offset + span])
                 self._offset += span
                 self._filled = 0
                 self._target = _LENGTH.size
@@ -148,7 +150,7 @@ class _Decoder:
             raise ValueError("Weight decoder already finished")
         if self._wire_left or self._filled or self._offset != len(self._output):
             raise ValueError("Truncated blockwise weight frame")
-        if sha256(self._output).digest() != self._digest:
+        if self._reconstructed_digest.digest() != self._digest:
             raise ValueError("Reconstructed weight digest mismatch")
         if not self._owned:
             return bytes(self._output)

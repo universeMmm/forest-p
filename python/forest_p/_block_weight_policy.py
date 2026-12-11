@@ -5,6 +5,7 @@ from math import ceil, inf, isfinite
 
 
 RAW_REFRESH_STEPS = 8
+_HARD_RAW_REFRESH_STEPS = 2 * RAW_REFRESH_STEPS
 FRAME_ALLOWANCE = 256
 _RETRY_STEPS = 4
 _COST_MARGIN = 1.25
@@ -193,6 +194,46 @@ class OnlinePolicy:
         if not _profitable(size, rate, size // 4, encode_s, decode_s):
             return Decision("skip", "too_fast", size, rate, decode_s)
         return Decision("pilot", "optimistic_gain", size, rate, decode_s)
+
+    def unretained_fast_raw(self, phase, deltas):
+        """Confirm both readers recently saw a faster link and paid more for the codec than it saved."""
+        raw, size = self._raw, self.raw_bytes
+        if (raw is None or not 1 < phase - raw.phase <= _HARD_RAW_REFRESH_STEPS
+                or len(deltas) != 2):
+            return False
+        raw_rate = _raw_rate(raw, raw.phase, size)
+        if raw_rate is None:
+            return False
+        for delta in deltas:
+            rate = _delta_rate(delta, phase - 1, size)
+            if rate is None or rate <= _RATE_CHANGE * raw_rate:
+                return False
+            if (size - delta.wire_bytes) / rate >= delta.encode_s + delta.decode_s:
+                return False
+        return True
+
+    def defer_periodic_raw(self, phase, prior_delta, decision):
+        """Continue an acknowledged exact chain for at most one extra refresh interval."""
+        raw, latest = self._raw, self._delta
+        if (decision.reason != "periodic_raw" or raw is None
+                or phase - raw.phase >= _HARD_RAW_REFRESH_STEPS):
+            return decision
+        rejected = self._rejected_phase
+        if (phase - 2 <= max(raw.phase, rejected)
+                or self._rejected_rate is not None and phase <= rejected + _RETRY_STEPS):
+            return decision
+        size = self.raw_bytes
+        rates = (_raw_rate(raw, raw.phase, size),
+                 _delta_rate(prior_delta, phase - 2, size),
+                 _delta_rate(latest, phase - 1, size))
+        if None in rates:
+            return decision
+        rate = max(rates)
+        decode_s = max(prior_delta.decode_s, latest.decode_s)
+        if not all(_profitable(size, rate, sample.wire_bytes, sample.encode_s, decode_s)
+                   for sample in (prior_delta, latest)):
+            return decision
+        return Decision("reuse", "defer_periodic_raw", size, rate, decode_s)
 
     def reject(self, phase):
         """Cooldown after an attempted pilot or encode failed the cost comparison."""

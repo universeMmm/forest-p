@@ -1,0 +1,122 @@
+{
+  "fixture_version": 1,
+  "contract_version": "phase1/v1",
+  "config": {
+    "job_id": "j1",
+    "dag_version": "dag-1",
+    "decision": "D",
+    "batch": "B",
+    "retry_batch": "B-retry",
+    "cpu": "cpu0",
+    "gpu": "gpu0",
+    "operator": "op@1",
+    "policy_version": "baseline-1",
+    "model_version": "cold-1",
+    "ready_order": [],
+    "selected": [],
+    "join": "J",
+    "join_slots": [],
+    "targets": [],
+    "input_encoding": "ASCII(task_id)",
+    "source_epoch": 1,
+    "clock_domain": "fixture-ms",
+    "cpu_units": 10,
+    "unit": "slot",
+    "units_per_attempt": 1,
+    "gpu_backlog_pct": 80,
+    "cpu_headroom_pct": 100,
+    "trial": "P/v1",
+    "u_ms": 100,
+    "g_ms": 50,
+    "send_ms": 10,
+    "window_ids": ["cpu-accept/v1", "cpu-complete/v1", "gpu-wait/v1"],
+    "accept_deadline_ms": 610,
+    "complete_horizon_ms": 600,
+    "gpu_deadline_ms": 600,
+    "gpu_cohort": [],
+    "gpu_wait_baseline_ms": 10,
+    "gpu_wait_target_ms": 8,
+    "test_key_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+  },
+  "reports": {
+    "<报告键>": {
+      "attempt": "<任务/g代次>",
+      "executor": "cpu0",
+      "object": "<不可变对象引用>",
+      "bytes_hex": "",
+      "input_sha256": [],
+      "output_sha256": "",
+      "tag_hex": ""
+    }
+  },
+  "history": [
+    {
+      "ref": "<前缀步骤键>", "event_id": "<来源内事件ID>", "source": "<来源>", "kind": "ClaimBatch",
+      "occurred_ms": null, "deliver_ms": null, "gate": "run",
+      "body": {"decision": "D", "batch": "B", "members": [], "trial": "P/v1"}
+    }
+  ],
+  "snapshot": {
+    "id": "P0",
+    "cut_ref": "<前缀最后步骤键>",
+    "through_seq": null,
+    "clock_ms": null,
+    "journal_ref": "history",
+    "sets": {
+      "dispatch.ready": [],
+      "B.members": [],
+      "B.sent": [],
+      "B.ack": [],
+      "B.pending": [],
+      "B.unknown": [],
+      "B-retry.members": [],
+      "B-retry.sent": [],
+      "B-retry.ack": [],
+      "B-retry.unknown": [],
+      "dispatch.held": [],
+      "dispatch.released": [],
+      "J.edges": [],
+      "J.ready": [],
+      "accept.cover": [],
+      "complete.cover": [],
+      "gpu.samples": [],
+      "retry.completed": [],
+      "trial.active": [],
+      "trial.timeout": [],
+      "windows.open": [],
+      "windows.closed": [],
+      "results.holders": [],
+      "results.committed": [],
+      "results.revoked": [],
+      "results.verified_waiting": []
+    },
+    "receipts": {
+
+    },
+    "trial_close_ref": null,
+    "counts": {
+      "dispatch": [null, null, null, null, null, null, null],
+      "expectations": [null, null, null, null],
+      "results": [null, null]
+    }
+  },
+  "inputs": [
+    {
+      "ref": "<投递步骤键>", "event_id": "<来源内事件ID>", "source": "<来源>", "kind": "Accepted",
+      "occurred_ms": null, "deliver_ms": null, "gate": "run",
+      "body": {"attempt": "<任务/g代次>", "batch": "B", "reservation": "<预留ID>"}
+    }
+  ],
+  "assertions": [
+    {
+      "input_ref": "<投递步骤键>",
+      "dispatch": [{"code": "<裁决>", "key": "<业务键>", "refs": ["<证据步骤键>"]}],
+      "expectations": [],
+      "results": [],
+      "counts": {"dispatch": [null, null, null, null, null, null, null], "expectations": [null, null, null, null], "results": [null, null]},
+      "add": {},
+      "remove": {},
+      "receipt_set": {}
+    }
+  ]
+}

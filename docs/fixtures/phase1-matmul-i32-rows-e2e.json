@@ -1,0 +1,255 @@
+{
+  "format_version": "forest-p/phase1-matmul-e2e/v1",
+  "case_id": "matmul-5x3-3x2-h2-out-of-order",
+  "setup": {
+    "initial_jobs": [],
+    "initial_commits": [],
+    "executors": {
+      "cpu0": {"backend": "Rayon", "implementation_id": "cpu.rows.v1", "reserved_item_capacity": 2},
+      "gpu0": {"backend": "Metal", "implementation_id": "metal.rows.v1", "reserved_item_capacity": 1}
+    },
+    "fixture_hmac_key_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "waiter_id": "W1",
+    "handle_id": "H1"
+  },
+  "job_spec": {
+    "job_id": "J-matmul-5x3x2",
+    "operator_version": "matmul_i32_rows@1",
+    "implementations": ["cpu.rows.v1", "metal.rows.v1"],
+    "m": 5,
+    "k": 3,
+    "n": 2,
+    "block_height": 2,
+    "encoding": "i32-le-packed-row-major",
+    "input_slots": ["A", "B"],
+    "inputs": {
+      "A": {
+        "shape": [5, 3],
+        "rows": [[1, 2, 3], [-1, 0, 2], [0, 1, -1], [2, -2, 1], [1, 0, 0]],
+        "sha256": "14e0fda00293f6790141b291e7ed01b3e0f93f3f5f9ebcb55753d266ecb1b696"
+      },
+      "B": {
+        "shape": [3, 2],
+        "rows": [[1, 2], [0, -1], [2, 1]],
+        "sha256": "28777ce0e156b400edbd2c9159547ec4f87f6e2717c6969307220b15a8ecf405"
+      }
+    },
+    "required_outputs": [{"name": "C", "shape": [5, 2]}]
+  },
+  "expected_plan": {
+    "blocks": {
+      "T0": {"rows": [0, 2], "a_element_range": [0, 6], "c_element_range": [0, 4], "valid_output_bytes": 16},
+      "T1": {"rows": [2, 4], "a_element_range": [6, 12], "c_element_range": [4, 8], "valid_output_bytes": 16},
+      "T2": {"rows": [4, 5], "a_element_range": [12, 15], "c_element_range": [8, 10], "valid_output_bytes": 8}
+    },
+    "join_requires": ["T0", "T1", "T2"],
+    "placement": "c_element_range"
+  },
+  "dispatch_batches": {
+    "D0": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T0",
+      "generation": 1,
+      "executor_id": "cpu0",
+      "implementation_id": "cpu.rows.v1",
+      "rows": [0, 2],
+      "reservation_id": "res-T0",
+      "output_buffer": "out-T0-g1"
+    },
+    "D1": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T1",
+      "generation": 1,
+      "executor_id": "gpu0",
+      "implementation_id": "metal.rows.v1",
+      "rows": [2, 4],
+      "reservation_id": "res-T1",
+      "output_buffer": "out-T1-g1"
+    },
+    "D2": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T2",
+      "generation": 1,
+      "executor_id": "cpu0",
+      "implementation_id": "cpu.rows.v1",
+      "rows": [4, 5],
+      "reservation_id": "res-T2",
+      "output_buffer": "out-T2-g1"
+    }
+  },
+  "reports": {
+    "R0": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T0",
+      "generation": 1,
+      "executor_id": "cpu0",
+      "operator_version": "matmul_i32_rows@1",
+      "input_sha256": [
+        "dac60ca66229f5456402559208033e3baa89df75445cfc47788ed6a332821451",
+        "28777ce0e156b400edbd2c9159547ec4f87f6e2717c6969307220b15a8ecf405"
+      ],
+      "output_buffer": "out-T0-g1",
+      "rows": [[7, 3], [3, 0]],
+      "valid_bytes": 16,
+      "output_sha256": "1f92c9eda84f3fdd13a5ff98b738242cea52c0cb5001bee4fd283cc52e277b5e",
+      "hmac_sha256": "b673201b605efd6d72facbef82757986b71773f35732c7f02c93d1e986838796"
+    },
+    "R1": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T1",
+      "generation": 1,
+      "executor_id": "gpu0",
+      "operator_version": "matmul_i32_rows@1",
+      "input_sha256": [
+        "be251eb9f352890b5c65b1dcd6abeab8b1c2c56e4c4884f31ce39a1cfc75bfc2",
+        "28777ce0e156b400edbd2c9159547ec4f87f6e2717c6969307220b15a8ecf405"
+      ],
+      "output_buffer": "out-T1-g1",
+      "rows": [[-2, -2], [4, 7]],
+      "valid_bytes": 16,
+      "output_sha256": "08db5264173e9b50d5a7a22194981a31f0a8b3f972d08c175766501c5d7281c9",
+      "hmac_sha256": "f0d0f99405545bf76d436872a2da0f43e0c213685c25fc0c60119a81aefa2d42"
+    },
+    "R2": {
+      "job_id": "J-matmul-5x3x2",
+      "task_id": "T2",
+      "generation": 1,
+      "executor_id": "cpu0",
+      "operator_version": "matmul_i32_rows@1",
+      "input_sha256": [
+        "ca888f40c3caca805b37a5434c75de5550616e0795e7602fb91156f22dd90851",
+        "28777ce0e156b400edbd2c9159547ec4f87f6e2717c6969307220b15a8ecf405"
+      ],
+      "output_buffer": "out-T2-g1",
+      "rows": [[1, 2]],
+      "valid_bytes": 8,
+      "output_sha256": "34fb5c825de7ca4aea6e712f19d439c1da0c92c37b423936c5f618545ca4fa1f",
+      "hmac_sha256": "34e2ade2c1a6e4aa6802658f76ad7427271e44c7946f318c724922bad802ac17"
+    }
+  },
+  "steps": [
+    {
+      "step_id": "E0",
+      "input": {"op": "submit", "spec_ref": "job_spec"},
+      "expect": {
+        "outcome": "JobAccepted",
+        "committed_tasks": [],
+        "valid_commits": 0,
+        "wait_state": "not_started",
+        "job_publications": 0,
+        "returned_result_ref": null,
+        "handle_id": "H1"
+      }
+    },
+    {
+      "step_id": "E1",
+      "input": {"op": "wait", "handle_id": "H1", "waiter_id": "W1"},
+      "expect": {
+        "outcome": "WaitPending",
+        "committed_tasks": [],
+        "valid_commits": 0,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null
+      }
+    },
+    {
+      "step_id": "E2",
+      "input": {"op": "dispatch", "batch_ref": "D0"},
+      "expect": {
+        "outcome": "HandedOff",
+        "committed_tasks": [],
+        "valid_commits": 0,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null
+      }
+    },
+    {
+      "step_id": "E3",
+      "input": {"op": "dispatch", "batch_ref": "D1"},
+      "expect": {
+        "outcome": "HandedOff",
+        "committed_tasks": [],
+        "valid_commits": 0,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null
+      }
+    },
+    {
+      "step_id": "E4",
+      "input": {"op": "dispatch", "batch_ref": "D2"},
+      "expect": {
+        "outcome": "HandedOff",
+        "committed_tasks": [],
+        "valid_commits": 0,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null
+      }
+    },
+    {
+      "step_id": "E5",
+      "input": {"op": "report", "source_event_id": "return-middle", "report_ref": "R1"},
+      "expect": {
+        "outcome": "Committed",
+        "committed_tasks": ["T1"],
+        "valid_commits": 1,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null,
+        "commit_origin_step": "E5"
+      }
+    },
+    {
+      "step_id": "E6",
+      "input": {"op": "report", "source_event_id": "return-middle-again", "report_ref": "R1"},
+      "expect": {
+        "outcome": "AlreadyCommitted",
+        "committed_tasks": ["T1"],
+        "valid_commits": 1,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null,
+        "commit_origin_step": "E5"
+      }
+    },
+    {
+      "step_id": "E7",
+      "input": {"op": "report", "source_event_id": "return-tail", "report_ref": "R2"},
+      "expect": {
+        "outcome": "Committed",
+        "committed_tasks": ["T1", "T2"],
+        "valid_commits": 2,
+        "wait_state": "pending",
+        "job_publications": 0,
+        "returned_result_ref": null,
+        "commit_origin_step": "E7"
+      }
+    },
+    {
+      "step_id": "E8",
+      "input": {"op": "report", "source_event_id": "return-head", "report_ref": "R0"},
+      "expect": {
+        "outcome": "Committed",
+        "committed_tasks": ["T0", "T1", "T2"],
+        "valid_commits": 3,
+        "wait_state": "returned",
+        "job_publications": 1,
+        "returned_result_ref": "expected_job_result",
+        "commit_origin_step": "E8",
+        "ordered_effects": ["ResultCommitted(T0)", "JoinAssembled(C)", "JobResultPublished", "WaitReturned(W1)"]
+      }
+    }
+  ],
+  "expected_job_result": {
+    "job_id": "J-matmul-5x3x2",
+    "output_name": "C",
+    "encoding": "i32-le-packed-row-major",
+    "shape": [5, 2],
+    "rows": [[7, 3], [3, 0], [-2, -2], [4, 7], [1, 2]],
+    "sha256": "2399f65de9369b66442674b9711f325bf92f2bc9fe635df1b2ff14de60d5c332",
+    "valid_bytes": 40
+  }
+}

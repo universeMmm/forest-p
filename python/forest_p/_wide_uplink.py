@@ -7,13 +7,17 @@ from . import _uplink_dispatch, _wide_gradient, _wide_handoff, _wide_uplink_poli
 
 CAPABILITY = _wide_gradient.CAPABILITY
 GRANT = "wide_gradient_grant_v1"
+GRANT_V2 = "wide_gradient_grant_v2"
 EVIDENCE = "wide_gradient_publication_v1"
+EVIDENCE_V2 = "wide_gradient_publication_v2"
 SHAPE = "wide_gradient_sequence_v1"
 HANDOFF = "wide_raw_handoff_v1"
 RAW_SAMPLE = "wide_raw_sample_v1"
+RAW_SAMPLE_V2 = "wide_raw_sample_v2"
 HANDOFF_SOURCE = "wide_raw_handoff"
 OBSERVATION_SOURCE = "wide_raw_observed"
 RAW, FEW1 = _wide_uplink_policy.RAW, _wide_uplink_policy.FEW1
+FEW2 = "few2"
 
 
 def context(headers):
@@ -22,6 +26,9 @@ def context(headers):
         for row, cap, length in zip(header["members"], header["probe_caps"], header[SHAPE], strict=True):
             allocation.append((row[1], cap, length))
     total = headers[0]["total"]
+    if len(headers[-1]["members"]) > 1:
+        # A changed tail can alter when either remote worker finishes.
+        return (total, tuple(allocation)), None
     if len(headers) == 2 and allocation[-1][0] == allocation[-1][1]:
         # The remote has one complete microbatch. Compare root-side changes
         # by their measured preparation times and placement within this shape.
@@ -48,6 +55,7 @@ class _Transfer:
     context: tuple | None = None
     local_ready: float | None = None
     local_placement: tuple | None = None
+    periodic_weight_refresh: bool = False
 
 
 def _seconds(value):
@@ -57,8 +65,16 @@ def _seconds(value):
 class WideUplink:
     """Stage protocol changes until the existing weight application ACK."""
 
-    def __init__(self, rank, raw_bytes, codec, *, handoff=False):
+    def __init__(self, rank, raw_bytes, codec, *, handoff=False, version=1):
         self.raw_bytes, self.codec = raw_bytes, codec
+        self.transport_mode = _wide_gradient.mode_for_version(version)
+        self.version = version
+        if version == 2:
+            self.grant_key, self.evidence_key, self.raw_sample_key = GRANT_V2, EVIDENCE_V2, RAW_SAMPLE_V2
+            self._wire_compressed = FEW2
+        else:
+            self.grant_key, self.evidence_key, self.raw_sample_key = GRANT, EVIDENCE, RAW_SAMPLE
+            self._wire_compressed = FEW1
         self.policy = _wide_uplink_policy.OnlinePolicy(raw_bytes) if rank == 0 else None
         self.phase = 0
         self.mode = RAW
@@ -70,11 +86,16 @@ class WideUplink:
     def allows(self, phase):
         return self.phase == phase and self.mode == FEW1
 
+    def wire_mode(self, mode):
+        return self._wire_compressed if mode == FEW1 else mode
+
     def evidence(self, phase, header, raw_offer):
         previous = self.previous
         if previous is not None and previous.phase == phase - 1:
-            header[EVIDENCE] = [previous.phase, previous.mode, previous.wire_bytes, previous.count, previous.seal,
-                                previous.elapsed, previous.encode, raw_offer if previous.mode == RAW else None]
+            header[self.evidence_key] = [
+                previous.phase, self.wire_mode(previous.mode), previous.wire_bytes, previous.count, previous.seal,
+                previous.elapsed, previous.encode, raw_offer if previous.mode == RAW else None,
+            ]
 
     def sent(self, phase, mode, wire_bytes, count, elapsed, *, seal=None, encode=0., context=None):
         self.current = _Transfer(phase, mode, wire_bytes, count, seal, elapsed=elapsed,
@@ -95,7 +116,7 @@ class WideUplink:
         previous = self.previous
         if previous is None or previous.phase != phase - 1 or type(evidence) is not list or len(evidence) != 8:
             return None
-        identity = [previous.phase, previous.mode, previous.wire_bytes, previous.count, previous.seal]
+        identity = [previous.phase, self.wire_mode(previous.mode), previous.wire_bytes, previous.count, previous.seal]
         if evidence[:5] != identity or any(type(a) is not type(b) for a, b in zip(evidence[:5], identity)):
             return None
         elapsed, encode, raw_offer = evidence[5:]
@@ -114,7 +135,8 @@ class WideUplink:
             phase=previous.phase, mode=previous.mode, raw_bytes=self.raw_bytes, wire_bytes=previous.wire_bytes,
             publish_s=elapsed, encode_s=encode, decode_s=previous.decode, root_s=previous.ready,
             ack_s=previous.ack, context=previous.context, raw_transfer_s=raw_time,
-            local_ready_s=previous.local_ready, local_placement=previous.local_placement)
+            local_ready_s=previous.local_ready, local_placement=previous.local_placement,
+            periodic_weight_refresh=previous.periodic_weight_refresh)
 
     def prepare(self, phase, evidence, current):
         return self.policy.advance(phase, self._sample(phase, evidence),
@@ -136,7 +158,7 @@ class WideUplink:
                 delay = _wide_handoff.recovered_bridge_delay(phase, sample, self.current, **basis)
                 recovered = delay > 0
             if delay:
-                record = dict(mode=_wide_gradient.MODE, source=HANDOFF_SOURCE, source_phase=phase,
+                record = dict(mode=self.transport_mode, source=HANDOFF_SOURCE, source_phase=phase,
                               handoff_phase=phase, seconds=delay)
                 if recovered:
                     record["recovered"] = True
@@ -155,15 +177,16 @@ class WideUplink:
 
     def accept(self, phase, grant):
         if (self.phase != phase or type(grant) is not list or len(grant) != 2
-                or type(grant[0]) is not int or grant[0] != phase + 1 or grant[1] not in (RAW, FEW1)):
+                or type(grant[0]) is not int or grant[0] != phase + 1 or grant[1] not in (RAW, self._wire_compressed)):
             raise ValueError("Invalid wide grouped gradient grant")
-        return grant[1]
+        return RAW if grant[1] == RAW else FEW1
 
-    def commit(self, mode, *, policy=None, ack=0., handoff=None, force_raw_sample=False):
+    def commit(self, mode, *, policy=None, ack=0., handoff=None, force_raw_sample=False,
+               periodic_weight_refresh=False):
         if policy is not None:
             self.policy = policy
             if self.current is not None:
-                self.current = replace(self.current, ack=ack)
+                self.current = replace(self.current, ack=ack, periodic_weight_refresh=periodic_weight_refresh)
         self.handoff = handoff
         self.force_raw_sample = force_raw_sample
         self.previous, self.current = self.current, None

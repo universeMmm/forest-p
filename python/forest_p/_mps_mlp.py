@@ -5,6 +5,8 @@ from torch.nn import functional as F
 
 from ._mps_mlp_shader import DOWN_TILE, TILING, TINY_TILING, get_down_kernel, kernels_for
 
+_IS_LEGACY_BATCHED = getattr(getattr(torch._C, "_functorch", None), "is_legacy_batchedtensor", None)
+
 
 @torch.compiler.assume_constant_result
 def _available(width, tiny):
@@ -147,16 +149,21 @@ def _setup_context(ctx, inputs, output):
 def _backward(ctx, dout, _dhidden, _dderivative):
     if dout is None:
         return None, None, None
-    if torch.is_grad_enabled():
-        # Reconstruct the differentiable expression when a caller requests a gradient graph.
-        x, up_weight, down_weight, _, _ = ctx.saved_tensors
-        inputs = (x, up_weight, down_weight)
-        active = [arg for arg, need in zip(inputs, ctx.needs_input_grad) if need]
-        with torch.autocast("mps", enabled=False):
+    saved = ctx.saved_tensors
+    higher_order = torch.is_grad_enabled()
+    if higher_order or _IS_LEGACY_BATCHED is None or _IS_LEGACY_BATCHED(dout):
+        # Native backward supports batching with optional gradients. Distinct views
+        # keep local derivatives separate when one operand depends on another.
+        with torch.enable_grad(), torch.autocast("mps", enabled=False):
+            inputs = tuple(t.view_as(t) for t in saved[:3])
+            x, up_weight, down_weight = inputs
+            active = [arg for arg, need in zip(inputs, ctx.needs_input_grad) if need]
             out = F.linear(F.gelu(F.linear(x, up_weight)), down_weight)
-            gradients = iter(torch.autograd.grad(out, active, dout, create_graph=True))
+            gradients = iter(torch.autograd.grad(out, active, dout, create_graph=higher_order))
         return tuple(next(gradients) if need else None for need in ctx.needs_input_grad)
-    return torch.ops.forest_p.mps_gelu_mlp_backward.default(dout, *ctx.saved_tensors, *ctx.needs_input_grad)
+    # Hooks can restore equivalent values with a different storage layout.
+    operands = tuple(t.resolve_neg().contiguous() for t in saved)
+    return torch.ops.forest_p.mps_gelu_mlp_backward.default(dout, *operands, *ctx.needs_input_grad)
 
 
 torch.library.register_autograd("forest_p::mps_gelu_mlp", _backward, setup_context=_setup_context)

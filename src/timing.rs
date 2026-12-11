@@ -461,3 +461,155 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn metal_slot_owner_is_scoped_to_its_job_and_worker() {
+        let a = Trace::default();
+        let b = Trace::default();
+        {
+            let _guard = a.start_gpu(17, 100, 2_000);
+            assert_eq!(a.active_gpu(), Some((17, 100, 2_000)));
+            assert_eq!(b.active_gpu(), None);
+        }
+        assert_eq!(a.active_gpu(), None);
+    }
+
+    fn anchor(cpu: u64, offset: u64) -> Anchor {
+        Anchor {
+            cpu_ns: cpu,
+            gpu: cpu + offset,
+            continuous_ns: cpu + 500,
+            host_bracket_ns: [cpu - 2, cpu + 2],
+        }
+    }
+    fn span(task: usize, offset: u64) -> GpuSpan {
+        GpuSpan {
+            task,
+            generation: 1,
+            stages: Default::default(),
+            raw_gpu: [12_000 + offset, 16_000 + offset],
+            host_bracket_ns: [11_000, 17_000],
+            window: 0,
+            interval_ns: None,
+            reason: None,
+        }
+    }
+    fn session(offset: u64) -> Session {
+        Session {
+            first: Some([anchor(4_000, offset), anchor(10_000, offset)]),
+            pending: vec![span(0, offset)],
+            ..Session::default()
+        }
+    }
+    #[test]
+    fn idle_admissions_do_not_cap_the_next_pressure_episode() {
+        let trace = Trace::default();
+        for (task, wait) in [1, 1, 1, 1, 1, 6040, 5990, 11170].into_iter().enumerate() {
+            let start = 20_000 * task as u64;
+            trace.cpu_queue.lock().unwrap().push(QueueWait {
+                task,
+                work: 100,
+                interval_ns: [start, start + wait],
+                foreign_waiting_at_entry: task >= 5,
+            });
+        }
+        let history = trace.recent_cpu_waits(100, 160_000, 160_000);
+        assert_eq!(
+            (history.samples, history.p25, history.onset),
+            (8, Some(1), Some((3, 5990)))
+        );
+        trace.cpu_queue.lock().unwrap()[0].foreign_waiting_at_entry = true;
+        assert_eq!(trace.recent_cpu_waits(100, 160_000, 160_000).onset, None);
+    }
+
+    #[test]
+    fn wait_quote_uses_recent_comparable_completed_admissions() {
+        let trace = Trace::default();
+        let sample = |task, work, left, right| QueueWait {
+            foreign_waiting_at_entry: task != 2,
+            task,
+            work,
+            interval_ns: [left, right],
+        };
+        trace.cpu_queue.lock().unwrap().extend([
+            sample(0, 100, 0, 10),
+            sample(1, 100, 74, 80),
+            sample(2, 100, 83, 87),
+            sample(3, 500, 86, 90),
+            sample(4, 100, 89, 91),
+            sample(5, 100, 91, 101),
+        ]);
+        let history = trace.recent_cpu_waits(100, 100, 20);
+        assert_eq!(
+            (history.samples, history.p25, history.onset),
+            (3, Some(2), None)
+        );
+        assert_eq!(trace.recent_cpu_waits(100, 100, 10).p25, None);
+    }
+
+    #[test]
+    fn direct_uses_raw_endpoints_even_with_small_anchor_offset() {
+        let mut s = session(100);
+        s.close(anchor(20_000, 100));
+        assert_eq!(s.windows[0].mode, ClockMode::Direct);
+        assert_eq!(s.gpu[0].interval_ns, Some([12_100, 16_100]));
+    }
+    #[test]
+    fn shifted_clock_interpolates_the_actual_pass_pair() {
+        let mut s = session(10_000);
+        s.close(anchor(20_000, 10_000));
+        assert_eq!(s.windows[0].mode, ClockMode::Calibrated);
+        assert_eq!(s.gpu[0].interval_ns, Some([12_000, 16_000]));
+    }
+    #[test]
+    fn bad_closing_probe_invalidates_all_pending_then_next_window_can_recover() {
+        let mut s = session(0);
+        s.pending.push(span(1, 0));
+        s.close(anchor(20_000, 5_000));
+        assert!(
+            s.gpu
+                .iter()
+                .all(|g| g.interval_ns.is_none() && g.reason.is_some())
+        );
+        s.first = Some([anchor(25_000, 5_000), anchor(26_000, 5_000)]);
+        let mut next = span(2, 5_000);
+        next.raw_gpu = [32_000, 34_000];
+        next.host_bracket_ns = [26_000, 30_000];
+        s.pending.push(next);
+        s.close(anchor(35_000, 5_000));
+        assert_eq!(s.windows[1].mode, ClockMode::Calibrated);
+        assert_eq!(s.gpu[2].interval_ns, Some([27_000, 29_000]));
+    }
+    #[test]
+    fn missing_anchors_reset_sleep_and_bad_counters_never_invent_intervals() {
+        let normal = anchor(20_000, 0);
+        let mut wake = normal;
+        wake.continuous_ns += 1_000_000;
+        let mut missing = normal;
+        missing.gpu = 0;
+        let mut outside = normal;
+        outside.cpu_ns += 1_000;
+        for end in [wake, missing, outside, anchor(10_000, 0)] {
+            let mut s = session(0);
+            s.close(end);
+            assert_eq!(s.windows[0].mode, ClockMode::Unavailable);
+            assert!(s.gpu[0].interval_ns.is_none());
+        }
+        for raw in [[0, 0], [16_000, 12_000], [1, 200], [17_500, 18_000]] {
+            let mut s = session(0);
+            s.pending[0].raw_gpu = raw;
+            s.close(normal);
+            assert!(s.gpu[0].interval_ns.is_none() && s.gpu[0].reason.is_some());
+        }
+    }
+    #[test]
+    fn expired_multi_pass_window_is_not_direct() {
+        let mut s = session(0);
+        s.pending.push(span(1, 0));
+        s.close(anchor(20_000 + WINDOW_NS, 0));
+        assert_eq!(s.windows[0].mode, ClockMode::Unavailable);
+    }
+}

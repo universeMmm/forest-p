@@ -17,10 +17,12 @@ import struct
 import time
 import warnings
 from copy import copy
+from fractions import Fraction
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
+from . import _cpu_cap_rate
 from . import _exact_group_gradient, _first_batch_pilot, _group_latency_balance, _host_initial_state, _stream_gradient
-from . import _wide_gradient, _wide_uplink
+from . import _dual_wide, _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
 from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_weight_prefetch import GroupWeightPrefetch, MAX_WINDOW_CHUNKS as _MAX_WEIGHT_WINDOW_CHUNKS
@@ -53,6 +55,7 @@ _ROOT_PAIR_EXACT_WEIGHT = "root_pair_exact_weight_v2"
 _ROOT_PAIR_WEIGHT_MIN_BYTES = 64 << 20
 _HOST_BLOCK_WEIGHT = "host_block_weight_v1"
 _HOST_INITIAL_BLOCK_WEIGHT = "host_initial_block_weight_v1"
+_HOST_SHARED_BLOCK_WEIGHT = "host_shared_block_weight_v1"
 _ROUTE_FEEDBACK = "route_feedback_v1"
 
 
@@ -111,14 +114,60 @@ def _allocate(total, rates, step):
     lanes = len(rates)
     if total < lanes:
         return [int((rank - step) % lanes < total) for rank in range(lanes)]
+    if lanes == 1:
+        return [total]
     remaining = total - lanes
+    if not remaining:
+        return [1] * lanes
+
     weight = sum(rates)
-    quotas = [remaining * r / weight for r in rates]
-    counts = [1 + int(q) for q in quotas]
-    priority = sorted(range(lanes), key=lambda i: (-(quotas[i] % 1), (i - step) % lanes))
-    for i in priority[:total - sum(counts)]:
-        counts[i] += 1
+    leftover = -1
+    if total <= 2**53 and weight < math.inf:
+        try:
+            quotas = [remaining * r / weight for r in rates]
+            counts = [1 + int(q) for q in quotas]
+            leftover = total - sum(counts)
+        except OverflowError:
+            pass  # A finite rate times the sample count can still overflow.
+    if not 0 <= leftover < lanes:
+        # Preserve the exact integer budget when binary64 cannot represent the quotas.
+        exact = [Fraction(rate) for rate in rates]
+        weight = sum(exact)
+        quotas = [remaining * rate / weight for rate in exact]
+        counts = [1 + int(q) for q in quotas]
+        leftover = total - sum(counts)
+    if leftover:
+        priority = sorted(range(lanes), key=lambda i: (-(quotas[i] % 1), (i - step) % lanes))
+        for i in priority[:leftover]:
+            counts[i] += 1
     return counts
+
+
+def _weighted_loss(losses, counts, total):
+    if not total:
+        return None
+    try:
+        mean = sum(loss * count for loss, count in zip(losses, counts)) / total
+    except OverflowError:
+        pass
+    else:
+        if math.isfinite(mean):
+            return mean
+    # A weighted sum can overflow even when every local loss and the mean are finite.
+    numerator = sum(Fraction(loss) * count for loss, count in zip(losses, counts) if count)
+    return float(numerator / total)
+
+
+def _snapshot(value):
+    """Copy the containers in a training diagnostic, which otherwise contains only scalars."""
+    kind = type(value)
+    if kind is dict:
+        return {key: _snapshot(child) for key, child in value.items()}
+    if kind is list:
+        return [_snapshot(child) for child in value]
+    if kind is tuple:
+        return tuple(_snapshot(child) for child in value)
+    return value
 
 
 def _align_pair(base, rates, caps):
@@ -191,6 +240,12 @@ def _tensor_bytes(tensor):
     return ctypes.string_at(cpu.data_ptr(), cpu.numel() * cpu.element_size()) if cpu.numel() else b""
 
 
+def _from_readonly_buffer(torch, data, dtype):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "The given buffer is not writable", UserWarning)
+        return torch.frombuffer(data, dtype=dtype)
+
+
 def _supports_large_inline(store, dist):
     """Honor an explicit provider contract; arbitrary wrappers can impose a smaller limit."""
     prefix_type = getattr(dist, "PrefixStore", None)
@@ -244,12 +299,12 @@ def _pair_payload(pair, header, data, sender):
     return bytes(slot.buf[:size])
 
 
-def _put(store, key, header, payload):
+def _put(store, key, header, payload, *, on_unpublished=None):
     meta = json.dumps(header, separators=(",", ":"), allow_nan=False).encode()
     prefix = struct.pack("<I", len(meta)) + meta
     if type(payload) is not bytes:
         if type(payload) is _block_weight_link.BlockPayload:
-            return _put_weight_blocks(store, key, prefix, payload)
+            return _put_weight_blocks(store, key, prefix, payload, on_unpublished=on_unpublished)
         # Keep the original byte concatenation semantics for other buffers.
         payload = b"" + payload
     prefix_size = len(prefix)
@@ -269,17 +324,19 @@ def _put(store, key, header, payload):
             else:
                 chunk = prefix[start:] + payload[:stop - prefix_size]
             store.set(f"{key}/{i}", chunk)
-    except Exception:
+    except Exception as exc:
         # The manifest has not been published, so no reader can consume these chunks.
         for attempted in range(i + 1):
             with suppress(Exception):
                 store.delete_key(f"{key}/{attempted}")
+        if on_unpublished is not None:
+            return on_unpublished(exc)
         raise
     store.set(key, b"C" + struct.pack("<Q", count))
     return count
 
 
-def _put_weight_blocks(store, key, prefix, payload):
+def _put_weight_blocks(store, key, prefix, payload, *, on_unpublished=None):
     """Publish the ordinary Store frame and release its compressed blocks."""
     size = len(prefix) + len(payload)
     try:
@@ -291,10 +348,12 @@ def _put_weight_blocks(store, key, prefix, payload):
         try:
             for attempted, chunk in enumerate(chunks):
                 store.set(f"{key}/{attempted}", chunk)
-        except Exception:
+        except Exception as exc:
             for index in range(attempted + 1):
                 with suppress(Exception):
                     store.delete_key(f"{key}/{index}")
+            if on_unpublished is not None:
+                return on_unpublished(exc)
             raise
         count = attempted + 1
         store.set(key, b"C" + struct.pack("<Q", count))
@@ -303,24 +362,25 @@ def _put_weight_blocks(store, key, prefix, payload):
         payload.close()
 
 
-def _put_coalesced(store, key, header, payload):
+def _put_coalesced(store, key, header, payload, *, on_unpublished=None):
     """Publish one bounded numeric payload using the existing inline envelope."""
     n = len(payload)
     if not _CHUNK <= n < _MAX_INLINE_VALUE or "error" in header:
-        return _put(store, key, header, payload)
+        return _put(store, key, header, payload, on_unpublished=on_unpublished)
     meta = json.dumps(header, separators=(",", ":"), allow_nan=False).encode()
     if 5 + len(meta) + n > _MAX_INLINE_VALUE:
-        return _put(store, key, header, payload)
+        return _put(store, key, header, payload, on_unpublished=on_unpublished)
     store.set(key, b"".join((b"I", struct.pack("<I", len(meta)), meta, payload)))
     return 0
 
 
-def _frame_header(data):
-    size, = struct.unpack_from("<I", data)
-    end = 4 + size
+def _frame_header(data, offset=0):
+    size, = struct.unpack_from("<I", data, offset)
+    start = offset + 4
+    end = start + size
     if end > len(data):
         raise ValueError("Truncated hybrid message")
-    return json.loads(data[4:end]), end
+    return json.loads(data[start:end]), end
 
 
 def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False, weight_prefetch=None,
@@ -394,6 +454,10 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False,
                 if count * _CHUNK < rice_bounds[0] or (count - 1) * _CHUNK >= rice_bounds[1]:
                     raise ValueError("Invalid multipart Rice chunk count")
             block = weight_link and isinstance(frame, dict) and frame.get("mode") == _block_weight.MODE
+            raw = (weight_link and link.uses_owned_raw(size)
+                   and isinstance(frame, dict) and frame.get("mode") == "raw")
+            if raw and count != (end + size + _CHUNK - 1) // _CHUNK:
+                raise ValueError("Invalid multipart full weight chunk count")
             if block:
                 encoded = frame.get("encoded_bytes")
                 if (type(encoded) is not int or not 0 < encoded < size
@@ -405,7 +469,7 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False,
                 decode_s = time.perf_counter() - started
                 block_batched = block and batch_chunks
                 ahead = weight_prefetch if block_batched else None
-                width = weight_window_chunks if block_batched else _WEIGHT_WINDOW_CHUNKS
+                width = weight_window_chunks if batch_chunks and (block or raw) else _WEIGHT_WINDOW_CHUNKS
                 if type(width) is not int or not 1 <= width <= _MAX_WEIGHT_WINDOW_CHUNKS:
                     raise ValueError("Invalid grouped weight receive window")
                 try:
@@ -424,12 +488,12 @@ def _get_weight_chunks(store, key, count, link, phase, size, batch_chunks=False,
                     # A pending native read must finish before this connection can send ACKs.
                     if ahead is not None:
                         ahead.drain()
-                link.observed_download(body_bytes, seconds, phase)
+                link.observed_download(body_bytes, seconds + decode_s if raw else seconds, phase)
                 started = time.perf_counter()
                 weights = decoder.finish()
                 decode_s += time.perf_counter() - started
                 if weight_link:
-                    link.observed_stream_decode(phase, frame, decode_s)
+                    link.observed_stream_decode(phase, frame, 0. if raw else decode_s)
                     link.observed_weight_read(phase, body_bytes, seconds)
                 else:
                     link._decode_s = decode_s
@@ -502,8 +566,10 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
          weight_prefetch=None, weight_window_chunks=_WEIGHT_WINDOW_CHUNKS):
     manifest_requested = time.perf_counter() if strict_gradient_bound and gradient_clock is not None else None
     data = store.get(key) if manifest is None else manifest
+    offset = 0
     if data[:1] == b"I":
-        data, count = data[1:], 0
+        # Parse past the tag in the original buffer instead of copying the frame.
+        offset, count = 1, 0
     elif data[:1] == b"C" and len(data) == 9:
         count, = struct.unpack("<Q", data[1:])
         if strict_gradient_bound and not 1 <= count <= batch_gradient_chunks:
@@ -531,7 +597,7 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
             download.observed_download(len(data), elapsed, phase)
     else:
         raise ValueError("Invalid hybrid Store message")
-    header, end = _frame_header(data)
+    header, end = _frame_header(data, offset)
     payload = data[end:]
     if weight_size is not None and "error" not in header:
         payload = download.receive(phase, header["weight_frame"], payload, weight_size)
@@ -541,6 +607,17 @@ def _get(store, key, download=None, phase=None, *, weight_size=None, batch_weigh
 def _delete(store, key, count):
     for i in range(count):
         store.delete_key(f"{key}/{i}")
+    store.delete_key(key)
+
+
+def _discard_frame(store, key, count=None):
+    """Remove a stopped writer's ordinary frame even if its manifest could not be decoded."""
+    if count is not None:
+        _delete(store, key, count)
+        return
+    index = 0
+    while store.delete_key(f"{key}/{index}"):
+        index += 1
     store.delete_key(key)
 
 
@@ -613,6 +690,7 @@ class HybridTrainer:
         multinode = (type(nodes) is tuple and len(nodes) == world_size and
                      all(type(n) is int and n >= 0 for n in nodes) and len(set(nodes)) > 1)
         layout_id = hashlib.sha256(json.dumps(nodes).encode()).hexdigest() if multinode else None
+        warm_root_offer = _warm_allocation.root_group_offer(nodes, layout_id) if self.dynamic else None
         protected_pair = multinode and world_size == 3 and nodes[0] != nodes[1] == nodes[2]
         proposed_owner = _retire_body_owner
         retirement_offer = (f"{proposed_owner}:{layout_id}" if multinode and type(proposed_owner) is int
@@ -639,6 +717,7 @@ class HybridTrainer:
         self._block8_active = False
         self._root_pair_exact_weights = False
         self._wide_uplink = None
+        self._dual_wide = None
         self._gradient_grant = None
         self._exact_gradient_codec = None
         self._exact_policy = None
@@ -689,11 +768,27 @@ class HybridTrainer:
             approximate_weights=approximate_weights, approximate_gradients=approximate_gradients,
             requires_encoder=rank == 0)
         wide_codec = wide_offer = None
-        if root_pair_weight_offer is not None and retirement_offer is None and _wide_gradient.supports(uplink_bytes):
+        wide_host_groups = (uplink_groups == [[0, 1], [2, 3]] and sys.byteorder == "little"
+                            and approximate_weights is False and approximate_gradients is False
+                            and all(p.dtype == self.torch.float32 for p in self._trainable))
+        if ((root_pair_weight_offer is not None or wide_host_groups) and retirement_offer is None
+                and _wide_gradient.supports(uplink_bytes)):
             if rank in (0, 2):
                 wide_codec = _wide_gradient.native_backend()
-            if rank == 1 or wide_codec is not None:
+            if rank not in (0, 2) or wide_codec is not None:
                 wide_offer = [layout_id, uplink_bytes]
+        wide_v2_offer = (wide_offer if wide_offer is not None
+                         and (rank not in (0, 2) or _wide_gradient.supports_v2(wide_codec)) else None)
+        dual_codec = dual_offer = None
+        if (uplink_groups is not None and len(uplink_groups) == 3 and retirement_offer is None
+                and sys.byteorder == "little" and _wide_gradient.supports(uplink_bytes)
+                and approximate_weights is False and approximate_gradients is False
+                and all(p.dtype == self.torch.float32 for p in self._trainable)):
+            representatives = tuple(group[0] for group in uplink_groups)
+            if rank in representatives:
+                dual_codec = _wide_gradient.native_backend()
+            if rank not in representatives or _wide_gradient.supports_v2(dual_codec):
+                dual_offer = [layout_id, uplink_bytes]
         # Init ACKs must work before any rank knows what its peers support.
         self._ack_success = b""
         self._startup_sample = self._startup_init_weights = None
@@ -702,11 +797,11 @@ class HybridTrainer:
             type(nodes) is tuple and len(nodes) == 2 and all(type(node) is int and node >= 0 for node in nodes)
             and nodes[0] == nodes[1]))
         pair_sizes = None
-        host_block_offer = None
+        host_block_offer = shared_block_offer = None
         shared_init_offer = None
 
         def describe():
-            nonlocal pair_sizes, host_block_offer, shared_init_offer
+            nonlocal pair_sizes, host_block_offer, shared_block_offer, shared_init_offer
             if self.device.type not in ("cpu", "cuda", "mps"):
                 raise ValueError("Hybrid training requires a CPU, MPS or CUDA device")
             if rank == 0 and (optimizer is None or not set(self._parameter_ids).issuperset(
@@ -739,11 +834,13 @@ class HybridTrainer:
                 if world_size >= 3:
                     info["slow_rank_probe_v1"] = layout_id
                     info["slow_rank_recovery_v1"] = layout_id
+                    info[_cpu_cap_rate.CAPABILITY] = layout_id
+                    info[_cpu_cap_rate.CAPABILITY_V2] = layout_id
             if world_size > 1:
                 info["ack_protocol"] = 1
                 if self.dynamic:
                     info[_ROUTE_FEEDBACK] = True
-            if world_size in (3, 4) and self.dynamic:
+            if self.dynamic and (world_size in (3, 4) or warm_root_offer is not None):
                 info[_warm_allocation.CAPABILITY] = 1
                 info[_warm_allocation.MIXED_CAPS] = 1
                 info[_warm_allocation.CAP_AGNOSTIC] = True
@@ -753,6 +850,8 @@ class HybridTrainer:
                 info[_warm_allocation.COLD_TAIL_COST] = True
                 if self._warm_tail is not None:
                     info[_warm_allocation.M5_CAPABILITY] = True
+                if warm_root_offer is not None:
+                    info[_warm_allocation.ROOT_GROUP] = warm_root_offer
             if info["host_protocol"]:
                 info["group_fallback"] = 1
                 if calibration_offer is not None:
@@ -787,7 +886,13 @@ class HybridTrainer:
                     info[_ROOT_PAIR_EXACT_WEIGHT] = root_pair_weight_offer
                 if wide_offer is not None:
                     info[_wide_uplink.CAPABILITY] = wide_offer
-                    info[_wide_uplink.HANDOFF] = layout_id
+                    if wide_v2_offer is not None:
+                        info[_wide_gradient.CAPABILITY_V2] = wide_v2_offer
+                    if root_pair_weight_offer is not None:
+                        info[_wide_uplink.HANDOFF] = layout_id
+                if dual_offer is not None:
+                    info[_dual_wide.CAPABILITY] = dual_offer
+                    info[_dual_wide.LANE_CAPABILITY] = dual_offer
                 if retirement_offer is not None:
                     info["retire_body_v1"] = retirement_offer
                     info["retire_control_v1"] = retirement_offer
@@ -817,6 +922,13 @@ class HybridTrainer:
                     info[_HOST_INITIAL_BLOCK_WEIGHT] = host_block_offer
                     if rank == 2:
                         self._initial_block_sample = ConstructorSample(state_bytes)
+                if (uplink_groups is not None and len(uplink_groups) == 3
+                        and approximate_weights is False and _block_weight_policy.supported_size(state_bytes)
+                        and all(t.dtype == self.torch.float32 for t in self._state)):
+                    representatives = tuple(group[0] for group in uplink_groups)
+                    if rank not in representatives or _block_weight.discover() is not None:
+                        shared_block_offer = [layout_id, state_bytes, _block_weight.MODE]
+                        info[_HOST_SHARED_BLOCK_WEIGHT] = shared_block_offer
                 if (approximate_weights is True and multinode
                         and _quantized_weight.supports(self.torch, model, optimizer, rank, state_bytes)):
                     info[_quantized_weight.CAPABILITY] = layout_id
@@ -864,6 +976,9 @@ class HybridTrainer:
             slow_probe = thread_rates and world_size >= 3 and all(
                 h.get("slow_rank_probe_v1") == layout_id for h, _ in messages)
             recover = slow_probe and all(h.get("slow_rank_recovery_v1") == layout_id for h, _ in messages)
+            cap_feedback = (slow_probe and ack_protocol == 1 and "cpu" in kinds
+                            and all(h.get(_cpu_cap_rate.CAPABILITY) == layout_id for h, _ in messages))
+            cap_recovery = cap_feedback and all(h.get(_cpu_cap_rate.CAPABILITY_V2) == layout_id for h, _ in messages)
             retire = compatible and retirement_offer is not None and all(
                 h.get("retire_body_v1") == retirement_offer for h, _ in messages)
             startup_codec = compatible and layout_id is not None and all(
@@ -892,11 +1007,11 @@ class HybridTrainer:
                           and all(h.get(_HOST_BLOCK_WEIGHT) == host_block_offer for h, _ in messages))
             host_initial_block = host_block and all(
                 h.get(_HOST_INITIAL_BLOCK_WEIGHT) == host_block_offer for h, _ in messages)
+            shared_block = (uplink and ack_protocol == 1 and shared_block_offer is not None
+                            and len(weight_peers) == world_size
+                            and all(h.get(_HOST_SHARED_BLOCK_WEIGHT) == shared_block_offer for h, _ in messages))
             shared_init = compatible and ack_protocol == 1 and shared_init_offer is not None and all(
                 h.get(_host_initial_state.CAPABILITY) == shared_init_offer for h, _ in messages)
-            wide = root_pair_weights and wide_offer is not None and all(
-                h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages)
-            wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
             duplex = (uplink and not gradient_bf16 and _uplink_dispatch.supported_compression_size(uplink_bytes)
                       and all(h.get(_uplink_dispatch.DUPLEX) == layout_id for h, _ in messages))
             tail_rank = None
@@ -908,7 +1023,12 @@ class HybridTrainer:
                     for members in uplink_groups[1:]:
                         if len(members) == 2 and mps in members and kinds[next(i for i in members if i != mps)] == "cpu":
                             tail_rank = mps
-            warm_rank = _warm_allocation.negotiate([h for h, _ in messages]) if self.dynamic else None
+            heads = [h for h, _ in messages]
+            warm_root_group = compatible and ack_protocol == 1 and _warm_allocation.negotiate_root_group(
+                heads, warm_root_offer)
+            warm_rank = _warm_allocation.negotiate(heads) if self.dynamic else None
+            if warm_root_group:
+                warm_rank = 0
             warm_uplink_first = warm_rank is not None and uplink and all(
                 h.get(_warm_allocation.UPLINK_FIRST) is True for h, _ in messages)
             bounded_warm = warm_uplink_first and all(h.get(_warm_allocation.GROUP_BOUNDS) is True for h, _ in messages)
@@ -919,6 +1039,15 @@ class HybridTrainer:
                     latency = _group_latency_balance.negotiate(headers, latency_offer)
                 elif kinds == ["mps", "cpu", "cuda", "cpu"] and uplink_groups == [[0, 1], [2, 3]]:
                     latency = _group_latency_balance.negotiate_dual_gpu(headers, latency_offer)
+            wide = (uplink and ack_protocol == 1 and (root_pair_weights or wide_host_groups and latency is None)
+                    and wide_offer is not None and all(
+                        h.get(_wide_uplink.CAPABILITY) == wide_offer for h, _ in messages))
+            wide_v2 = wide and wide_v2_offer is not None and all(
+                h.get(_wide_gradient.CAPABILITY_V2) == wide_v2_offer for h, _ in messages)
+            wide_handoff = wide and all(h.get(_wide_uplink.HANDOFF) == layout_id for h, _ in messages)
+            dual_few2 = (uplink and ack_protocol == 1 and dual_offer is not None
+                         and all(h.get(_dual_wide.CAPABILITY) == dual_offer for h, _ in messages))
+            dual_lanes = dual_few2 and all(h.get(_dual_wide.LANE_CAPABILITY) == dual_offer for h, _ in messages)
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
@@ -930,6 +1059,8 @@ class HybridTrainer:
                         **({"cpu_rate_v1": layout_id} if thread_rates else {}),
                         **({"slow_rank_probe_v1": layout_id} if slow_probe else {}),
                         **({"slow_rank_recovery_v1": layout_id} if recover else {}),
+                        **({_cpu_cap_rate.CAPABILITY: layout_id} if cap_feedback else {}),
+                        **({_cpu_cap_rate.CAPABILITY_V2: layout_id} if cap_recovery else {}),
                         **({"flat_frame_v1": layout_id} if flat else {}),
                         **({"coalesced_frame": 1} if coalesced else {}),
                         **({"retire_body_v1": retirement_offer} if retire else {}),
@@ -949,12 +1080,17 @@ class HybridTrainer:
                         **({_ROOT_PAIR_EXACT_WEIGHT: root_pair_weight_offer} if root_pair_weights else {}),
                         **({_HOST_BLOCK_WEIGHT: host_block_offer} if host_block else {}),
                         **({_HOST_INITIAL_BLOCK_WEIGHT: host_block_offer} if host_initial_block else {}),
+                        **({_HOST_SHARED_BLOCK_WEIGHT: shared_block_offer} if shared_block else {}),
                         **({_host_initial_state.CAPABILITY: shared_init_offer} if shared_init else {}),
                         **({_wide_uplink.CAPABILITY: wide_offer} if wide else {}),
+                        **({_wide_gradient.CAPABILITY_V2: wide_v2_offer} if wide_v2 else {}),
                         **({_wide_uplink.HANDOFF: layout_id} if wide_handoff else {}),
+                        **({_dual_wide.CAPABILITY: dual_offer} if dual_few2 else {}),
+                        **({_dual_wide.LANE_CAPABILITY: dual_offer} if dual_lanes else {}),
                         **({_uplink_dispatch.DUPLEX: layout_id} if duplex else {}),
                         **({_uplink_dispatch.TAIL_M5: tail_rank} if tail_rank is not None else {}),
                         **({_warm_allocation.CAPABILITY: warm_rank} if warm_rank is not None else {}),
+                        **({_warm_allocation.ROOT_GROUP: layout_id} if warm_root_group else {}),
                         **({_warm_allocation.MIXED_CAPS: 1}
                            if warm_rank is not None and _warm_allocation.mixed_caps([h for h, _ in messages]) else {}),
                         **({_warm_allocation.CAP_AGNOSTIC: True} if warm_rank is not None and all(
@@ -986,6 +1122,7 @@ class HybridTrainer:
         self._coalesced_frame = type(meta.get("coalesced_frame")) is int and meta["coalesced_frame"] == 1
         self.devices = meta["devices"]
         self._warm_allocation_rank = meta.get(_warm_allocation.CAPABILITY)
+        self._warm_allocation_root_group = ()
         self._warm_allocation_mixed_caps = meta.get(_warm_allocation.MIXED_CAPS) == 1
         self._warm_allocation_cap_agnostic = meta.get(_warm_allocation.CAP_AGNOSTIC) is True
         self._warm_allocation_group_paced = meta.get(_warm_allocation.GROUP_PACED) is True
@@ -1005,6 +1142,11 @@ class HybridTrainer:
             self._slow_probe_layout = tuple(enumerate(nodes))
             self._slow_rank_recovery = meta.get("slow_rank_recovery_v1") == layout_id
             self._slow_probe_state = _slow_rank_probe.State()
+        self._cpu_cap_feedback = (_cpu_cap_rate.Feedback(
+            (i for i, device in enumerate(self.devices) if self.torch.device(device).type == "cpu"),
+            recover_expansion=meta.get(_cpu_cap_rate.CAPABILITY_V2) == layout_id)
+            if self._slow_probe_enabled and self._ack_success and meta.get(_cpu_cap_rate.CAPABILITY) == layout_id
+            else None)
         self._align_local_pair = meta.get("align_pair", False)
         self._cold_cpu = meta.get("cold_cpu")
         self._cold_fill_tail = meta.get("cold_fill_tail", False)
@@ -1024,6 +1166,8 @@ class HybridTrainer:
                 self._root_pair_exact_weights = root_pair_weights and self._groups == uplink_groups
                 host_block_weights = (host_block_offer is not None and meta.get(_HOST_BLOCK_WEIGHT) == host_block_offer
                                       and self._groups == [[0, 1], [2, 3]])
+                shared_block_weights = (shared_block_offer is not None and self._groups == uplink_groups
+                                        and meta.get(_HOST_SHARED_BLOCK_WEIGHT) == shared_block_offer)
                 self._members = next(row for row in self._groups if rank in row)
                 self._leader = self._members[0]
                 if rank == 0 and len(self._groups) > 1 and _native_tcp_connection(store, self.torch.distributed):
@@ -1062,8 +1206,9 @@ class HybridTrainer:
                                        and meta.get(_quantized_weight.CAPABILITY) == layout_id)
                 if rank == self._leader and weight_links:
                     if self._root_pair_exact_weights:
-                        self._weight_link = _WeightLink(stdlib_weight_bytes=weight_bytes if rank else None,
-                                                        block_weight_bytes=weight_bytes)
+                        self._weight_link = _WeightLink(
+                            stdlib_weight_bytes=weight_bytes if rank else None, block_weight_bytes=weight_bytes,
+                            _defer_block_raw_refresh=rank == 0 and _native_libuv is True)
                     elif host_block_weights:
                         self._weight_link = _WeightLink(block_weight_bytes=weight_bytes, block_weight_sender=rank == 0)
                         if init_weights is not None and meta.get(_HOST_INITIAL_BLOCK_WEIGHT) == host_block_offer:
@@ -1074,6 +1219,10 @@ class HybridTrainer:
                                 rate = initial_block_sample.grouped_rate(weight_bytes, readers)
                                 if rate is not None:
                                     self._weight_link.arm_initial(init_weights, rate_Bps=rate)
+                    elif shared_block_weights:
+                        self._weight_link = _WeightLink(block_weight_bytes=weight_bytes, block_weight_sender=rank == 0,
+                                                        block_weight_readers=len(self._groups) - 1,
+                                                        _defer_block_raw_refresh=rank == 0)
                     elif self._block8_active:
                         self._weight_link = _quantized_weight.QuantizedWeightLink()
                         if init_weights is not None and init_sample is not None:
@@ -1095,10 +1244,18 @@ class HybridTrainer:
                         and type(meta.get(_uplink_dispatch.CAPABILITY)) is int
                         and meta[_uplink_dispatch.CAPABILITY] == _uplink_dispatch.VERSION):
                     self._uplink_bytes = uplink_bytes
-                    if (self._root_pair_exact_weights and self._retire_body_owner is None
+                    if (dual_offer is not None and self._retire_body_owner is None
+                            and meta.get(_dual_wide.CAPABILITY) == dual_offer):
+                        lanes = (tuple(group[0] for group in self._groups[1:])
+                                 if meta.get(_dual_wide.LANE_CAPABILITY) == dual_offer else None)
+                        self._dual_wide = _dual_wide.DualWideUplink(rank, uplink_bytes, dual_codec, lanes=lanes)
+                    if ((self._root_pair_exact_weights or wide_host_groups) and self._retire_body_owner is None
                             and wide_offer is not None and meta.get(_wide_uplink.CAPABILITY) == wide_offer):
+                        wide_version = 2 if (wide_v2_offer is not None and
+                                             meta.get(_wide_gradient.CAPABILITY_V2) == wide_v2_offer) else 1
                         self._wide_uplink = _wide_uplink.WideUplink(
-                            rank, uplink_bytes, wide_codec, handoff=meta.get(_wide_uplink.HANDOFF) == layout_id)
+                            rank, uplink_bytes, wide_codec, handoff=meta.get(_wide_uplink.HANDOFF) == layout_id,
+                            version=wide_version)
                     if exact_backend is not None and _gradient_uplink.matches(
                             meta.get(_exact_group_gradient.CAPABILITY), layout_id, uplink_bytes):
                         self._exact_gradient_codec = exact_backend
@@ -1123,6 +1280,11 @@ class HybridTrainer:
                     elif rank == self._leader:
                         self._uplink_sender = _uplink_dispatch.Sender(uplink_bytes, verified_native=True,
                                                                       dual=len(self._groups) == 3)
+        if warm_root_offer is not None and meta.get(_warm_allocation.ROOT_GROUP) == warm_root_offer:
+            if self._groups is not None and self._groups[0] == [0, 1]:
+                self._warm_allocation_root_group = (0, 1)
+            else:
+                self._warm_allocation_rank = self._warm_allocation_history = self._warm_cold_cost = None
         session = meta.get(_first_batch_pilot.CAPABILITY)
         if (calibration_offer is not None and self._groups == [[0, 1], [2, 3]]
                 and _first_batch_pilot.valid_session(session)):
@@ -1155,6 +1317,9 @@ class HybridTrainer:
         else:
             with _automatic_training.collective_optimizer(self.optimizer):
                 self.optimizer.step()
+        if self.world_size > 1:
+            # Optimizer hooks may replace registered buffers before synchronization.
+            self._refresh()
 
     def _can_use_startup_codec(self):
         optimizer = self.optimizer
@@ -1168,6 +1333,7 @@ class HybridTrainer:
         self._failed = True
         error = None
         for cleanup in (self._gradient_prefetch.close if self._gradient_prefetch is not None else None,
+                        self._dual_wide.close if self._dual_wide is not None else None,
                         self._weight_prefetch.close if self._weight_prefetch is not None else None,
                         self._weight_link.close if self._weight_link is not None else None,
                         self._local.close if self._local is not None else None,
@@ -1197,20 +1363,43 @@ class HybridTrainer:
         return [p.requires_grad for p in params]
 
     def _weights(self):
-        return _tensor_bytes(self.torch.cat([t.detach().resolve_conj().resolve_neg().reshape(-1)
-                                              .contiguous().view(self.torch.uint8) for t in self._state]))
+        torch = self.torch
+        pieces = []
+        for tensor in self._state:
+            flat = tensor.detach().resolve_conj().resolve_neg().reshape(-1).contiguous()
+            # Empty and singleton tensors can be contiguous with a non-unit stride.
+            if flat.stride(0) != 1:
+                flat = flat.clone(memory_format=torch.contiguous_format)
+            pieces.append(flat.view(torch.uint8))
+        return self._pack_tensor_bytes(pieces)
+
+    def _pack_tensor_bytes(self, pieces, *, direct_single=True):
+        torch = self.torch
+        if direct_single and len(pieces) == 1 and type(pieces[0]) is torch.Tensor and self._plain_tensor_ops():
+            return _tensor_bytes(pieces[0])
+        return _tensor_bytes(torch.cat(pieces))
 
     def _can_apply_weight_buffer(self):
-        if self.device.type != "cpu":
-            return False
-        torch = self.torch
-        native = getattr(torch, "_C", None)
+        return self.device.type == "cpu" and self._plain_weight_copy()
+
+    def _plain_tensor_ops(self):
+        native = getattr(self.torch, "_C", None)
         function_mode = getattr(native, "_is_torch_function_mode_enabled", None)
         dispatch_depth = getattr(native, "_len_torch_dispatch_stack", None)
-        # User dispatch code must not be passed an alias of a retained weight basis.
-        if function_mode is None or dispatch_depth is None or function_mode() or dispatch_depth():
-            return False
-        return all(type(t) in (torch.Tensor, torch.nn.Parameter) and "copy_" not in vars(t) for t in self._state)
+        pre_dispatch = getattr(getattr(self.torch, "_ops", None), "_len_torch_dispatch_stack_pre_dispatch", None)
+        return (function_mode is not None and dispatch_depth is not None and pre_dispatch is not None
+                and not function_mode() and not dispatch_depth() and not pre_dispatch())
+
+    def _plain_weight_copy(self):
+        # User dispatch code must not receive an alias of a retained weight basis.
+        torch = self.torch
+        return self._plain_tensor_ops() and all(
+            type(t) in (torch.Tensor, torch.nn.Parameter) and "copy_" not in vars(t) for t in self._state)
+
+    def _can_reduce_gradient_buffer(self):
+        torch = self.torch
+        return (self._plain_tensor_ops()
+                and all(type(p) is torch.nn.Parameter for p in self._trainable))
 
     def _load(self, data):
         torch = self.torch
@@ -1218,13 +1407,17 @@ class HybridTrainer:
             raise ValueError("Unexpected hybrid model byte count")
         if not data:
             return
-        direct = type(data) in (_block_weight._OwnedWeights, memoryview) and self._can_apply_weight_buffer()
+        owned_mps = (type(data) is _block_weight._OwnedWeights and self.device.type == "mps"
+                     and self._plain_weight_copy())
+        cpu_source = type(data) in (_block_weight._OwnedWeights, memoryview) or (type(data) is bytes and len(data) >= _CHUNK)
+        direct = owned_mps or (cpu_source and self._can_apply_weight_buffer())
         storage = data if direct else bytearray(data)
-        if type(storage) is memoryview and storage.readonly:
-            # Linux maps peer slots read-only. The tensor serves only as a CPU copy source.
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", "The given buffer is not writable", UserWarning)
-                buf = torch.frombuffer(storage, dtype=torch.uint8)
+        if type(storage) is bytes or (type(storage) is memoryview and storage.readonly):
+            # Store frames and read-only peer slots serve only as CPU copy sources.
+            buf = _from_readonly_buffer(torch, storage, torch.uint8)
+        elif owned_mps:
+            # Transfer synchronously into device-owned staging, leaving the retained CPU basis private.
+            buf = torch.frombuffer(storage, dtype=torch.uint8).to(self.device, copy=True, non_blocking=False)
         else:
             buf = torch.frombuffer(storage, dtype=torch.uint8).to(self.device)
         offset = 0
@@ -1242,6 +1435,21 @@ class HybridTrainer:
         for status in statuses:
             if status != self._ack_success:
                 raise RuntimeError(status.decode(errors="replace") or "Unexpected empty hybrid acknowledgement")
+
+    def _publish_frame(self, put, key, header, data, *, content):
+        error = None
+
+        def report_failed_body(exc):
+            # The unpublished body has been retired. Readers still need a terminal frame.
+            nonlocal error
+            error = f"rank {self.rank} could not publish {content}: {type(exc).__name__}: {exc}"
+            try:
+                return _put(self.store, key, {"error": error}, b"")
+            except Exception:
+                raise exc from None
+
+        chunks = put(self.store, key, header, data, on_unpublished=report_failed_body)
+        return chunks, error
 
     def _prepare_initial_slots(self, meta, *, root_pair=False, root_pair_weights=False):
         weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
@@ -1284,25 +1492,30 @@ class HybridTrainer:
             if self.rank:
                 if pair is not None:
                     mine = _pair_frame(pair, *mine)
-                put(self.store, f"{base}/rank{self.rank}", *mine)
-                if initial:
-                    meta, data = self._read_initial_state(result_key)
-                else:
-                    meta, data, _ = _get(self.store, result_key)
+                input_key = f"{base}/rank{self.rank}"
+                self._publish_frame(put, input_key, *mine, content="input")
                 status = self._ack_success
-                shared_init = initial and _host_initial_state.CAPABILITY in meta
-                if shared_init:
-                    self._prepare_initial_slots(meta)
-                    body, data = _host_initial_state.receive(self, base, lambda: self._read_initial_state(state_key))
-                    if "error" in body:
-                        status = body["error"].encode()
+                operation = "receive"
+                shared_init, data = False, b""
                 try:
+                    if initial:
+                        meta, data = self._read_initial_state(result_key)
+                    else:
+                        meta, data, _ = _get(self.store, result_key)
+                    shared_init = initial and _host_initial_state.CAPABILITY in meta
+                    if shared_init:
+                        self._prepare_initial_slots(meta)
+                        body, data = _host_initial_state.receive(self, base, lambda: self._read_initial_state(state_key))
+                        if "error" in body:
+                            status = body["error"].encode(errors="backslashreplace")
                     if "error" not in meta and status == self._ack_success:
+                        operation = "apply"
                         if pair is not None:
                             data = _pair_payload(pair, meta, data, 0)
                         self._load(data)
                 except Exception as exc:
-                    status = f"rank {self.rank} could not apply weights: {exc}".encode()
+                    error = f"rank {self.rank} could not {operation} weights: {exc}"
+                    meta, status = {"error": error}, error.encode(errors="backslashreplace")
                 finally:
                     if shared_init and type(data) is memoryview:
                         data.release()
@@ -1310,21 +1523,31 @@ class HybridTrainer:
                 self.store.set(keys[self.rank - 1], status)
             else:
                 messages = [mine]
-                for i in range(1, self.world_size):
-                    key = f"{base}/rank{i}"
-                    head, buf, chunks = _get(self.store, key)
-                    _delete(self.store, key, chunks)
-                    messages.append((head, buf))
+                unread = 1
+                unread_chunks = None
+                reading_input = False
                 try:
-                    for header, _ in messages:
-                        if "error" in header:
-                            raise RuntimeError(header["error"])
+                    if "error" in mine[0]:
+                        raise RuntimeError(mine[0]["error"])
+                    while unread < self.world_size:
+                        reading_input = True
+                        key = f"{base}/rank{unread}"
+                        head, buf, unread_chunks = _get(self.store, key)
+                        _delete(self.store, key, unread_chunks)
+                        messages.append((head, buf))
+                        unread += 1
+                        unread_chunks = None
+                        reading_input = False
+                        if "error" in head:
+                            raise RuntimeError(head["error"])
                     if pair is not None:
                         header, data = messages[1]
                         messages[1] = header, _pair_payload(pair, header, data, 1)
                     meta, data = combine(messages)
                 except Exception as exc:
-                    meta, data = dict(error=f"{type(exc).__name__}: {exc}"), b""
+                    error = (f"rank 0 could not collect input from rank {unread}: {exc}" if reading_input
+                             else f"{type(exc).__name__}: {exc}")
+                    meta, data = dict(error=error), b""
                 if self.world_size > 1:
                     if pair is not None:
                         meta, data = _pair_frame(pair, meta, data)
@@ -1333,8 +1556,11 @@ class HybridTrainer:
                             state_chunks = put(self.store, state_key, {}, data)
                         except Exception as exc:
                             meta, data = dict(error=f"rank 0 could not publish initial weights: {exc}"), b""
-                    chunks = put(self.store, result_key, meta, b"" if state_chunks is not None else data)
-                    if state_chunks is not None:
+                    chunks, publication_error = self._publish_frame(
+                        put, result_key, meta, b"" if state_chunks is not None else data, content="weights")
+                    if publication_error is not None:
+                        meta, data = {"error": publication_error}, b""
+                    elif state_chunks is not None:
                         self._prepare_initial_slots(meta)
                         if self._groups is not None and len(self._groups[0]) > 1:
                             self._publish_local(_host_initial_state.local_result_key(base, 0), {}, data)
@@ -1352,6 +1578,10 @@ class HybridTrainer:
                         for key in seen:
                             self.store.delete_key(key)
                 if not self.rank:
+                    # ACKs follow the input writes, so even peers we did not read have stopped publishing.
+                    for i in range(unread, self.world_size):
+                        with suppress(Exception):
+                            _discard_frame(self.store, f"{base}/rank{i}", unread_chunks if i == unread else None)
                     if state_chunks is not None:
                         if self._groups is not None:
                             for group in self._groups:
@@ -1461,6 +1691,10 @@ class HybridTrainer:
         cap changes, each rank subdivides the allocated interval with its
         current cap.
 
+        In a compatible dynamic cluster, a known next sequence length also
+        allows faster sample-rate updates after a CPU lowers its cap, if all
+        ranks share the same current, recent and next length.
+
         With negotiated first-batch calibration, an initial batch of 8192 rows
         padded to length eight can be split into a 128-row probe per rank and
         its remainder. The full batch still produces one optimizer update.
@@ -1468,6 +1702,7 @@ class HybridTrainer:
         if self._failed:
             raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
         torch = self.torch
+        cap_feedback = getattr(self, "_cpu_cap_feedback", None)
         index = len(self._history)
         pilot_session = self._first_batch_calibration_session if index == 0 else None
         valid = (type(global_samples) is int and global_samples >= 0
@@ -1527,6 +1762,7 @@ class HybridTrainer:
             n = counts[self.rank]
             value, elapsed = 0., 0.
             team_changed = False
+            cpu_width = None
             route_window = None
             partition = None
             if n:
@@ -1604,11 +1840,13 @@ class HybridTrainer:
                     if threads == torch.get_num_threads():
                         team_changed = self._last_cpu_threads is not None and threads != self._last_cpu_threads
                         self._last_cpu_threads = threads
+                        if cap_feedback is not None and not team_changed and microbatch_size is not None:
+                            cpu_width = min(n, microbatch_size)
                     elif latency_policy is not None:
                         team_changed = True
-            return finish_compute(value, elapsed, team_changed, partition, route_window)
+            return finish_compute(value, elapsed, team_changed, partition, route_window, cpu_width)
 
-        def finish_compute(value, elapsed, team_changed, partition, route_window):
+        def finish_compute(value, elapsed, team_changed, partition, route_window, cpu_width=None):
             nonlocal route_observation
             n = counts[self.rank]
             trainable = self._refresh()
@@ -1621,9 +1859,9 @@ class HybridTrainer:
             if self.world_size > 1 and any(mask):
                 if any(p.grad.layout != torch.strided for p in self._trainable if p.grad is not None):
                     raise ValueError("Hybrid reduction requires dense gradients")
-                flat = torch.cat([p.grad.detach().resolve_neg().reshape(-1).float()
-                                  for p in self._trainable if p.grad is not None])
-                payload = _tensor_bytes(flat)
+                pieces = [p.grad.detach().resolve_neg().reshape(-1).float()
+                          for p in self._trainable if p.grad is not None]
+                payload = self._pack_tensor_bytes(pieces, direct_single=self.device.type == "cpu")
             head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
             if self._first_batch_calibration_proof is not None:
                 head[_first_batch_pilot.RANGES] = self._first_batch_calibration_proof[self.rank]
@@ -1637,6 +1875,10 @@ class HybridTrainer:
             if self._slow_probe_enabled:
                 # A cap beyond sys.maxsize cannot divide a realizable rank slice.
                 head["probe_cap"] = microbatch_size if microbatch_size is not None and microbatch_size <= sys.maxsize else None
+            if cap_feedback is not None:
+                shape = _cpu_cap_rate.offer(sequence_length, next_sequence_length, cpu_width)
+                if shape is not None:
+                    head[_cpu_cap_rate.SHAPE] = shape
             if self._wide_uplink is not None:
                 head[_wide_uplink.SHAPE] = (
                     sequence_length if sequence_length is not None and sequence_length <= sys.maxsize else None)
@@ -1670,7 +1912,7 @@ class HybridTrainer:
                     raise ValueError("Workers disagree on global batch size or assigned samples")
                 if head["trainable"] != messages[0][0]["trainable"]:
                     raise ValueError("Workers disagree on which parameters require gradients")
-                losses.append(head["loss"] * counts[i])
+                losses.append(head["loss"])
                 times.append(head["seconds"])
                 if head.get("team_changed"):
                     resets.append(i)
@@ -1682,12 +1924,13 @@ class HybridTrainer:
                     raise ValueError("Unexpected hybrid gradient layout")
             warm = self._collect_warm_allocation([head.get(warm_key) for head, _ in messages], counts) if (
                 warm_rank is not None) else None
+            mean_loss = _weighted_loss(losses, counts, global_samples)
             if self.world_size > 1:
                 if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
                     self._install_individual_gradients(messages, counts, global_samples)
             if global_samples:
                 self._update_optimizer()
-            result = dict(times_s=times, loss=sum(losses) / global_samples if global_samples else None)
+            result = dict(times_s=times, loss=mean_loss)
             if self._route_feedback:
                 challengers = [i for i, (head, _) in enumerate(messages) if head.get("route_challenger") is True]
                 if challengers:
@@ -1696,6 +1939,10 @@ class HybridTrainer:
                 result["changed_cpu_teams"] = resets
             if self._slow_probe_enabled:
                 result["probe_caps"] = [h.get("probe_cap") for h, _ in messages]
+            if cap_feedback is not None:
+                shape = _cpu_cap_rate.common_shape(h.get(_cpu_cap_rate.SHAPE) for h, _ in messages)
+                if shape is not None:
+                    result[_cpu_cap_rate.SHAPE] = shape
             if self._align_local_pair:
                 result["caps"] = [h["cap"] for h, _ in messages]
             if warm is not None:
@@ -1739,12 +1986,20 @@ class HybridTrainer:
         for i, (count, seconds) in enumerate(zip(counts, record["times_s"])):
             self._totals[i] += count
             if self.dynamic and count and seconds > 0 and (i not in challengers or not self._observed[i]):
-                speed = count / seconds
+                try:
+                    speed = count / seconds
+                except OverflowError:
+                    continue
+                if not 0 < speed < math.inf:
+                    continue
+                previous = self._rates[i]
                 if i in record.get("changed_cpu_teams", ()):
-                    previous = self._rates[i]
-                    self._rates[i] = max(previous / 1.5, min(previous * 1.5, speed))
-                else:
-                    self._rates[i] = (self._rates[i] + speed) / 2 if self._observed[i] else speed
+                    speed = max(previous / 1.5, min(previous * 1.5, speed))
+                elif self._observed[i]:
+                    mean = (previous + speed) / 2
+                    # Halve both operands only when the intermediate sum overflows.
+                    speed = mean if math.isfinite(mean) else previous / 2 + speed / 2
+                self._rates[i] = speed
                 self._observed[i] = True
         next_counts = self._plan(global_samples, index+1)
         ordinary_dispatch = True
@@ -1770,10 +2025,25 @@ class HybridTrainer:
                                              caps=caps, public_next=next_counts)
             next_counts = list(decision.next_counts)
             ordinary_dispatch = decision.action == "public" and decision.state.probe is None
+            if cap_feedback is not None:
+                shape = record.pop(_cpu_cap_rate.SHAPE, None)
+                adjusted = cap_feedback.commit(
+                    shape, counts, record["times_s"], rates_before, self._rates,
+                    comparable=(ordinary_dispatch and previous_probe is None and previous_recovery is None
+                                and decision.state.recovery is None and pilot_session is None
+                                and not challengers and not record.get("changed_cpu_teams")))
+                if adjusted:
+                    next_counts = self._plan(global_samples, index + 1)
+                    record["slow_rank_probe"]["public_next"] = next_counts.copy()
+                record[_cpu_cap_rate.STATUS] = dict(applied_ranks=adjusted, lengths=shape[:2] if shape is not None else None)
+                if cap_feedback.expanded_ranks:
+                    record[_cpu_cap_rate.STATUS]["expanded_ranks"] = cap_feedback.expanded_ranks
         self._pending_uplink = None
         self._pending_warm_allocation = None
         mixed_caps = warm.get("caps") if warm is not None else None
         warm_ready = ordinary_dispatch and warm is not None and warm["next_length"] is not None
+        if getattr(self, "_warm_allocation_root_group", ()) and (challengers or record.get("changed_cpu_teams")):
+            warm_ready = False
         warm_first = warm_ready and mixed_caps is None and not self._warm_allocation_uplink_first
         if warm_first:
             next_counts = self._schedule_warm_allocation(index + 1, global_samples, next_counts, warm, record)
@@ -1834,7 +2104,7 @@ class HybridTrainer:
         if route_observation is not None:
             routing.commit(*route_observation)
         self._history.append(record)
-        return record
+        return _snapshot(record)
 
     def _schedule_group_latency(self, phase, total, counts, ordinary, record, timing, caps, warm, challengers,
                                 ordinary_dispatch):
@@ -1878,7 +2148,9 @@ class HybridTrainer:
         if caps is None:
             replacement = _warm_allocation.choose(counts, cap, known, rank)
         else:
-            replacement = _warm_allocation.choose_mixed(counts, caps, known, rank)
+            root = getattr(self, "_warm_allocation_root_group", ())
+            bounds = _warm_allocation.root_group_bounds(counts, caps, self._rates, root) if root else None
+            replacement = _warm_allocation.choose_mixed(counts, caps, known, rank, peer_ranks=root or None, bounds=bounds)
             metadata["caps"] = caps
         if replacement is None:
             return counts
@@ -1935,16 +2207,28 @@ class HybridTrainer:
     def report(self):
         result = dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
                       devices=list(self.devices), samples_by_rank=list(self._totals),
-                      steps=len(self._history), dispatch_changes=self._changes, history=list(self._history))
+                      steps=len(self._history), dispatch_changes=self._changes, history=_snapshot(self._history))
         if self._operator_routing is not None:
             result["operator_routing"] = self._operator_routing.report()
         return result
+
+    def _gradient_source(self, data, *, borrow_slot=False):
+        torch = self.torch
+        if not data:
+            return torch.empty(0, dtype=torch.float32, device="cpu")
+        # Borrow only during synchronous accumulation into an independent CPU tensor.
+        if type(data) is bytes and len(data) >= _CHUNK and self._can_reduce_gradient_buffer():
+            return _from_readonly_buffer(torch, data, torch.float32)
+        if (borrow_slot and type(data) is memoryview and not data.readonly
+                and self._can_reduce_gradient_buffer()):
+            return torch.frombuffer(data, dtype=torch.float32)
+        return torch.frombuffer(bytearray(data), dtype=torch.float32)
 
     def _install_individual_gradients(self, messages, counts, total):
         torch = self.torch
         grads = [None] * len(self._trainable)
         for count, (head, data) in zip(counts, messages):
-            buf = torch.frombuffer(bytearray(data), dtype=torch.float32) if data else torch.empty(0)
+            buf = self._gradient_source(data)
             offset = 0
             for j, (p, used) in enumerate(zip(self._trainable, head["mask"])):
                 if used:
@@ -2019,19 +2303,24 @@ class HybridTrainer:
         for mask, data, scale in parts:
             if not any(mask):
                 continue
-            buf = data if torch.is_tensor(data) else (
-                torch.frombuffer(bytearray(data), dtype=torch.float32) if data else torch.empty(0, device="cpu")
-            )
-            if mask == union:
-                merged.add_(buf, alpha=scale)
-                continue
-            src = dst = 0
-            for n, used, included in zip(sizes, mask, union):
-                if used:
-                    merged[dst:dst + n].add_(buf[src:src + n], alpha=scale)
-                    src += n
-                if included:
-                    dst += n
+            if torch.is_tensor(data):
+                buf = data
+            else:
+                buf = self._gradient_source(data, borrow_slot=True)
+            try:
+                if mask == union:
+                    merged.add_(buf, alpha=scale)
+                    continue
+                src = dst = 0
+                for n, used, included in zip(sizes, mask, union):
+                    if used:
+                        merged[dst:dst + n].add_(buf[src:src + n], alpha=scale)
+                        src += n
+                    if included:
+                        dst += n
+            finally:
+                # Release the tensor before ExitStack releases a borrowed shared-memory view.
+                del buf
         return union, merged
 
     def _pack_group(self, messages):
@@ -2076,6 +2365,10 @@ class HybridTrainer:
                 h.get(_quantized_weight.STEP_ELIGIBLE) is True for _, (h, _) in messages)
         if self._slow_probe_enabled:
             header["probe_caps"] = [h.get("probe_cap") for _, (h, _) in messages]
+        if getattr(self, "_cpu_cap_feedback", None) is not None:
+            offers = [h.get(_cpu_cap_rate.SHAPE) for _, (h, _) in messages]
+            if any(offer is not None for offer in offers):
+                header[_cpu_cap_rate.SHAPE] = offers
         if self._wide_uplink is not None:
             header[_wide_uplink.SHAPE] = [h[_wide_uplink.SHAPE] for _, (h, _) in messages]
         key = _warm_allocation.CAPABILITY
@@ -2104,6 +2397,7 @@ class HybridTrainer:
         challengers = []
         if self._slow_probe_enabled:
             caps = [None] * self.world_size
+        cap_shapes = [None] * self.world_size if getattr(self, "_cpu_cap_feedback", None) is not None else None
         warm_key = _warm_allocation.CAPABILITY
         warm_offers = [None] * self.world_size if getattr(self, "_warm_allocation_rank", None) is not None else None
         pending_uplink = getattr(self, "_pending_uplink", None) is not None
@@ -2127,6 +2421,11 @@ class HybridTrainer:
                 if isinstance(group_caps, list) and len(group_caps) == len(members):
                     for i, cap in zip(members, group_caps):
                         caps[i] = cap
+            if cap_shapes is not None:
+                offers = h.get(_cpu_cap_rate.SHAPE)
+                if type(offers) is list and len(offers) == len(members):
+                    for i, offer in zip(members, offers):
+                        cap_shapes[i] = offer
             if warm_offers is not None and warm_key in h:
                 offers = h[warm_key]
                 if not isinstance(offers, list) or len(offers) != len(members):
@@ -2137,7 +2436,7 @@ class HybridTrainer:
                 if n != counts[i]:
                     raise ValueError("Workers disagree on assigned samples")
                 times[i] = elapsed
-                losses[i] = n * loss
+                losses[i] = loss
                 if group_index:
                     flat_bytes += length
                     remote_members += 1
@@ -2154,6 +2453,7 @@ class HybridTrainer:
             if streamed is None:
                 parts.append((h["mask"], data, 1.))
         warm = self._collect_warm_allocation(warm_offers, counts) if warm_offers is not None else None
+        mean_loss = _weighted_loss(losses, counts, total)
         mask, flat = streamed if streamed is not None else self._sum_gradients(parts)
         if self._split_copy is None or not self._install_dense_gradients(None, counts, total, merged=(mask, flat)):
             offset = 0
@@ -2172,11 +2472,15 @@ class HybridTrainer:
                        direct_remote_weight_payload_bytes=len(weights) * remote_members)
         if streamed is not None:
             traffic["streamed_gradient_groups"] = sum(length > 0 for _, length in reports[1:])
-        result = dict(times_s=times, loss=sum(losses) / total if total else None, transport=traffic)
+        result = dict(times_s=times, loss=mean_loss, transport=traffic)
         if challengers:
             result["route_challengers"] = challengers
         if self._slow_probe_enabled:
             result["probe_caps"] = caps
+        if cap_shapes is not None:
+            shape = _cpu_cap_rate.common_shape(cap_shapes)
+            if shape is not None:
+                result[_cpu_cap_rate.SHAPE] = shape
         if resets:
             result["changed_cpu_teams"] = resets
         if warm is not None:
@@ -2208,13 +2512,17 @@ class HybridTrainer:
             return {"error": message}, b""
 
     def _retire_local(self, key):
-        if self._local.signals is None:
-            self.store.delete_key(key)
-            return None
+        signals = self._local.signals
         try:
-            if not self._local.signals.delete_key(key):
+            if signals is None:
+                self.store.delete_key(key)
+            elif not signals.delete_key(key):
                 raise RuntimeError("local notification was not consumed")
         except Exception as exc:
+            if signals is None:
+                # The sole reader has consumed the notification, so a retry is safe.
+                with suppress(Exception):
+                    self.store.delete_key(key)
             return f"rank {self.rank} could not retire local notification: {exc}"
 
     def _full_uplink(self, header, payload_bytes):
@@ -2255,6 +2563,21 @@ class HybridTrainer:
         full_raw = self._full_uplink(header, len(payload))
         grant = self._gradient_grant
         wide = self._wide_uplink
+        dual = getattr(self, "_dual_wide", None)
+        if dual is not None and "error" not in header:
+            dual.offer(header)
+            if (full_raw and dual.allows(phase, self.rank)
+                    and not (header.get("changed_cpu_teams") or header.get("route_challengers"))):
+                try:
+                    sent = _wide_gradient.publish(self.store, key, header, payload, dual.codec,
+                                                  phase=phase, chunk_bytes=_CHUNK, version=2)
+                except _wide_gradient.SetupError:
+                    pass  # The descriptor was never attempted, so RAW is still safe.
+                else:
+                    if sent.error is None:
+                        dual.sent(_dual_wide.Peer("few2", sent.wire_bytes, sent.count, sent.seal, sent.encode_s),
+                                  sent.publish_s)
+                    return False, None, True, None
         self._exact_write_staged = None
         if (full_raw and self._exact_gradient_codec is not None and self._exact_permitted
                 and not header.get("changed_cpu_teams")):
@@ -2265,7 +2588,9 @@ class HybridTrainer:
                     header[_exact_group_gradient.RECEIPT] = self._exact_write_committed
                 sample = self._exact_basis == _EXACT_SENDER or self._exact_permitted % 2 == 0
                 started = time.perf_counter() if sample else None
-                self._group_gradient_put(self.store, key, header, packet)
+                _, error = self._publish_frame(self._group_gradient_put, key, header, packet, content="gradients")
+                if error is not None:
+                    return False, None, False, None
                 confirmed = self._confirmed_upload(key, started)
                 if confirmed is not None:
                     self._exact_write_staged = [phase, len(packet), confirmed]
@@ -2283,7 +2608,9 @@ class HybridTrainer:
             else:
                 header[_gradient_uplink.MARKER] = phase
                 started = time.perf_counter() if sample else None
-                self._group_gradient_put(self.store, key, header, encoded)
+                _, error = self._publish_frame(self._group_gradient_put, key, header, encoded, content="gradients")
+                if error is not None:
+                    return False, None, False, None
                 confirmed = self._confirmed_upload(key, started)
                 measurement = None if confirmed is None else _gradient_uplink.Receipt(
                     phase, len(encoded), _gradient_uplink.body_seal(encoded), started-encode_started, confirmed)
@@ -2297,7 +2624,7 @@ class HybridTrainer:
                 if wide.allows(phase) and wide.comparable_sender(wide_context):
                     try:
                         sent = _wide_gradient.publish(self.store, key, header, payload, wide.codec,
-                                                      phase=phase, chunk_bytes=_CHUNK)
+                                                      phase=phase, chunk_bytes=_CHUNK, version=wide.version)
                     except _wide_gradient.SetupError:
                         pass  # No early descriptor was issued. The same generation can use RAW.
                     else:
@@ -2312,12 +2639,25 @@ class HybridTrainer:
         started = time.perf_counter() if full_raw and sender.due(
             phase, wake=self._uplink_wake, force=force_raw) else None
         publication_started = time.perf_counter() if wide_context is not None and started is None else started
-        count = self._group_gradient_put(self.store, key, header, payload)
+        dual_started = time.perf_counter() if dual is not None and full_raw else None
+        count, error = self._publish_frame(self._group_gradient_put, key, header, payload, content="gradients")
+        if error is not None:
+            return False, None, False, None
+        confirm_transition = False
+        if dual_started is not None:
+            dual_elapsed = time.perf_counter() - dual_started
+            dual.sent(_dual_wide.Peer("raw", len(payload), count), dual_elapsed)
+            if (started is None and "error" not in header
+                    and not (header.get("changed_cpu_teams") or header.get("route_challengers"))
+                    and sender.confirm_transition(phase, dual_elapsed)):
+                started = dual_started
+                confirm_transition = True
         confirmed = self._confirmed_upload(key, started)
         if wide_context is not None:
             wide.sent(phase, _wide_uplink.RAW, len(payload), count, time.perf_counter() - publication_started,
                       context=wide_context)
-        receipt = None if confirmed is None else _uplink_dispatch.Receipt(phase, len(payload), confirmed)
+        receipt = None if confirmed is None else _uplink_dispatch.Receipt(
+            phase, len(payload), confirmed, transition=confirm_transition)
         return full_raw, receipt, False, None
 
     def _confirmed_upload(self, key, started):
@@ -2377,6 +2717,9 @@ class HybridTrainer:
         gradient_grant, next_grant = self._gradient_grant, None
         wide = self._wide_uplink
         wide_policy = wide_mode = wide_decoded = wide_ack = wide_input = None
+        dual = getattr(self, "_dual_wide", None)
+        dual_mode = dual_policy = dual_ack = None
+        dual_reads, dual_inputs = [], []
         wide_budget = staged_handoff = None
         force_wide_raw = False
         exact_next = exact_permission = exact_basis = exact_wire = exact_fast_writer = None
@@ -2386,6 +2729,7 @@ class HybridTrainer:
         ahead = None
         staged_receiver_budget = None
         borrowed_weights = None
+        aborted_inputs = None
         try:
             if prefetch is not None:
                 ahead = prefetch.start(_get, f"{base}/host{prefetch.rank}", gradient_clock)
@@ -2408,19 +2752,22 @@ class HybridTrainer:
                     local_error = local_error or retire_error
             else:
                 messages = [(self.rank, mine)]
-                for i in self._members[1:]:
-                    key = f"{base}/local/input-{i}"
-                    header, data = self._read_local(key, i)
-                    retire_error = self._retire_local(key)
-                    if retire_error and "error" not in header:
-                        header, data = {"error": retire_error}, b""
-                    messages.append((i, (header, data)))
-                try:
-                    packed = self._pack_group(messages)
-                    if latency_enabled and packed[1].numel() * 4 == self._uplink_bytes:
-                        latency_ready = time.perf_counter()
-                except Exception as e:
-                    packed = (dict(error=f"host leader {self.rank}: {e}"), b"")
+                with ExitStack() as borrowed:
+                    for i in self._members[1:]:
+                        key = f"{base}/local/input-{i}"
+                        header, data = self._read_local(key, i, can_borrow=self._can_reduce_gradient_buffer)
+                        if type(data) is memoryview:
+                            borrowed.callback(data.release)
+                        retire_error = self._retire_local(key)
+                        if retire_error and "error" not in header:
+                            header, data = {"error": retire_error}, b""
+                        messages.append((i, (header, data)))
+                    try:
+                        packed = self._pack_group(messages)
+                        if latency_enabled and packed[1].numel() * 4 == self._uplink_bytes:
+                            latency_ready = time.perf_counter()
+                    except Exception as e:
+                        packed = (dict(error=f"host leader {self.rank}: {e}"), b"")
                 if self.rank:
                     if self.rank == owner:
                         try:
@@ -2434,7 +2781,7 @@ class HybridTrainer:
                         packed[0]["weight_offer"] = link.offer()
                     key = f"{base}/host{self.rank}"
                     if sender is None:
-                        self._group_gradient_put(self.store, key, *packed)
+                        self._publish_frame(self._group_gradient_put, key, *packed, content="gradients")
                     else:
                         full_raw, uplink_sample, uplink_compressed, bf16_sample = self._publish_uplink(
                             key, *packed, uplink_phase)
@@ -2473,57 +2820,125 @@ class HybridTrainer:
                         packed = packed[0], 0
                         messages = mine = data = None
                     reports = [packed]
-                    wide_local_ready = time.perf_counter() - root_started if wide is not None else None
+                    wide_local_ready = time.perf_counter() - root_started if wide is not None or dual is not None else None
                     root_group_ready = time.perf_counter() if ahead is not None and self._receiver_budget else None
                     received_ahead = False
-                    for members in self._groups[1:]:
-                        key = f"{base}/host{members[0]}"
-                        manifest = self.store.get(key) if wide is not None else None
-                        read_chunks = _get_gradient_chunks
-                        if latency_ready is not None and accumulator is not None and wide is None:
-                            # read_group normally fetches this manifest before consuming its body.
-                            started = time.perf_counter()
-                            manifest = self.store.get(key)
-                            latency_manifest_wait = time.perf_counter() - started
-                            latency_last_read = []
-                            read_chunks = partial(_get_gradient_chunks, last_read=latency_last_read)
-                        incoming = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
-                        received_ahead = incoming is not None
-                        if manifest is not None and manifest[:1] == _wide_gradient.DESCRIPTOR_MARKER:
-                            h, data, nchunks, wide_decoded = _wide_gradient.receive(
-                                self.store, key, manifest, accumulator, wide.codec, phase=uplink_phase,
-                                raw_bytes=self._uplink_bytes, chunk_bytes=_CHUNK,
-                                max_chunks=self._batch_gradient_chunks, mask_size=len(self._trainable),
-                                authorized=wide.allows(uplink_phase),
-                                forbidden_markers=(_UPLINK_SAMPLE, _gradient_uplink.MARKER, _exact_group_gradient.MARKER))
-                            incoming = h, data, nchunks
-                            wide_input = key, nchunks
-                        elif accumulator is not None:
-                            incoming = _stream_gradient.read_group(
-                                accumulator, self.store, key, self._batch_gradient_chunks, read_chunks,
-                                _frame_header, (_gradient_uplink.MARKER, _exact_group_gradient.MARKER,
-                                                _wide_gradient.MARKER), manifest=manifest)
-                        elif incoming is None:
-                            incoming = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
-                                            gradient_clock=gradient_clock, manifest=manifest)
-                        h, data, nchunks = incoming
-                        if dispatcher is not None and members is self._groups[-1]:
-                            gradient_done = time.perf_counter()
-                        if counts is None:
-                            if wide_input is None:
-                                _delete(self.store, key, nchunks)
-                        else:
-                            counts.append(nchunks)
-                            if members[0] == owner:
-                                receipt = h.pop("retired_bodies", None)
-                                if receipt is not None or "error" not in h:
-                                    try:
-                                        retirement.acknowledge(receipt)
-                                    except ValueError as exc:
-                                        h, data = {"error": str(exc)}, b""
-                        reports.append((h, data))
+                    remote_groups = self._groups[1:]
+                    keys = [f"{base}/host{members[0]}" for members in remote_groups]
+                    manifests = paired = None
+                    wide_options = None
+                    if dual is not None or wide is not None:
+                        wide_options = dict(phase=uplink_phase, raw_bytes=self._uplink_bytes, chunk_bytes=_CHUNK,
+                                            max_chunks=self._batch_gradient_chunks, mask_size=len(self._trainable),
+                                            forbidden_markers=(_UPLINK_SAMPLE, _gradient_uplink.MARKER,
+                                                               _exact_group_gradient.MARKER))
+                    # Streams, speculative reads and delegated retirement have their own completion rules.
+                    abort_on_input_error = (accumulator is None and wide_options is None and ahead is None
+                                            and counts is None)
+                    worker_failed = False
+                    unread_index = 0
+                    unread_count = None
                     try:
-                        if any(_wide_gradient.MARKER in h for h, _ in reports[1:]) and wide_decoded is None:
+                        if abort_on_input_error and "error" in packed[0]:
+                            worker_failed = True
+                            raise RuntimeError(packed[0]["error"])
+                        if (dual is not None and len(keys) == 2 and latency_ready is None
+                                and type(accumulator) is _stream_gradient.Accumulator
+                                and accumulator.words * 4 == self._uplink_bytes
+                                and accumulator.chunk_size * 4 >= _wide_gradient.BLOCK_BYTES
+                                and all(dual.allows(uplink_phase, members[0]) for members in remote_groups)
+                                and self._can_reduce_gradient_buffer()
+                                and callable(getattr(self.store, "clone", None))
+                                and callable(getattr(self.store, "multi_get", None))):
+                            try:
+                                descriptors = self.store.multi_get(keys)
+                            except NotImplementedError:
+                                descriptors = ()
+                            if len(descriptors) == len(keys):
+                                manifests = descriptors
+                            if (manifests is not None and all(
+                                    type(manifest) is bytes and manifest[:1] == _wide_gradient.DESCRIPTOR_MARKER
+                                    for manifest in manifests)):
+                                reader = dual.striped_receiver(self.store)
+                                if reader:
+                                    paired = reader.receive(keys, manifests, accumulator, dual.codec, **wide_options)
+                        for index, (members, key) in enumerate(zip(remote_groups, keys, strict=True)):
+                            unread_count = None
+                            manifest = (manifests[index] if manifests is not None else
+                                        self.store.get(key) if wide_options is not None else None)
+                            dual_decoded = None
+                            read_chunks = _get_gradient_chunks
+                            if latency_ready is not None and accumulator is not None and wide is None:
+                                # read_group normally fetches this manifest before consuming its body.
+                                started = time.perf_counter()
+                                manifest = self.store.get(key)
+                                latency_manifest_wait = time.perf_counter() - started
+                                latency_last_read = []
+                                read_chunks = partial(_get_gradient_chunks, last_read=latency_last_read)
+                            incoming = prefetch.finish(ahead, gradient_clock) if ahead is not None else None
+                            received_ahead = incoming is not None
+                            if paired is not None or (manifest is not None and manifest[:1] == _wide_gradient.DESCRIPTOR_MARKER):
+                                if paired is not None:
+                                    h, data, nchunks, decoded = paired[index]
+                                else:
+                                    codec = dual.codec if dual is not None else wide.codec
+                                    version = 2 if dual is not None else wide.version
+                                    authorized = (dual.allows(uplink_phase, members[0]) if dual is not None
+                                                  else wide.allows(uplink_phase))
+                                    digest_ahead = (dual.digest_ahead if dual is not None and self._can_reduce_gradient_buffer()
+                                                    else None)
+                                    h, data, nchunks, decoded = _wide_gradient.receive(
+                                        self.store, key, manifest, accumulator, codec, authorized=authorized,
+                                        version=version, lookahead=digest_ahead, **wide_options)
+                                incoming = h, data, nchunks
+                                if dual is not None:
+                                    dual_inputs.append((key, nchunks))
+                                    dual_decoded = decoded
+                                else:
+                                    wide_input = key, nchunks
+                                    wide_decoded = decoded
+                            elif accumulator is not None:
+                                incoming = _stream_gradient.read_group(
+                                    accumulator, self.store, key, self._batch_gradient_chunks, read_chunks,
+                                    _frame_header, (_gradient_uplink.MARKER, _exact_group_gradient.MARKER,
+                                                    _wide_gradient.MARKER, _wide_gradient.MARKER_V2), manifest=manifest)
+                            elif incoming is None:
+                                incoming = _get(self.store, key, batch_gradient_chunks=self._batch_gradient_chunks,
+                                                gradient_clock=gradient_clock, manifest=manifest)
+                            h, data, nchunks = incoming
+                            unread_count = nchunks
+                            if dual is not None:
+                                if (accumulator is None and dual_decoded is None
+                                        and (_wide_gradient.MARKER in h or _wide_gradient.MARKER_V2 in h)):
+                                    h, data = {"error": "Unnegotiated wide grouped gradient"}, b""
+                                if dual_decoded is None:
+                                    peer = _dual_wide.Peer("raw", data if type(data) is int else len(data), nchunks)
+                                else:
+                                    peer = _dual_wide.Peer("few2", dual_decoded.wire_bytes, nchunks,
+                                                          dual_decoded.seal, dual_decoded.decode_s)
+                                dual_reads.append((members[0], peer))
+                            if dispatcher is not None and members is self._groups[-1]:
+                                gradient_done = time.perf_counter()
+                            if counts is None:
+                                if wide_input is None and (not dual_inputs or dual_inputs[-1][0] != key):
+                                    _delete(self.store, key, nchunks)
+                            else:
+                                counts.append(nchunks)
+                                if members[0] == owner:
+                                    receipt = h.pop("retired_bodies", None)
+                                    if receipt is not None or "error" not in h:
+                                        try:
+                                            retirement.acknowledge(receipt)
+                                        except ValueError as exc:
+                                            h, data = {"error": str(exc)}, b""
+                            reports.append((h, data))
+                            unread_index = index + 1
+                            unread_count = None
+                            if abort_on_input_error and "error" in h:
+                                worker_failed = True
+                                raise RuntimeError(h["error"])
+                        if dual is None and wide_decoded is None and any(
+                                _wide_gradient.MARKER in h or _wide_gradient.MARKER_V2 in h for h, _ in reports[1:]):
                             raise ValueError("Unnegotiated wide grouped gradient")
                         exact_wire = self._receive_exact_gradient(reports, uplink_phase)
                         if gradient_grant is not None:
@@ -2535,18 +2950,29 @@ class HybridTrainer:
                         elif any(_gradient_uplink.MARKER in h for h, _ in reports[1:]):
                             raise ValueError("Unnegotiated grouped BF16 gradient")
                         streamed_wide = wide is not None and accumulator is not None
+                        full_raw_hosts = [self._full_uplink(h, data if type(data) is int else len(data))
+                                          for h, data in reports[1:]] if dispatcher is not None else []
+                        if dual is not None:
+                            full_raw_hosts = [plain and peer.mode == "raw" for plain, (_, peer)
+                                              in zip(full_raw_hosts, dual_reads, strict=True)]
+                        active_context = placement = None
+                        if (streamed_wide and full_raw_hosts == [True]
+                                and self._full_uplink(reports[0][0], self._uplink_bytes)):
+                            active_context, placement = _wide_uplink.context([h for h, _ in reports])
                         if accumulator is None:
                             meta, weights = self._finish_groups(reports)
                         else:
                             streamed = reports[0][0]["mask"], accumulator.value
                             accumulator = None
                             meta, weights = self._finish_groups(reports, streamed=streamed)
+                        if paired is not None:
+                            meta["transport"]["striped_gradient_groups"] = len(paired)
                         if exact_wire is not None:
                             meta["gradient_wire"] = [exact_wire]
                             meta["transport"]["remote_gradient_payload_bytes"] = exact_wire["bytes"]
                         if wide_decoded is not None:
                             uplink_compressed = True
-                            meta["gradient_wire"] = [dict(rank=self._groups[1][0], mode=_wide_gradient.MODE,
+                            meta["gradient_wire"] = [dict(rank=self._groups[1][0], mode=wide.transport_mode,
                                                           bytes=wide_decoded.wire_bytes, decoded_bytes=self._uplink_bytes,
                                                           decode_s=wide_decoded.decode_s)]
                             meta["transport"]["remote_gradient_payload_bytes"] = wide_decoded.wire_bytes
@@ -2558,23 +2984,53 @@ class HybridTrainer:
                             probe = self._slow_probe_state
                             precedence = bool(probe.probe or probe.recovery or meta.get("changed_cpu_teams")
                                               or meta.get("route_challengers"))
-                            full_raw_hosts = [self._full_uplink(h, data if type(data) is int else len(data))
-                                              for h, data in reports[1:]]
+                            dual_delay = {}
+                            if dual is not None:
+                                shape = meta.get(_cpu_cap_rate.SHAPE)
+                                observed_caps = meta["probe_caps"]
+                                dual_context = None
+                                peers = tuple(peer for _, peer in dual_reads)
+                                if (not precedence and shape is not None and shape[0] == shape[1]
+                                        and all(observed_caps) and all(raw or peer.mode == "few2"
+                                                                      for raw, peer in zip(full_raw_hosts, peers, strict=True))):
+                                    dual_context = shape[0], tuple(observed_caps), sum(self._host_counts)
+                                dual.received(peers, tuple(h.get(_dual_wide.EVIDENCE) for h, _ in reports[1:]),
+                                              dual_context, gradient_done - root_started, compute_s, wide_local_ready)
+                                dual_context = dual.current.context
+                                authorized, dual_policy = dual.prepare(uplink_phase, dual_context)
+                                coded = [peer.mode == "few2" for peer in peers]
+                                if (dual_context is not None and dual.previous is not None
+                                        and dual.previous.context == dual_context
+                                        and (all(coded) if dual.lanes is None else any(coded))
+                                        and dual_policy.reason != "fast_link_raw_recheck"):
+                                    # Keep the last RAW estimate's original expiry during an acknowledged-format transition.
+                                    dual_delay["verified_dual_few2"] = True
+                                meta[dual.grant_key] = [uplink_phase + 1, authorized]
+                                meta["gradient_wire"] = [
+                                    dict(rank=rank, mode=_wide_gradient.MODE_V2 if peer.mode == "few2" else "raw-fp32",
+                                         bytes=peer.wire_bytes, decode_s=peer.seconds,
+                                         decoded_bytes=self._uplink_bytes if peer.mode == "few2" else peer.wire_bytes)
+                                    for rank, peer in dual_reads]
+                                meta["transport"]["remote_gradient_payload_bytes"] = sum(peer.wire_bytes for peer in peers)
+                                meta["dual_gradient_selection"] = dict(phase=uplink_phase, next_few2=bool(authorized),
+                                                                       reason=dual_policy.reason)
+                                if dual.lanes is not None:
+                                    meta["dual_gradient_selection"]["next_few2_ranks"] = dual.grant_ranks(authorized)
                             if wide is not None:
-                                active_context = None
-                                if (streamed_wide and not precedence and full_raw_hosts == [True]
-                                        and self._full_uplink(reports[0][0], self._uplink_bytes)):
-                                    active_context, placement = _wide_uplink.context([h for h, _ in reports])
+                                if precedence:
+                                    active_context = None
+                                if active_context is not None:
                                     wide.received(uplink_phase, nchunks, wide_decoded, gradient_done - root_started,
                                                   active_context,
                                                   local_ready=wide_local_ready if placement is not None else None,
                                                   local_placement=placement)
-                                wide_policy = wide.prepare(
-                                    uplink_phase, reports[1][0].get(_wide_uplink.EVIDENCE), active_context)
-                                meta[_wide_uplink.GRANT] = [uplink_phase + 1, wide_policy.mode]
+                                wide_evidence = reports[1][0].get(wide.evidence_key)
+                                wide_policy = wide.prepare(uplink_phase, wide_evidence, active_context)
+                                next_mode = wide.wire_mode(wide_policy.mode)
+                                meta[wide.grant_key] = [uplink_phase + 1, next_mode]
                                 meta["gradient_selection"] = dict(
                                     phase=uplink_phase, granted=wide.allows(uplink_phase),
-                                    next_mode=wide_policy.mode, reason=wide_policy.reason,
+                                    next_mode=next_mode, reason=wide_policy.reason,
                                     local_ready_s=wide_local_ready)
                                 if wide_decoded is not None:
                                     full_raw_hosts = [False]
@@ -2582,15 +3038,15 @@ class HybridTrainer:
                                 uplink_phase, [h.get(_UPLINK_SAMPLE) for h, _ in reports[1:]],
                                 full_raw_hosts,
                                 prior_clock=self._uplink_clock, compute_s=compute_s, gradient_residual_s=gradient_s,
-                                precedence=precedence, compressed=uplink_compressed)
+                                precedence=precedence, compressed=uplink_compressed, **dual_delay)
                             if wide is not None:
                                 retained = (dispatcher.retained_raw_delay(uplink_phase + 1)
                                             if wide_decoded is not None else sum(uplink_decision.delays))
                                 wide_budget, staged_handoff, request_raw = wide.prepare_handoff(
-                                    uplink_phase, reports[1][0].get(_wide_uplink.EVIDENCE), wide_policy,
+                                    uplink_phase, wide_evidence, wide_policy,
                                     dispatcher.single_raw, retained, precedence=precedence)
                                 if request_raw:
-                                    meta[_wide_uplink.RAW_SAMPLE] = uplink_phase + 1
+                                    meta[wide.raw_sample_key] = uplink_phase + 1
                             exact_sender_delay = 0.
                             if self._exact_gradient_codec is not None:
                                 raw_sample = (gradient_clock[0] if gradient_clock and full_raw_hosts == [True]
@@ -2667,7 +3123,7 @@ class HybridTrainer:
                                 if delay:
                                     meta[_UPLINK_PLAN] = [[0., delay], None]
                                     meta["gradient_budget"] = dict(
-                                        mode=_wide_gradient.MODE, source="acknowledged_raw",
+                                        mode=wide.transport_mode, source="acknowledged_raw",
                                         source_phase=dispatcher.single_raw.phase, seconds=delay)
                             elif any(uplink_decision.delays) and exact_wire is None:
                                 meta[_UPLINK_PLAN] = [list(uplink_decision.delays), uplink_decision.early]
@@ -2694,8 +3150,13 @@ class HybridTrainer:
                                 meta[_group_latency_balance.OBSERVATION] = _group_latency_balance.encode_timing(
                                     uplink_phase, latency_last_read[0] - latency_ready, latency_manifest_wait,
                                     clock.ack_residual_s, uplink_decision.single_raw)
-                    except Exception as e:
-                        meta, weights = dict(error=f"{type(e).__name__}: {e}"), b""
+                    except Exception as exc:
+                        message = f"{type(exc).__name__}: {exc}"
+                        if unread_index < len(keys):
+                            aborted_inputs = keys[unread_index:], unread_count
+                            if not worker_failed:
+                                message = f"rank 0 could not receive grouped gradients: {message}"
+                        meta, weights = {"error": message}, b""
                     if len(self._groups) > 1:
                         wire_header, wire = meta, weights
                         if link is not None and "error" not in meta:
@@ -2735,10 +3196,14 @@ class HybridTrainer:
                         if observe_raw:
                             check_due = self._publication_wake and link.publication_probe_due(phase, len(wire))
                             publication_started = time.perf_counter()
-                        global_chunks = self._group_weight_put(self.store, result_key, wire_header, wire)
+                        global_chunks, publication_error = self._publish_frame(
+                            self._group_weight_put, result_key, wire_header, wire, content="weights")
                         if uplink_decision is not None:
                             uplink_published = time.perf_counter()
-                        if observe_raw and check_due:
+                        if publication_error is not None:
+                            meta, weights = {"error": publication_error}, b""
+                            publication_started = None
+                        elif observe_raw and check_due:
                             try:
                                 present = self.store.check([result_key])
                             except (RuntimeError, OSError):
@@ -2758,16 +3223,21 @@ class HybridTrainer:
                     meta, weights = {"error": f"rank {self.rank} could not accept the next gradient grant: {exc}"}, b""
             if wide is not None and "error" not in meta:
                 try:
-                    wide_mode = wide.accept(int(phase), meta.pop(_wide_uplink.GRANT, None))
-                    raw_request = meta.pop(_wide_uplink.RAW_SAMPLE, None)
+                    wide_mode = wide.accept(int(phase), meta.pop(wide.grant_key, None))
+                    raw_request = meta.pop(wide.raw_sample_key, None)
                     force_wide_raw = (wide.handoff_enabled and wide_mode == _wide_uplink.RAW
                                       and type(raw_request) is int and raw_request == int(phase) + 1)
                 except ValueError as exc:
                     meta, weights = {"error": f"rank {self.rank} could not accept the next wide gradient grant: {exc}"}, b""
+            if dual is not None and "error" not in meta:
+                try:
+                    dual_mode = dual.accept(int(phase), meta.pop(dual.grant_key, None))
+                except ValueError as exc:
+                    meta, weights = {"error": f"rank {self.rank} could not accept the next dual FEW2 grant: {exc}"}, b""
             if owner is not None:
                 failure = meta.get("error")
             if self.rank:
-                status = meta["error"].encode() if "error" in meta else self._ack_success
+                status = meta["error"].encode(errors="backslashreplace") if "error" in meta else self._ack_success
                 try:
                     if "error" not in meta:
                         self._load(weights)
@@ -2775,18 +3245,20 @@ class HybridTrainer:
                     message = f"rank {self.rank} could not apply weights: {e}"
                     if owner is not None:
                         failure = message
-                    status = message.encode()
+                    status = message.encode(errors="backslashreplace")
                 finally:
                     if borrowed_weights is not None:
                         # The leader can reuse the shared slot after the application ACK.
                         borrowed_weights.release()
                         borrowed_weights = None
                 if local_error and status == self._ack_success:
-                    status = local_error.encode()
+                    status = local_error.encode(errors="backslashreplace")
                 self.store.set(ack_keys[self.rank - 1], status)
             statuses = self.store.multi_get(ack_keys)
             if wide is not None and dispatcher is not None:
                 wide_ack = time.perf_counter() - root_started
+            if dual is not None and dispatcher is not None:
+                dual_ack = time.perf_counter() - root_started
             if owner is not None and uplink_decision is not None:
                 # Measure application separately from cleanup on the Store-side group.
                 uplink_ack_done = time.perf_counter()
@@ -2810,12 +3282,21 @@ class HybridTrainer:
                 self.store.set(seen[self.rank - 1], b"1")
             else:
                 self.store.wait(seen)
+                if aborted_inputs is not None:
+                    pending, count = aborted_inputs
+                    # Only now have all writers finished publishing their frames.
+                    for key in pending:
+                        with suppress(Exception):
+                            _discard_frame(self.store, key, count)
+                        count = None
                 if phase == "0" and self._first_batch_calibration_session is not None:
                     _first_batch_pilot.retire(self, self._first_batch_calibration_session, all_acknowledged=True)
                 if wide_input is not None:
                     # An idempotent terminal retry can still be in flight until
                     # the writer observes the result and confirms its application.
                     _delete(self.store, *wide_input)
+                for frame_key, frame_chunks in dual_inputs:
+                    _delete(self.store, frame_key, frame_chunks)
                 if counts is not None:
                     seen_for_cleanup = (*seen, *ack_keys)
                     if failure is not None:
@@ -2892,8 +3373,12 @@ class HybridTrainer:
                                                if uplink_compressed and gradient_grant.samples(uplink_phase) else None)
                     self._gradient_cost = bf16_cost
             if wide_mode is not None:
+                periodic_weight_refresh = (wide_policy is not None and frame is not None and frame["mode"] == "raw"
+                                           and meta.get("weight_wire", {}).get("reason") == "block_periodic_raw")
                 wide.commit(wide_mode, policy=wide_policy, ack=wide_ack, handoff=staged_handoff,
-                            force_raw_sample=force_wide_raw)
+                            force_raw_sample=force_wide_raw, periodic_weight_refresh=periodic_weight_refresh)
+            if dual_mode is not None:
+                dual.commit(dual_mode, staged=dual_policy, ack_s=dual_ack if dual_ack is not None else 0.)
             if prefetch is not None and (exact_wire is None or gradient_clock):
                 prefetch.observe(gradient_clock[0] if gradient_clock else None)
             return meta

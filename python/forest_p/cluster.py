@@ -5,6 +5,7 @@ import math
 import multiprocessing
 from multiprocessing.connection import wait
 import os
+import signal
 import socket
 import sys
 import threading
@@ -293,7 +294,10 @@ def _worker(entry, args, membership, member, endpoint, prefix, seconds, cpu_thre
                 pass  # Preserve the originating worker failure in the shared error.
             raise
         _finish_worker(flushes, budget)
-        scope.set(f"returned/{member.rank}", b"1")
+        returned = f"returned/{member.rank}"
+        scope.set(returned, b"1")
+        # Read back the marker before exiting so the launcher's connection can see it.
+        scope.get(returned)
     except BaseException as exc:
         _record_failure(scope, f"node {member.node_rank}, rank {member.rank} ({member.device}): {type(exc).__name__}: {exc}")
         raise
@@ -315,13 +319,15 @@ def _wait_for_failure_readers(scope, node_rank, num_nodes, seconds):
         pass
 
 
-def _wait_for_hosts(scope, keys, seconds):
+def _wait_for_hosts(scope, keys, seconds, check_termination):
     end = time.monotonic() + seconds
     while not scope.check(keys):
+        check_termination()
         _check_failure(scope)
         if time.monotonic() >= end:
             raise TimeoutError("Timed out waiting for the other cluster hosts to finish")
         time.sleep(.1)
+    check_termination()
     _check_failure(scope)
 
 
@@ -381,6 +387,17 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     spawn = multiprocessing.get_context("spawn")
     processes = []
     await_failure_readers = False
+    previous_sigterm = None
+    terminating = False
+
+    def request_termination(_signum, _frame):
+        nonlocal terminating
+        terminating = True
+
+    def check_termination():
+        if terminating:
+            raise InterruptedError("received SIGTERM")
+
     try:
         membership = register_cluster(scope, prefix="participants", node_rank=node_rank, num_nodes=num_nodes, host=host,
                                       _managed_libuv=owner_libuv, _managed_store_node=listener, cpu_workers=cpu_workers)
@@ -398,7 +415,12 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
                 and any(m.device == "cpu" for m in membership.local_ranks)):
             ceiling = min(cpu_thread_budget, torch.get_num_threads())
         teams = iter(_cpu_worker_teams(cpu_workers, torch.get_num_threads(), cpu_thread_budget)) if cpu_workers > 1 else None
+        if (os.name == "posix" and threading.current_thread() is threading.main_thread()
+                and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL):
+            # Defer cancellation until each started process is tracked by the cleanup loop.
+            previous_sigterm = signal.signal(signal.SIGTERM, request_termination)
         for member in membership.local_ranks:
+            check_termination()
             params = (worker, args, membership, member, endpoint, prefix, timeout_seconds)
             local_budget = ceiling if member.device == "cpu" else None
             if teams is not None and member.device == "cpu":
@@ -409,23 +431,40 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
             process = spawn.Process(target=_worker, args=params)
             process.start()
             processes.append(process)
-        while pending := [p.sentinel for p in processes if p.exitcode is None]:
+        pending = list(zip(membership.local_ranks, processes, strict=True))
+        while pending:
+            check_termination()
             _check_failure(scope)
-            if any(p.exitcode not in (None, 0) for p in processes):
+            running, returned = [], []
+            failed = False
+            for member, process in pending:
+                exitcode = process.exitcode
+                if exitcode is None:
+                    running.append((member, process))
+                elif exitcode == 0:
+                    returned.append(f"returned/{member.rank}")
+                else:
+                    failed = True
+                    break
+            # A successful exit code alone does not show that the callback and cleanup returned.
+            if failed or (returned and not scope.check(returned)):
+                _check_failure(scope)  # Prefer a worker error published after the poll began.
                 raise RuntimeError(f"A device worker on node {node_rank} exited unexpectedly")
             # Older Windows runtimes limit a single wait to fewer than 64 handles.
-            # Every worker and the shared failure key are checked at each timeout.
-            wait(pending[:60] if os.name == "nt" else pending, timeout=.25)
+            # Every running worker and the shared failure key are checked at each timeout.
+            pending = running
+            if pending:
+                wait_for = pending[:60] if os.name == "nt" else pending
+                wait([p.sentinel for _, p in wait_for], timeout=.25)
+        check_termination()
         _check_failure(scope)
-        if any(p.exitcode != 0 for p in processes) or not scope.check(
-                [f"returned/{member.rank}" for member in membership.local_ranks]):
-            raise RuntimeError(f"A device worker on node {node_rank} exited unexpectedly")
         scope.set(f"finished/{node_rank}", b"1")
-        _wait_for_hosts(scope, [f"finished/{i}" for i in range(num_nodes)], timeout_seconds)
+        _wait_for_hosts(scope, [f"finished/{i}" for i in range(num_nodes)], timeout_seconds, check_termination)
         if node_rank != listener:
             scope.set(f"leaving/{node_rank}", b"1")
         elif num_nodes > 1:
-            _wait_for_hosts(scope, [f"leaving/{i}" for i in range(num_nodes) if i != listener], timeout_seconds)
+            _wait_for_hosts(scope, [f"leaving/{i}" for i in range(num_nodes) if i != listener], timeout_seconds,
+                            check_termination)
         return membership
     except BaseException as exc:
         multiple_nodes = type(num_nodes) is int and num_nodes > 1
@@ -434,14 +473,20 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
                         observer=node_rank if multiple_nodes and not await_failure_readers else None)
         raise
     finally:
-        for process in processes:
-            if process.is_alive():
-                process.terminate()
-        for process in processes:
-            process.join(timeout=3)
-            if process.is_alive():
-                process.kill()
-                process.join()
-            process.close()
-        if await_failure_readers:
-            _wait_for_failure_readers(scope, node_rank, num_nodes, timeout_seconds)
+        try:
+            for process in processes:
+                if process.is_alive():
+                    process.terminate()
+            for process in processes:
+                process.join(timeout=3)
+                if process.is_alive():
+                    process.kill()
+                    process.join()
+                process.close()
+            if await_failure_readers:
+                _wait_for_failure_readers(scope, node_rank, num_nodes, timeout_seconds)
+        finally:
+            if previous_sigterm is not None:
+                signal.signal(signal.SIGTERM, previous_sigterm)
+                if terminating:
+                    os.kill(os.getpid(), signal.SIGTERM)

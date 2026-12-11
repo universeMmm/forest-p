@@ -30,3 +30,7 @@ libc = { version = "0.2", optional = true }
 dispatch2 = { version = "0.3", default-features = false, features = ["std","block2"], optional = true }
 block2 = { version = "0.6", optional = true }
 objc2-metal = { version = "0.3", optional = true, default-features = false, features = ["MTLDevice"] }
+
+[dev-dependencies]
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

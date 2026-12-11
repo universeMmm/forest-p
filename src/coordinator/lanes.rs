@@ -556,6 +556,8 @@ impl JobRun<'_> {
                         let source = format!("return-T{}-g{}", report.task, report.generation);
                         let grant = self.ledger.report_grant(&report)?;
                         let signer = self.runtime.signer.clone();
+                        #[cfg(test)]
+                        self.runtime.matrix_mark("verify_begin", Some(report.task));
                         let identity = (report.task, report.generation);
                         if self.inline_report_check(&grant, &report) {
                             let verified = super::results::verify(grant, report, &signer);
@@ -577,3 +579,434 @@ impl JobRun<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AutoJob, BlockDevice, ComputeResult, Coordinator, CpuConfig, Matrix, Placement};
+
+    #[test]
+    #[ignore = "requires a Metal slot and a real Mach deadline"]
+    fn physical_probe_with_busy_blocking_pool() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_time()
+            .worker_threads(2)
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let c = Coordinator::with_metal(CpuConfig {
+                workers: 6,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+            let held = c.runtime.slot(Backend::Metal).await.unwrap();
+            let (in_pool, entered) = tokio::sync::oneshot::channel();
+            let (release, wait) = std::sync::mpsc::channel();
+            let blocker = tokio::task::spawn_blocking(move || {
+                in_pool.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(2)).unwrap();
+            });
+            entered.await.unwrap();
+            let start = Instant::now();
+            let deadline = start + Duration::from_millis(4);
+            let trace = Arc::new(timing::Trace::default());
+            let head = HeadWait {
+                task: 0,
+                started: start,
+                floor: Duration::from_millis(1),
+                probe_at: Some(deadline),
+                queued_source: None,
+                evidence: Some(ProbeTiming::arm(
+                    0,
+                    BlockDevice::Metal,
+                    start,
+                    Duration::from_millis(1),
+                    Some(deadline),
+                    PlanEvidence {
+                        reason: "isolated_deadline",
+                        eligible: 10,
+                        budget: Some(Duration::from_millis(3)),
+                        cpu_free: 6,
+                    },
+                )),
+            };
+            let late_source = tokio::spawn(async move {
+                tokio::time::sleep_until((start + Duration::from_millis(40)).into()).await;
+                drop(held);
+            });
+            let got = wait_head(
+                c.runtime.clone(),
+                Backend::Metal,
+                head,
+                Some((trace.clone(), Arc::from("deadline-control"), 1)),
+            )
+            .await
+            .unwrap();
+            release.send(()).unwrap();
+            blocker.await.unwrap();
+            late_source.await.unwrap();
+            let evidence = trace.probes.lock().unwrap();
+            println!(
+                "PROBE_CONTROL {}",
+                serde_json::to_string(&evidence[0]).unwrap()
+            );
+            assert_eq!(got.backend, Backend::Cpu);
+            assert!(
+                evidence[0].target_acquired_ns.unwrap() >= evidence[0].timer_expired_ns.unwrap()
+            );
+        });
+    }
+
+    #[tokio::test]
+    #[ignore = "requires actual M5 reservations"]
+    async fn physical_decline_preserves_source_queue_position() {
+        let c = Coordinator::with_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let runtime = c.runtime.clone();
+        let held = runtime.slot(Backend::Metal).await.unwrap();
+        let started = Instant::now();
+        let first = wait_head(
+            runtime.clone(),
+            Backend::Metal,
+            HeadWait {
+                task: 0,
+                started,
+                floor: Duration::ZERO,
+                probe_at: Some(started),
+                queued_source: None,
+                evidence: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(first.backend, Backend::Cpu);
+        drop(first.slot);
+        let mut later = std::pin::pin!(runtime.slot(Backend::Metal));
+        tokio::select! {biased; _=&mut later=>panic!("source is held"), _=std::future::ready(())=>{}}
+        drop(held);
+        let next = wait_head(
+            runtime.clone(),
+            Backend::Metal,
+            HeadWait {
+                task: 0,
+                started,
+                floor: Duration::ZERO,
+                probe_at: None,
+                queued_source: first.source_slot,
+                evidence: None,
+            },
+            None,
+        );
+        let head = tokio::time::timeout(Duration::from_secs(1), next)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(head.backend, Backend::Metal);
+        drop(head.slot);
+        let _later_slot = tokio::time::timeout(Duration::from_secs(1), later)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires actual M5 reservations"]
+    async fn physical_rearms_declined_head() {
+        let c = Coordinator::with_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let cpu = [
+            c.runtime.slot(Backend::Cpu).await.unwrap(),
+            c.runtime.slot(Backend::Cpu).await.unwrap(),
+        ];
+        let lock = c.runtime.trials.lock.clone().acquire_owned().await.unwrap();
+        let job = AutoJob::matmul(
+            "retry-head",
+            Matrix::new(12_288, 512, vec![1; 12_288 * 512]).unwrap(),
+            Matrix::new(512, 128, vec![2; 512 * 128]).unwrap(),
+        );
+        let h = c
+            .admit_inner(
+                job.canonical(),
+                tokio::runtime::Handle::current(),
+                Some(Instant::now()),
+            )
+            .unwrap();
+        assert_eq!(h.plan().unwrap().selected.placement, Placement::Metal);
+        let gpu = c.runtime.slot(Backend::Metal).await.unwrap();
+        let mut events = h.subscribe_blocks();
+        drop(cpu);
+        tokio::time::sleep(Duration::from_millis(90)).await;
+        drop(lock);
+        let first = tokio::time::timeout(Duration::from_secs(2), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((first.task, first.device), (0, BlockDevice::Cpu));
+        drop(gpu);
+        let ComputeResult::Matrix(result) = h.wait().await.unwrap() else {
+            panic!("matrix")
+        };
+        assert!(result.matrix.values().iter().all(|&x| x == 1024));
+        let declined = h.declined_probes();
+        assert!(
+            declined
+                .iter()
+                .any(|p| p.task == 0 && p.reason == "node_trial_in_flight")
+        );
+        assert_eq!(
+            declined.len(),
+            h.lane_stats()
+                .unwrap()
+                .iter()
+                .map(|lane| lane.alternative_declined)
+                .sum::<usize>()
+        );
+        let head = &h.reroutes()[0];
+        assert!(declined.iter().any(|p| p.task == head.task
+            && p.at <= head.issued
+            && p.response_revision <= head.response_revision));
+    }
+
+    /// Use the same initial placement, open-loop GPU hold and input in both arms.
+    /// Delay starts after the real CPU admission receipt, before arithmetic starts.
+    #[tokio::test]
+    #[ignore = "physical CPU start-delay and independent Metal timestamps"]
+    async fn physical_cpu_start_delay() {
+        use super::super::response::{
+            ResponseBucket, ResponseWindow, WindowStatus,
+            model::{Book, Expected},
+        };
+        let c = Coordinator::with_timed_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let a = Matrix::new(12_288, 512, vec![1; 12_288 * 512]).unwrap();
+        let b = Matrix::new(512, 128, vec![2; 512 * 128]).unwrap();
+        type GpuTimes = std::collections::BTreeMap<usize, [u64; 2]>;
+        let mut control: Option<(bool, GpuTimes)> = None;
+        let mut empirical = Book::default();
+        let bucket = ResponseBucket {
+            source_wait: 2,
+            target_free: 4,
+            block_work: 1,
+        };
+        // Known expectations for the diagnostic observer, independent of the automatic job's cold history.
+        for id in 0..6 {
+            empirical.set(
+                id,
+                Placement::Metal,
+                Expected::Committed,
+                bucket,
+                Duration::from_millis(8),
+                2,
+                false,
+            );
+        }
+        let mut gpu_pairs = Vec::new();
+        let mut queue_pairs = Vec::new();
+        for round in 0..8 {
+            for arm in 0..2 {
+                let delayed = (round + arm) % 2 == 1;
+                *c.runtime.cpu.start_delay.lock().unwrap() =
+                    delayed.then_some((0, Duration::from_millis(500)));
+                let cpu_slots = [
+                    c.runtime.slot(Backend::Cpu).await.unwrap(),
+                    c.runtime.slot(Backend::Cpu).await.unwrap(),
+                ];
+                let job = AutoJob::matmul(format!("startup-{round}-{arm}"), a.clone(), b.clone());
+                let h = c
+                    .admit_inner(
+                        job.canonical(),
+                        tokio::runtime::Handle::current(),
+                        Some(Instant::now()),
+                    )
+                    .unwrap();
+                assert_eq!(h.plan().unwrap().selected.placement, Placement::Metal);
+                let gpu = c.runtime.slot(Backend::Metal).await.unwrap();
+                drop(cpu_slots);
+                tokio::time::sleep(Duration::from_millis(45)).await;
+                drop(gpu);
+                let ComputeResult::Matrix(r) = h.wait().await.unwrap() else {
+                    panic!("matrix")
+                };
+                assert!(r.matrix.values().iter().all(|x| *x == 1024));
+                let m = h
+                    .reroutes()
+                    .into_iter()
+                    .find(|m| m.task == 0)
+                    .expect("blocked Metal head must move to CPU");
+                let ack = m.accepted.unwrap() - m.issued;
+                let completed = m.committed.unwrap() - m.issued;
+                let mut window = ResponseWindow::new(
+                    empirical.predict(Placement::Metal, Expected::Committed, bucket),
+                    Duration::ZERO,
+                    Duration::from_millis(8),
+                );
+                if delayed {
+                    assert!(
+                        completed >= Duration::from_millis(500) && ack < Duration::from_millis(500)
+                    );
+                    assert!(matches!(
+                        m.lock_release,
+                        Some((crate::LockRelease::TimedOut, _))
+                    ));
+                    // Compare the observed timestamp with the preregistered 8ms window.
+                    window.deadline = Duration::from_millis(8);
+                    window.confirm(completed, 2);
+                    assert_eq!(window.status, WindowStatus::Late);
+                    empirical.set(
+                        6 + round as u64,
+                        Placement::Metal,
+                        Expected::Committed,
+                        bucket,
+                        completed,
+                        2,
+                        false,
+                    );
+                }
+                let timings: GpuTimes = r
+                    .timeline
+                    .as_ref()
+                    .unwrap()
+                    .gpu
+                    .iter()
+                    .filter(|s| s.task >= 4)
+                    .filter_map(|s| {
+                        s.interval_ns
+                            .map(|[a, b]| (s.task, [b - a, a.saturating_sub(s.stages.submit_ns)]))
+                    })
+                    .collect();
+                let mut all: Vec<_> = timings.values().map(|v| v[0]).collect();
+                assert!(all.len() >= 4);
+                all.sort_unstable();
+                let value = all[all.len() / 2];
+                if let Some((old_delay, old)) = control.take() {
+                    assert_ne!(old_delay, delayed);
+                    let (delay, normal) = if delayed {
+                        (&timings, &old)
+                    } else {
+                        (&old, &timings)
+                    };
+                    let common: Vec<_> = normal.keys().filter(|k| delay.contains_key(k)).collect();
+                    assert!(common.len() >= 4);
+                    for (idx, out) in [(0, &mut gpu_pairs), (1, &mut queue_pairs)] {
+                        let median = |vals: &GpuTimes| {
+                            let mut times =
+                                common.iter().map(|k| vals[*k][idx]).collect::<Vec<_>>();
+                            times.sort_unstable();
+                            times[times.len() / 2]
+                        };
+                        let baseline = median(normal);
+                        if baseline > 0 {
+                            out.push(median(delay) as f64 / baseline as f64 - 1.);
+                        }
+                    }
+                } else {
+                    control = Some((delayed, timings));
+                }
+                println!(
+                    "START_DELAY round={round} delayed={delayed} task={} ack_us={} completion_us={} gpu_kernel_median_ns={} checked={}",
+                    m.task,
+                    ack.as_micros(),
+                    completed.as_micros(),
+                    value,
+                    r.matrix.values().len()
+                );
+            }
+        }
+        assert!(
+            empirical
+                .predict(Placement::Metal, Expected::Committed, bucket)
+                .upper
+                .unwrap()
+                >= Duration::from_millis(500)
+        );
+        for (metric, mut pairs) in [("kernel", gpu_pairs), ("submit_to_start", queue_pairs)] {
+            pairs.sort_by(f64::total_cmp);
+            let interval = pairs.first().zip(pairs.last()).map(|(a, b)| [*a, *b]);
+            let equivalent =
+                pairs.len() == 8 && interval.is_some_and(|[a, b]| a >= -0.05 && b <= 0.05);
+            println!(
+                "GPU_NEGATIVE_CONTROL metric={metric} pairs={} band=[-0.05,0.05] interval={interval:?} equivalent={equivalent}",
+                pairs.len()
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "uses real M5 device permits"]
+    async fn physical_independent_lanes() {
+        let c = Coordinator::with_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        for held in [Backend::Metal, Backend::Cpu] {
+            let a = Matrix::new(2051, 512, vec![1; 2051 * 512]).unwrap();
+            let b = Matrix::new(512, 32, vec![2; 512 * 32]).unwrap();
+            let job = AutoJob::matmul(format!("held-{held:?}"), a, b);
+            let h = c
+                .admit_inner(
+                    job.canonical(),
+                    tokio::runtime::Handle::current(),
+                    Some(Instant::now()),
+                )
+                .unwrap();
+            assert_eq!(h.plan().unwrap().selected.placement, Placement::Mixed);
+            let mut events = h.subscribe_blocks();
+            let mut locks = Vec::new();
+            for _ in 0..if held == Backend::Cpu { 2 } else { 1 } {
+                locks.push(c.runtime.slot(held).await.unwrap());
+            }
+            let mut early = Vec::new();
+            for _ in 0..3 {
+                let e = tokio::time::timeout(Duration::from_secs(3), events.recv())
+                    .await
+                    .expect("peer must commit while the held lane cannot run")
+                    .unwrap();
+                assert_eq!(e.device, automatic::other(held).block_device());
+                assert!(!early.contains(&e.task));
+                early.push(e.task);
+            }
+            drop(locks);
+            let ComputeResult::Matrix(r) = h.wait().await.unwrap() else {
+                panic!("matrix")
+            };
+            assert!(r.matrix.values().iter().all(|v| *v == 1024));
+            assert_eq!(r.commits.len(), 11);
+            assert!(h.reroutes().is_empty());
+            let stats = h.lane_stats().unwrap();
+            let index = usize::from(held.block_device() == BlockDevice::Metal);
+            assert!(stats[index].waits > 0);
+            for lane in stats {
+                assert_eq!(lane.waits, lane.probes_armed + lane.below_ready_minimum);
+                assert_eq!(
+                    lane.waits,
+                    lane.resumed_on_source + lane.rerouted + lane.alternative_declined
+                );
+            }
+            println!(
+                "LANE_CHECK held={held:?} initial=Mixed peer_committed_before_release={early:?} moves=0 final=6CPU/5Metal checked={} lanes={stats:?}",
+                r.matrix.values().len()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lanes_marginal.rs"]
+mod marginal;

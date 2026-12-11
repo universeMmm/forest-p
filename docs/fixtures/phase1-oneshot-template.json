@@ -1,0 +1,66 @@
+{
+  "format_version": "phase1/oneshot-v1",
+  "case_id": "<步骤键>",
+  "fault_file": "<同目录故障用例.json>",
+  "session_ref": "run",
+  "effect": {
+    "bind": "effect",
+    "kind": "<observation 或 commit>",
+    "session_ref": "run",
+    "input_index": null,
+    "input_ref": "<步骤键>",
+    "fields": {"<观察路径>": "<应读回的 JSON 值>"},
+    "decision": null,
+    "add": {},
+    "remove": {}
+  },
+  "steps": [
+    {
+      "op": "visit",
+      "before": {"phase": "armed", "claimed": 0, "confirmed": 0, "error": null},
+      "input": {
+        "session_ref": "run",
+        "input_index": null,
+        "input_ref": "<步骤键>",
+        "site": "<注入位置>",
+        "match_key": "<业务键>",
+        "value": "<原值>"
+      },
+      "expect_return": {"kind": "replace", "value": "<替换值>", "bind_token": "hit"},
+      "after": {"phase": "claimed", "claimed": 1, "confirmed": 0, "error": null}
+    },
+    {
+      "op": "confirm",
+      "before": {"phase": "claimed", "claimed": 1, "confirmed": 0, "error": null},
+      "input": {"token_ref": "hit", "effect_ref": "effect"},
+      "expect_return": {"kind": "ok_unit"},
+      "after": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": null}
+    },
+    {
+      "op": "finish",
+      "before": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": null},
+      "input": {"barrier": "target_step_drained"},
+      "expect_return": {
+        "kind": "hit_receipt",
+        "bind_receipt": "receipt",
+        "session_ref": "run",
+        "input_index": null,
+        "input_ref": "<步骤键>",
+        "site": "<注入位置>",
+        "match_key": "<业务键>",
+        "from": "<原值>",
+        "to": "<替换值>",
+        "effect_ref": "effect"
+      },
+      "after": {"phase": "finished", "claimed": 1, "confirmed": 1, "error": null}
+    }
+  ],
+  "outer": {
+    "receipt_ref": "receipt",
+    "first_failure_pointer": "/first_failure",
+    "report_pointer": "/report",
+    "passed": null,
+    "consumed": null,
+    "next_unconsumed_ref": "<下一输入步骤键>"
+  }
+}

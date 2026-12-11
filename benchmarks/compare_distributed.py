@@ -2,6 +2,7 @@
 
 import argparse
 from collections import defaultdict
+from contextlib import suppress
 from dataclasses import dataclass
 from importlib import metadata, util
 import json
@@ -9,9 +10,11 @@ import math
 import os
 from pathlib import Path
 import platform
+import signal
 import statistics
 import subprocess
 import sys
+from threading import current_thread, main_thread
 import time
 
 from benchmarks.report import paired
@@ -54,6 +57,44 @@ def launcher_command(nproc, launcher, host):
             "--nnodes=1", f"--nproc-per-node={nproc}", "-m", "benchmarks.distributed_train"]
 
 
+class _LauncherTermination(KeyboardInterrupt):
+    """A default SIGTERM arrived while the comparison supervised its launcher."""
+
+
+def _on_launcher_termination(_signal, _frame):
+    raise _LauncherTermination
+
+
+def _run_launcher(command, log, env):
+    if (os.name != "posix" or current_thread() is not main_thread()
+            or signal.getsignal(signal.SIGTERM) != signal.SIG_DFL):
+        return subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+    previous = signal.signal(signal.SIGTERM, _on_launcher_termination)
+    try:
+        with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env,
+                              start_new_session=True) as process:
+            try:
+                return process.wait()
+            except KeyboardInterrupt:
+                # Both launchers clean up their ranks on SIGINT.
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGINT)
+                try:
+                    # Allow the launcher to run its worker shutdown before reaping it.
+                    process.wait(timeout=35)
+                except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                raise
+    except _LauncherTermination:
+        signal.signal(signal.SIGTERM, previous)
+        os.kill(os.getpid(), signal.SIGTERM)
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def run_arm(arm, seed, args, *, probe=False):
     prefix = args.output / (f"probe-{arm.name}" if probe else f"{arm.name}-{seed}")
     output = prefix.with_suffix(".json")
@@ -72,10 +113,9 @@ def run_arm(arm, seed, args, *, probe=False):
         env.setdefault("OMP_NUM_THREADS", "1")
         if sys.platform == "darwin":
             env.setdefault("GLOO_SOCKET_IFNAME", "lo0")
-        process = subprocess.run(command + ["--origin", str(time.perf_counter())],
-                                 stdout=log, stderr=subprocess.STDOUT, env=env)
-    if process.returncode:
-        raise RuntimeError(f"Distributed launcher exited {process.returncode}; see {log_path.name}")
+        returncode = _run_launcher(command + ["--origin", str(time.perf_counter())], log, env)
+    if returncode:
+        raise RuntimeError(f"Distributed launcher exited {returncode}; see {log_path.name}")
     if probe:
         record = json.loads(output.read_text(encoding="utf-8"))
         if record["probe"] is not True or not record.get("kernels"):

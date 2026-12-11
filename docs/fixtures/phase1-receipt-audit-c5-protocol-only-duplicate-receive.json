@@ -1,0 +1,139 @@
+{
+  "format_version": "phase1/receipt-audit-v1",
+  "case_id": "C5",
+  "report_file": "phase1-replay-fault-c5-protocol-only.json",
+  "scenario": "protocol_only",
+  "receipt_fault": "duplicate_receive",
+  "session_ref": "run",
+  "run_ref": "delivery_run",
+  "initial": {
+    "counts": {"protocol": [0, 0, 0], "business": [0, 0, 0]},
+    "attempt_counts": [0, 0],
+    "pending": []
+  },
+  "steps": [
+    {
+      "op": "deliver",
+      "input": {"site": "protocol", "value": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"}},
+      "bind_seq": "seq_p",
+      "expect": {
+        "result": {"mode": "replace", "value": {"step_index": 3, "op": "finish", "reason": "duplicate_hit"}},
+        "counts": {"protocol": [1, 1, 0], "business": [0, 0, 0]},
+        "attempt_counts": [0, 0],
+        "pending": ["seq_p"]
+      }
+    },
+    {
+      "op": "record_received",
+      "input": {
+        "receiver": "protocol",
+        "read_from": 0,
+        "seq_ref": "seq_p",
+        "value": {"step_index": 3, "op": "finish", "reason": "duplicate_hit"}
+      },
+      "expect": {
+        "result": {"outcome": "accepted"},
+        "counts": {"protocol": [1, 1, 1], "business": [0, 0, 0]},
+        "attempt_counts": [1, 0],
+        "pending": []
+      }
+    },
+    {
+      "op": "record_received",
+      "input": {
+        "receiver": "protocol",
+        "read_from": 0,
+        "seq_ref": "seq_p",
+        "value": {"step_index": 3, "op": "finish", "reason": "duplicate_hit"}
+      },
+      "expect": {
+        "result": {"outcome": "rejected", "reason": "duplicate_receive"},
+        "counts": {"protocol": [1, 1, 1], "business": [0, 0, 0]},
+        "attempt_counts": [2, 0],
+        "pending": []
+      }
+    },
+    {
+      "op": "deliver",
+      "input": {
+        "site": "business",
+        "value": {
+          "phase": "step_assertion",
+          "input_index": 4,
+          "input_ref": "C5",
+          "last_passed_ref": "C4",
+          "module": "dispatch"
+        }
+      },
+      "bind_seq": "seq_b",
+      "expect": {
+        "result": {
+          "mode": "pass",
+          "value": {
+            "phase": "step_assertion",
+            "input_index": 4,
+            "input_ref": "C5",
+            "last_passed_ref": "C4",
+            "module": "dispatch"
+          }
+        },
+        "counts": {"protocol": [1, 1, 1], "business": [1, 0, 0]},
+        "attempt_counts": [2, 0],
+        "pending": ["seq_b"]
+      }
+    },
+    {
+      "op": "record_received",
+      "input": {
+        "receiver": "business",
+        "read_from": 3,
+        "seq_ref": "seq_b",
+        "value": {
+          "phase": "step_assertion",
+          "input_index": 4,
+          "input_ref": "C5",
+          "last_passed_ref": "C4",
+          "module": "dispatch"
+        }
+      },
+      "expect": {
+        "result": {"outcome": "accepted"},
+        "counts": {"protocol": [1, 1, 1], "business": [1, 0, 1]},
+        "attempt_counts": [2, 1],
+        "pending": []
+      }
+    },
+    {
+      "op": "finish",
+      "input": {"run_ref": "delivery_run"},
+      "expect": {
+        "result": {"status": "failed", "first_error_step": 2},
+        "counts": {"protocol": [1, 1, 1], "business": [1, 0, 1]},
+        "attempt_counts": [2, 1],
+        "pending": []
+      }
+    }
+  ],
+  "expected_audit": {
+    "status": "failed",
+    "issued_steps": [0, 3],
+    "receipt_attempt_steps": [1, 2, 4],
+    "accepted_steps": [1, 4],
+    "rejected_steps": [2],
+    "first_error": {
+      "at": 2,
+      "reason": "duplicate_receive",
+      "owner": "protocol",
+      "receiver": "protocol",
+      "reported_seq": "seq_p",
+      "expected_seq": "seq_p",
+      "evidence_steps": [0, 1, 2]
+    },
+    "pending": [],
+    "settled_at": 5
+  },
+  "outer": {
+    "case_verdict_ref": "report#/expected_verdict",
+    "expected_test": "pass_if_matched"
+  }
+}

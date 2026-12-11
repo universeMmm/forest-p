@@ -84,6 +84,29 @@ pub fn summarize_calibration<'a>(
     }
     groups
 }
+#[test]
+fn unattributable_times_only_contribute_to_coverage() {
+    use std::time::Duration;
+    let ms = Duration::from_millis;
+    let e = super::policy::FinishEstimate::from_plans(Some(ms(8)), Some(ms(5)), true);
+    let groups = summarize_calibration([
+        CalibrationSample {
+            estimate: &e,
+            evidence: None,
+        },
+        CalibrationSample {
+            estimate: &e,
+            evidence: Some(PairedTime {
+                original: ms(5),
+                alternative: ms(7),
+            }),
+        },
+    ]);
+    let g = &groups[&("high", None)];
+    assert_eq!((g.total, g.unattributable), (2, 1));
+    assert_eq!(g.measured_savings_ns, [-2_000_000]);
+    assert_eq!(g.prediction_errors_ns, [5_000_000]);
+}
 
 /// One predeclared held-out observation for the same operator, device pair, bucket and expectation.
 /// job and decision together identify one intervention, regardless of the number of member blocks.
@@ -127,4 +150,35 @@ pub fn review_bucket_split<'a>(
         candidate: observations >= 10
             && (above.max(below) as u128) * 10 > (observations as u128) * 7,
     })
+}
+
+#[test]
+fn held_out_split_requires_more_than_seventy_percent_and_ten_independent_observations() {
+    let review = |n, k| {
+        review_bucket_split(
+            (0..n).map(|i| HeldOutResidual {
+                job: "holdout",
+                decision: i,
+                predicted_ns: 10,
+                observed_ns: if i < k { 12 } else { 11 },
+            }),
+            1,
+        )
+        .unwrap()
+    };
+    assert!(!review(9, 9).candidate);
+    assert!(!review(10, 7).candidate);
+    assert!(review(10, 8).candidate);
+    assert!(
+        review_bucket_split(
+            (0..2).map(|_| HeldOutResidual {
+                job: "dup",
+                decision: 7,
+                observed_ns: 5,
+                predicted_ns: 0
+            }),
+            0
+        )
+        .is_err()
+    );
 }

@@ -1,0 +1,69 @@
+{
+  "format_version": "phase1/oneshot-v1",
+  "case_id": "C5",
+  "fault_file": "phase1-fault-c5.json",
+  "session_ref": "run",
+  "effect": {
+    "bind": "effect",
+    "kind": "commit",
+    "session_ref": "run",
+    "input_index": 4,
+    "input_ref": "C5",
+    "fields": {},
+    "decision": {"module": "dispatch", "code": "Released", "key": "R/T4/g2#slot0", "refs": ["C1"]},
+    "add": {"dispatch.released": ["R/T4/g2#slot0"]},
+    "remove": {"dispatch.held": ["R/T4/g2"]}
+  },
+  "steps": [
+    {
+      "op": "visit",
+      "before": {"phase": "armed", "claimed": 0, "confirmed": 0, "error": null},
+      "input": {
+        "session_ref": "run",
+        "input_index": 4,
+        "input_ref": "C5",
+        "site": "dispatch.release_reservation",
+        "match_key": "R/T4/g1#slot0",
+        "value": "R/T4/g1"
+      },
+      "expect_return": {"kind": "replace", "value": "R/T4/g2", "bind_token": "hit"},
+      "after": {"phase": "claimed", "claimed": 1, "confirmed": 0, "error": null}
+    },
+    {
+      "op": "confirm",
+      "before": {"phase": "claimed", "claimed": 1, "confirmed": 0, "error": null},
+      "input": {"token_ref": "hit", "effect_ref": "effect"},
+      "expect_return": {"kind": "ok_unit"},
+      "after": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": null}
+    },
+    {
+      "op": "visit",
+      "before": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": null},
+      "input": {
+        "session_ref": "run",
+        "input_index": 4,
+        "input_ref": "C5",
+        "site": "dispatch.release_reservation",
+        "match_key": "R/T4/g1#slot0",
+        "value": "R/T4/g2"
+      },
+      "expect_return": {"kind": "injection_error", "reason": "duplicate_hit"},
+      "after": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": "duplicate_hit"}
+    },
+    {
+      "op": "finish",
+      "before": {"phase": "confirmed", "claimed": 1, "confirmed": 1, "error": "duplicate_hit"},
+      "input": {"barrier": "target_step_drained"},
+      "expect_return": {"kind": "injection_error", "reason": "duplicate_hit"},
+      "after": {"phase": "finished", "claimed": 1, "confirmed": 1, "error": "duplicate_hit"}
+    }
+  ],
+  "outer": {
+    "receipt_ref": null,
+    "first_failure_pointer": "/first_failure",
+    "report_pointer": "/report",
+    "passed": 4,
+    "consumed": 5,
+    "next_unconsumed_ref": "C6"
+  }
+}

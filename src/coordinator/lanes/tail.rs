@@ -175,3 +175,26 @@ impl JobRun<'_> {
         Ok(n)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finish_gain_needs_local_costs_and_includes_uncommitted_cpu_work() {
+        let ms = Duration::from_millis;
+        let mut f = Forecast {
+            blocks: [0, 12],
+            slots: [3, 1],
+            services: [Some(ms(9)), Some(ms(1))],
+            initial_wait: [Duration::ZERO; 2],
+        };
+        assert_eq!(best_batch(&f, 5, ms(8)).unwrap().0, 3);
+        f.blocks[0] = 3;
+        assert!(best_batch(&f, 5, ms(8)).is_none());
+        f.blocks[0] = 0;
+        f.slots[0] = 1;
+        assert_eq!(best_batch(&f, 5, ms(8)).unwrap().0, 1);
+        f.services[0] = None;
+        assert!(best_batch(&f, 5, ms(8)).is_none());
+    }
+}

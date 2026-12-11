@@ -19,9 +19,11 @@ def write_json_atomic(path, value, *, overwrite=True, trailing_newline=False, **
             json.dump(value, stream, allow_nan=False, **formatting)
             if trailing_newline:
                 stream.write("\n")
-        if not overwrite and path.exists():
-            raise FileExistsError(path)
-        os.replace(temporary, path)
+        if overwrite:
+            os.replace(temporary, path)
+        else:
+            # Publishing a hard link fails atomically if another writer already won.
+            os.link(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 

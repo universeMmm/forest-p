@@ -66,6 +66,7 @@ class Receipt:
     phase: int
     raw_bytes: int
     elapsed_s: float
+    transition: bool = field(default=False, compare=False, repr=False)
 
     def to_wire(self):
         return [VERSION, self.phase, self.raw_bytes, self.elapsed_s]
@@ -153,6 +154,18 @@ class Sender:
     def offer(self, phase):
         return self._receipt.to_wire() if _phase(phase) and phase == self._phase + 1 and self._receipt else None
 
+    def confirm_transition(self, phase, publish_s):
+        """Use a changed local RAW publication only to request ordered confirmation."""
+        previous = self._state
+        if (not self._transfer_floor or not _phase(phase) or phase != self._phase + 1
+                or phase >= previous.next_sample or not 0 <= previous.phase < phase
+                or phase - previous.phase > self._fast_interval
+                or not _seconds(publish_s) or publish_s <= 0):
+            return False
+        if previous.slow:
+            return publish_s < .5 * min(self._transfer_floor, previous.elapsed_s)
+        return not previous.streak and publish_s >= max(self._transfer_floor, 2 * previous.elapsed_s)
+
     def commit(self, phase, receipt, compute_s, *, full_raw=True, wake=False, compressed=False, force=False):
         """Call only after the ordinary application acknowledgement succeeds."""
         if not _phase(phase) or phase != self._phase + 1:
@@ -170,7 +183,7 @@ class Sender:
         if full_raw is not True or receipt is not None and not _receipt_ok(receipt, phase, self.raw_bytes):
             self._state = _Estimate()
             receipt = None
-        elif receipt is not None and (not self.due(phase, wake=wake, force=force)
+        elif receipt is not None and (not self.due(phase, wake=wake, force=force or receipt.transition is True)
                                       or not _seconds(compute_s) or compute_s <= 0):
             receipt = None
         if receipt is not None:
@@ -295,7 +308,7 @@ class Dispatch:
         self._owner = object()
 
     def prepare(self, phase, offers, full_raw, *, prior_clock, compute_s, gradient_residual_s, precedence=False,
-                compressed=False):
+                compressed=False, verified_dual_few2=False):
         """Stage this result's next-step budget. Do not advance memory before all ACKs."""
         if not _phase(phase) or phase != self._phase + 1:
             raise ValueError("Out of order grouped uplink dispatch")
@@ -312,7 +325,9 @@ class Dispatch:
         fast = self._fast
         for header, complete, state in zip(offers, full_raw, self._states, strict=True):
             receipt = decode_receipt(header, previous, self.raw_bytes) if complete is True else None
-            if complete is not True or header is not None and (receipt is None or previous_compute is None):
+            retain = verified_dual_few2 is True and complete is False and header is None
+            if (complete is not True and not retain
+                    or header is not None and (receipt is None or previous_compute is None)):
                 state, receipt, fast = _Estimate(), None, None
             receipts.append(receipt)
             states.append(_observe(state, receipt, previous_compute, transfer_floor=self._transfer_floor))

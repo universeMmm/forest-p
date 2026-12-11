@@ -1,0 +1,98 @@
+{
+  "format_version": "phase1/fault-v1",
+  "case_id": "B1",
+  "base": {"file": "phase1-p1-timeout.json", "contract_version": "phase1/v1", "snapshot_id": "P1"},
+  "injection": {
+    "input_index": 0,
+    "input_ref": "B1",
+    "site": "expectations.trial_verdict",
+    "match_key": "P/v1",
+    "from": "RecheckPending",
+    "to": "TimeoutUnlocked",
+    "hits": 1
+  },
+  "first_failure": {
+    "phase": "step_assertion",
+    "input_index": 0,
+    "input_ref": "B1",
+    "last_passed_ref": "A8.3",
+    "module": "expectations"
+  },
+  "report": {
+    "identity": {
+      "job_id": "j1",
+      "batch": "B",
+      "task_id": null,
+      "input_attempt": null,
+      "selected_attempt": null,
+      "trial_id": "P/v1"
+    },
+    "values": [
+      {
+        "path": "/expectations/0",
+        "basis": "/assertions/0/expectations/0",
+        "expected": {"code": "RecheckPending", "key": "P/v1", "refs": ["H1"]},
+        "actual": {"code": "TimeoutUnlocked", "key": "P/v1", "refs": ["H1", "B1"]}
+      },
+      {"path": "/trial_close_ref", "basis": "/snapshot/trial_close_ref", "expected": null, "actual": "B1"}
+    ],
+    "set_diffs": {
+      "trial.active": {"missing": ["P/v1"], "extra": []},
+      "trial.timeout": {"missing": [], "extra": ["P/v1"]}
+    },
+    "counts": {
+      "before": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 1, 0], "results": [5, 3]},
+      "expected_after": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 1, 0], "results": [5, 3]},
+      "actual_after": {"dispatch": [8, 6, 2, 0, 5, 3, 0], "expectations": [6, 3, 0, 1], "results": [5, 3]}
+    },
+    "evidence": [
+      {
+        "role": "trial_registration",
+        "pointer": "/history/0",
+        "ref": "H0",
+        "fields": {
+          "/source": "coordinator",
+          "/event_id": "H0",
+          "/kind": "ClaimBatch",
+          "/body/batch": "B",
+          "/body/decision": "D",
+          "/body/trial": "P/v1"
+        }
+      },
+      {
+        "role": "send_origin",
+        "pointer": "/history/1",
+        "ref": "H1",
+        "fields": {
+          "/source": "sender",
+          "/event_id": "H1",
+          "/kind": "Sent",
+          "/occurred_ms": 10,
+          "/deliver_ms": 10,
+          "/body/batch": "B",
+          "/body/command": "cmd/B"
+        }
+      },
+      {
+        "role": "deadline_parameters",
+        "pointer": "/config",
+        "ref": null,
+        "fields": {"/trial": "P/v1", "/gpu": "gpu0", "/cpu": "cpu0", "/u_ms": 100, "/g_ms": 50}
+      },
+      {
+        "role": "trigger",
+        "pointer": "/inputs/0",
+        "ref": "B1",
+        "fields": {
+          "/source": "timer",
+          "/event_id": "B1",
+          "/kind": "TrialDeadline",
+          "/occurred_ms": 159,
+          "/deliver_ms": 159,
+          "/body/trial": "P/v1",
+          "/body/deadline_ms": 160
+        }
+      }
+    ]
+  }
+}

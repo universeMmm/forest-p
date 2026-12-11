@@ -355,6 +355,13 @@ impl Runtime {
     }
 
     fn initial_plan(&self, spec: &ComputeSpec, candidates: &[PlanEstimate]) -> usize {
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        if let Some(plan) = self.matrix_probe.as_ref().and_then(|probe| probe.initial) {
+            return candidates
+                .iter()
+                .position(|c| c.plan == plan)
+                .expect("diagnostic candidate");
+        }
         let ComputeSpec::Matrix(m) = spec else {
             return 0;
         };
@@ -379,6 +386,10 @@ impl Runtime {
             .unwrap_or(0)
     }
 
+    #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub(super) fn select(&self, spec: &mut ComputeSpec, start: Instant) -> Arc<AutoRun> {
+        self.select_with_history(spec, start, None)
+    }
     pub(super) fn select_with_history(
         &self,
         spec: &mut ComputeSpec,
@@ -564,6 +575,65 @@ mod live {
         pub(in crate::coordinator) deadline: Option<Instant>,
     }
 
+    #[cfg(test)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires Metal command submission and a failed physical readback"]
+    async fn physical_auto_recovers_failed_readback() {
+        let c = Coordinator::with_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let a = Matrix::new(2051, 128, vec![1; 2051 * 128]).unwrap();
+        let b = Matrix::new(128, 128, vec![2; 128 * 128]).unwrap();
+        let cpu0 = c.runtime.cpu.reserve().await.unwrap();
+        let cpu1 = c.runtime.cpu.reserve().await.unwrap();
+        c.runtime
+            .metal
+            .as_ref()
+            .unwrap()
+            .cancel_next_map
+            .store(true, Ordering::SeqCst);
+        let h = c
+            .submit_auto(AutoJob::matmul("replace-on-readback", a, b))
+            .await
+            .unwrap();
+        assert_eq!(h.plan().unwrap().selected.placement, Placement::Metal);
+        drop((cpu0, cpu1));
+        let ComputeResult::Matrix(result) = h.wait().await.unwrap() else {
+            panic!("matrix")
+        };
+        let changes = h.recoveries();
+        assert_eq!(changes.len(), 1);
+        let change = &changes[0];
+        assert_eq!(
+            (
+                change.old_generation,
+                change.new_generation,
+                change.from,
+                change.to
+            ),
+            (1, 2, "gpu0", "cpu0")
+        );
+        let receipts: Vec<_> = result
+            .commits
+            .iter()
+            .filter(|r| r.task == change.task)
+            .collect();
+        assert_eq!(receipts.len(), 1);
+        assert_eq!((receipts[0].generation, receipts[0].executor), (2, "cpu0"));
+        assert_eq!(receipts[0].rows, change.range);
+        assert!(result.matrix.values().iter().all(|&x| x == 256));
+        println!(
+            "recovery task={} rows={:?} gpu0/g1 -> cpu0/g2 cause={} commits={} outputs={}",
+            change.task,
+            change.range,
+            change.cause,
+            result.commits.len(),
+            result.matrix.values().len()
+        );
+    }
     #[derive(Default)]
     struct Stability {
         last: Option<(Placement, u64, Instant)>,
@@ -1191,9 +1261,283 @@ mod live {
             Ok((source, Some(original.await?)))
         }
     }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::coordinator::dispatch;
+        #[test]
+        fn repeated_reversals_back_off_until_pressure_membership_changes() {
+            let mut s = Stability::default();
+            let now = Instant::now();
+            let ms = Duration::from_millis(2);
+            assert_eq!(s.update(Placement::Cpu, 0, now, ms), ms);
+            assert_eq!(s.update(Placement::Metal, 0, now + ms, ms), ms * 2);
+            assert_eq!(s.update(Placement::Cpu, 0, now + ms * 3, ms), ms * 4);
+            assert_eq!(s.update(Placement::Metal, 1, now + ms * 7, ms), ms);
+        }
+        #[tokio::test]
+        async fn expired_trial_keeps_the_original_grant_and_accepts_one_late_commit() {
+            let c = Coordinator::new(CpuConfig {
+                workers: 2,
+                ..Default::default()
+            })
+            .unwrap();
+            let mut spec =
+                AutoJob::vector("late", VectorOp::Add, vec![1.], vec![2.], None).canonical();
+            let auto = c.runtime.select(&mut spec, Instant::now());
+            let ComputeSpec::Vector(v) = &spec else {
+                unreachable!()
+            };
+            let desc = dispatch::describe_vector(v, &c.runtime.config, false).unwrap();
+            let mut ledger = Ledger::new(Plan::vector(v, &desc, None)).unwrap();
+            let grant = ledger.grant(0).unwrap();
+            let report = Report::seal(&grant, vec![3f32.to_bits() as i32], &c.runtime.signer);
+            let bucket = ResponseBucket {
+                source_wait: 1,
+                target_free: 4,
+                block_work: 0,
+            };
+            let book = response::model::Book::default();
+            let prediction = book.predict(Placement::Metal, Expected::Committed, bucket);
+            let win = ResponseWindow::new(prediction, Duration::ZERO, Duration::from_millis(1));
+            let prior_wait_effect = book.effect(Placement::Metal, bucket);
+            auto.moves.lock().unwrap().push(Reroute {
+                response_revision: book.revision,
+                batch_anchor: 0,
+                candidate_stride: 1,
+                proposed_count: 1,
+                reserved_count: 1,
+                withheld_reason: None,
+                tail: None,
+                finish_estimate: None,
+                graph_finish_estimate: None,
+                issued_mach_ns: 0,
+                probe_floor: Duration::from_millis(1),
+                prior_wait_effect,
+                cooldown: Duration::ZERO,
+                reversals: 0,
+                task: 0,
+                range: 0..1,
+                from: Placement::Metal,
+                to: Placement::Cpu,
+                eligible: 10,
+                observed_wait: Duration::from_millis(2),
+                target_budget: Duration::from_millis(1),
+                target_block_cost: None,
+                issued: Duration::ZERO,
+                accepted: None,
+                committed: None,
+                bucket,
+                ack_window: win.clone(),
+                source_window: win.clone(),
+                source_probe: None,
+                gpu_wait: None,
+                commit_window: win,
+                lock_release: None,
+                interference_epoch: 0,
+                external_cpu_at_issue: None,
+                sequence: 0,
+            });
+            let (tx, rx) = mpsc::channel(2);
+            let slot = c.runtime.trials.lock.clone().try_acquire_owned().unwrap();
+            let until = Instant::now() + Duration::from_millis(2);
+            let mut run = JobRun {
+                controls: mpsc::channel(1).1,
+                runtime: &c.runtime,
+                spec: Arc::new(spec),
+                ledger,
+                send: tx,
+                receive: rx,
+                b: Default::default(),
+                trace: None,
+                automatic: Some(auto.clone()),
+                pressure: Feedback {
+                    counters: Default::default(),
+                    health: Default::default(),
+                    route_reason: None,
+                    due: Default::default(),
+                    book,
+                    moves: true,
+                    outstanding: Default::default(),
+                    stability: Default::default(),
+                    source_probe: None,
+                    deadline: Some(until),
+                    next_trial: None,
+                },
+                decisions: vec![],
+                trial: Some((0, slot)),
+            };
+            run.observe_trial(0, false);
+            assert!(run.receive_or_unlock().await.unwrap().is_none());
+            assert!(run.trial.is_none());
+            assert_eq!(run.ledger.committed_count(), 0);
+            assert!(Arc::ptr_eq(&run.ledger.lookup(0).unwrap(), &grant));
+            assert_eq!(
+                auto.moves.lock().unwrap()[0].commit_window.status,
+                crate::WindowStatus::UnknownAtDeadline
+            );
+            assert_eq!(
+                run.accept("late".into(), report.clone()).await.unwrap(),
+                Outcome::Committed
+            );
+            assert_eq!(
+                run.accept("duplicate".into(), report).await.unwrap(),
+                Outcome::AlreadyCommitted
+            );
+            let m = &auto.moves.lock().unwrap()[0];
+            assert_eq!(m.lock_release.unwrap().0, LockRelease::TimedOut);
+            assert!(m.committed.is_some() && m.accepted <= m.committed);
+            assert_eq!(run.ledger.committed_count(), 1);
+        }
+    }
 }
 #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
 pub(super) use live::{Feedback, alarm, floor, observed_alarm, other};
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+mod pressure_tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires a physical Metal device for controlled resource pressure"]
+    async fn physical_vector_pressure() {
+        for op in [VectorOp::Add, VectorOp::Dot] {
+            for source in [Placement::Cpu, Placement::Metal] {
+                let c = Coordinator::with_metal(CpuConfig {
+                    workers: 2,
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+                let n = 1_048_579;
+                let a: Arc<[f32]> = vec![2.; n].into();
+                let b: Arc<[f32]> = vec![3.; n].into();
+                let budget = (op == VectorOp::Dot).then_some(crate::DotPrecision {
+                    output: crate::DotOutput::F64,
+                    abs_tol: 0.,
+                    rel_tol: 0.,
+                });
+                let job = |id| AutoJob::vector(id, op, a.clone(), b.clone(), budget);
+                let target = if source == Placement::Cpu {
+                    Placement::Metal
+                } else {
+                    Placement::Cpu
+                };
+                // Hold the destination during initial placement. On this single-thread
+                // test executor the job driver cannot start before the next yield.
+                let mut target_slots = Vec::new();
+                if target == Placement::Metal {
+                    target_slots.push(c.runtime.metal.as_ref().unwrap().reserve().await.unwrap());
+                } else {
+                    for _ in 0..2 {
+                        target_slots.push(c.runtime.cpu.reserve().await.unwrap());
+                    }
+                }
+                let h = c
+                    .admit_inner(
+                        job("pressure").canonical(),
+                        Handle::current(),
+                        Some(Instant::now()),
+                    )
+                    .unwrap();
+                let mut slots = Vec::new();
+                if source == Placement::Cpu {
+                    for _ in 0..2 {
+                        slots.push(c.runtime.cpu.reserve().await.unwrap());
+                    }
+                } else {
+                    slots.push(c.runtime.metal.as_ref().unwrap().reserve().await.unwrap());
+                }
+                assert_eq!(h.plan().unwrap().selected.placement, source);
+                drop(target_slots);
+                tokio::time::timeout(Duration::from_secs(3), async {
+                    while !h.reroutes().iter().any(|r| r.committed.is_some()) {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                })
+                .await
+                .expect("trial must commit while the source is still occupied");
+                drop(slots);
+                let ComputeResult::Vector(v) =
+                    tokio::time::timeout(Duration::from_secs(4), h.wait())
+                        .await
+                        .unwrap()
+                        .unwrap()
+                else {
+                    panic!("vector")
+                };
+                match &v.output {
+                    crate::VectorOutput::Vector(v) => {
+                        assert!(v.len() == n && v.iter().all(|&x| x == 5.))
+                    }
+                    crate::VectorOutput::Scalar64(x) => {
+                        assert_eq!(x.to_bits(), ((6 * n) as f64).to_bits());
+                        assert_eq!(v.dot_audit.as_ref().unwrap().absolute_error_estimate, 0.);
+                        if source == Placement::Cpu {
+                            assert!(h.lane_stats().unwrap()[0].short_cpu_promoted > 0);
+                            assert!(v.commits.iter().any(|c| c.executor == "cpu0"));
+                        }
+                    }
+                    _ => panic!("wrong output"),
+                }
+                let moves = h.reroutes();
+                assert_eq!(
+                    v.commits.len(),
+                    n.div_ceil(h.plan().unwrap().selected.block_size)
+                );
+                for r in &moves {
+                    let receipt = v.commits.iter().find(|x| x.task == r.task).unwrap();
+                    assert_eq!(r.from, source);
+                    assert_eq!(
+                        receipt.executor,
+                        if r.to == Placement::Cpu {
+                            "cpu0"
+                        } else {
+                            "gpu0"
+                        }
+                    );
+                    assert_eq!(receipt.rows, r.range);
+                    assert!(r.eligible >= 10 && r.observed_wait >= r.target_budget);
+                    assert!(
+                        r.issued <= r.accepted.unwrap()
+                            && r.accepted.unwrap() <= r.committed.unwrap()
+                    );
+                }
+                println!(
+                    "SCHEDULE_PROCESS {}",
+                    crate::schedule_output::process(&h, &v.commits)
+                );
+                let first = &moves[0];
+                assert!(first.target_block_cost.is_none());
+                assert_eq!(first.target_budget, Duration::from_millis(1));
+                for record in &v.commits {
+                    let timing = record.execution.unwrap();
+                    assert!(!timing.service.is_zero());
+                    assert!(
+                        timing
+                            .compute
+                            .is_none_or(|compute| compute <= timing.service)
+                    );
+                }
+                for m in &moves {
+                    assert!(m.lock_release.is_some());
+                    assert!(
+                        m.ack_window.observed == m.accepted
+                            && m.commit_window.observed == m.committed
+                    );
+                    let probe=m.source_probe.as_ref().map(|p|serde_json::json!({"task":p.task,"wait_ns":p.wait.as_nanos() as u64,"delta_ns":p.difference_ns as i64}));
+                    println!(
+                        "AUTO_PRESSURE {}",
+                        serde_json::json!({"op":format!("{op:?}"),"from":format!("{source:?}"),"to":format!("{:?}",m.to),"task":m.task,"rows":[m.range.start,m.range.end],
+                        "eligible":m.eligible,"blocks":v.commits.len(),"moves":moves.len(),"issue_ns":m.issued.as_nanos() as u64,"accept_ns":m.accepted.unwrap().as_nanos() as u64,
+                        "commit_ns":m.committed.unwrap().as_nanos() as u64,"source_probe":probe,"source_status":format!("{:?}",m.source_window.status),"ack_weight":m.ack_window.weight,"commit_weight":m.commit_window.weight,
+                        "unlock":format!("{:?}",m.lock_release.unwrap().0),"wait_ns":m.observed_wait.as_nanos() as u64,"budget_ns":m.target_budget.as_nanos() as u64,"reversals":m.reversals})
+                    );
+                }
+            }
+        }
+    }
+}
 
 impl JobRun<'_> {
     pub(in crate::coordinator) fn record_dispatch(&self, grant: &Grant) {

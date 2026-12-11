@@ -1,0 +1,92 @@
+{
+  "format_version": "phase1/fault-v1",
+  "case_id": "A4",
+  "base": {"file": "phase1-p0-out-of-order.json", "contract_version": "phase1/v1", "snapshot_id": "P0"},
+  "injection": {
+    "input_index": 8,
+    "input_ref": "A4",
+    "site": "dispatch.duplicate_handoff_ref",
+    "match_key": "T2/g1",
+    "from": "A1.2",
+    "to": "A2",
+    "hits": 1
+  },
+  "first_failure": {
+    "phase": "step_assertion",
+    "input_index": 8,
+    "input_ref": "A4",
+    "last_passed_ref": "A3",
+    "module": "dispatch"
+  },
+  "report": {
+    "identity": {
+      "job_id": "j1",
+      "batch": "B",
+      "task_id": "T2",
+      "input_attempt": "T2/g1",
+      "selected_attempt": null,
+      "trial_id": null
+    },
+    "values": [
+      {
+        "path": "/dispatch/1/refs/0",
+        "basis": "/assertions/8/dispatch/1/refs/0",
+        "expected": "A1.2",
+        "actual": "A2"
+      }
+    ],
+    "set_diffs": {},
+    "counts": {
+      "before": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]},
+      "expected_after": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]},
+      "actual_after": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]}
+    },
+    "evidence": [
+      {
+        "role": "first_handoff_evidence",
+        "pointer": "/inputs/1",
+        "ref": "A1.2",
+        "fields": {
+          "/source": "cpu0",
+          "/event_id": "A1.2",
+          "/kind": "Accepted",
+          "/occurred_ms": 21,
+          "/deliver_ms": 21,
+          "/body/attempt": "T2/g1",
+          "/body/batch": "B",
+          "/body/reservation": "R/T2/g1"
+        }
+      },
+      {
+        "role": "prior_duplicate",
+        "pointer": "/inputs/6",
+        "ref": "A2",
+        "fields": {
+          "/source": "cpu0",
+          "/event_id": "A2",
+          "/kind": "HandoffReport",
+          "/occurred_ms": 11,
+          "/deliver_ms": 32,
+          "/body/batch": "B",
+          "/body/command": "cmd/B",
+          "/body/handed": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"]
+        }
+      },
+      {
+        "role": "trigger",
+        "pointer": "/inputs/8",
+        "ref": "A4",
+        "fields": {
+          "/source": "cpu0",
+          "/event_id": "A4",
+          "/kind": "HandoffReport",
+          "/occurred_ms": 11,
+          "/deliver_ms": 34,
+          "/body/batch": "B",
+          "/body/command": "cmd/B",
+          "/body/handed": ["T1/g1", "T2/g1", "T3/g1", "T4/g1", "T5/g1", "T6/g1", "T7/g1", "T8/g1"]
+        }
+      }
+    ]
+  }
+}

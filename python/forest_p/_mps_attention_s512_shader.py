@@ -32,14 +32,14 @@ kernel void forward_shared_512(device float* packed, device float* prob,
         float maximum = -INFINITY;
         for (uint key = lane; key <= row; key += 32)
             maximum = max(maximum, scratch[local_at + key]);
-        maximum = simd_max(maximum);
+        maximum = softmax_center(simd_max(maximum));
         float sum = 0.0f;
         for (uint key = lane; key <= row; key += 32) {
             float value = precise::exp(scratch[local_at + key] - maximum);
             scratch[local_at + key] = value;
             sum += value;
         }
-        float inverse_sum = 1.0f / simd_sum(sum);
+        float inverse_sum = softmax_reciprocal(simd_sum(sum));
         for (uint key = lane; key < uint(prefix); key += 32) {
             float value = key <= row ? scratch[local_at + key] * inverse_sum : 0.0f;
             scratch[local_at + key] = value;
@@ -94,21 +94,21 @@ kernel void score_normalize_512(device float* packed, device float* dout,
             uint product_end = (row / 32 + 1) * 32;
             for (uint key = lane; key < product_end; key += 32) {
                 output[global_offset + key] = key <= row
-                    ? (scores[local_offset + key] - row_dot) * prob[global_offset + key] * 0.125f
+                    ? (scores[local_offset + key] - row_dot) * prob[global_offset + key]
                     : 0.0f;
             }
         } else {
             float row_max = -INFINITY;
             for (uint key = lane; key <= row; key += 32)
                 row_max = max(row_max, scores[local_offset + key]);
-            row_max = simd_max(row_max);
+            row_max = softmax_center(simd_max(row_max));
             float sum = 0.0f;
             for (uint key = lane; key <= row; key += 32) {
                 float value = precise::exp(scores[local_offset + key] - row_max);
                 scores[local_offset + key] = value;
                 sum += value;
             }
-            float inverse_sum = 1.0f / simd_sum(sum);
+            float inverse_sum = softmax_reciprocal(simd_sum(sum));
             for (uint key = lane; key < S; key += 32) {
                 output[global_offset + key] = key <= row
                     ? scores[local_offset + key] * inverse_sum : 0.0f;

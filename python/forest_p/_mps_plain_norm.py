@@ -49,15 +49,13 @@ def _aligned(x, weight):
 
 
 def supports(x, weight, eps, *, check_alignment=True):
-    # Subnormal or zero epsilon can overflow the inverse for tiny input rows.
-    # Preserve native RMSNorm's treatment of the resulting backward products.
     if (x.device.type != "mps" or weight.device != x.device
             or x.layout != torch.strided or weight.layout != torch.strided
             or x.dtype != torch.float32 or weight.dtype != torch.float32 or x.ndim < 1
             or x.shape[-1] != 256 or weight.shape != (256,) or not x.is_contiguous()
             or not weight.is_contiguous()
             or (check_alignment and not torch.compiler.is_compiling() and not _aligned(x, weight))
-            or eps is None or not 1.1754943508222875e-38 <= eps <= 3.4028234663852886e38):
+            or eps is None or not _mps._MIN_EPS_FOR_FP32_GRAD <= eps <= 3.4028234663852886e38):
         return False
     rows = x.numel() // 256
     return 256 <= rows <= 2048 and rows % 256 == 0 and _available()
@@ -109,8 +107,10 @@ def _backward(ctx, dy, _grad_inv):
         dx = (direct - normalized * (direct * normalized).mean(-1, keepdim=True)) * rstd
         dw = (dy * normalized).reshape(-1, 256).sum(0)
     else:
+        # Saved-tensor hooks can restore the same values with different strides.
         dx, dw = torch.ops.forest_p.mps_residual_rms_norm_backward.default(
-            dy.resolve_neg(), None, x.resolve_neg(), weight.resolve_neg(), inv)
+            dy.resolve_neg(), None, x.resolve_neg().contiguous(),
+            weight.resolve_neg().contiguous(), inv.resolve_neg().contiguous())
     return dx, dw, None
 
 

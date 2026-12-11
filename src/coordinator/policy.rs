@@ -88,7 +88,10 @@ pub struct DispatchObservation {
     pub response_revision: u64,
     pub phase: PolicyPhase,
 }
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 pub(super) mod control {
     use super::*;
     use crate::BlockDevice;
@@ -288,13 +291,62 @@ pub(super) mod control {
             matches!(self.phase, PolicyPhase::Dynamic | PolicyPhase::Conservative)
         }
     }
+    #[test]
+    fn switchback_preserves_carryover_and_recovers() {
+        let mut h = Health::default();
+        let ms = Duration::from_millis;
+        for i in 0..8 {
+            h.completion(
+                ms(i),
+                1,
+                (i as usize, 1),
+                BlockDevice::Cpu,
+                8,
+                ms(1 + i % 2 * 4),
+            );
+        }
+        assert_eq!(
+            h.suspect(ms(8), 1, 2, || [(9, 1)].into()).unwrap().phase,
+            PolicyPhase::Washout
+        );
+        assert!(!h.probes());
+        h.include_carryover((9, 1));
+        assert!(
+            h.completion(ms(9), 1, (10, 1), BlockDevice::Cpu, 8, ms(2))
+                .is_none()
+        );
+        assert_eq!(
+            h.completion(ms(10), 1, (9, 1), BlockDevice::Cpu, 8, ms(2))
+                .unwrap()
+                .phase,
+            PolicyPhase::Control
+        );
+        for i in 0..8 {
+            h.completion(
+                ms(11 + i),
+                1,
+                (i as usize + 20, 1),
+                BlockDevice::Cpu,
+                8,
+                ms(2),
+            );
+        }
+        assert_eq!(h.phase, PolicyPhase::Conservative);
+        assert_eq!(h.inspect(ms(300), 1).unwrap().phase, PolicyPhase::Dynamic);
+    }
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 pub(super) fn usable_cpu_slots(total: usize, free: usize, owned: usize) -> usize {
     free.saturating_add(owned).clamp(1, total)
 }
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 pub(super) struct Forecast {
     /// Includes this job's outstanding grants and the still-ready suffix, on a single snapshot.
     pub blocks: [usize; 2],
@@ -302,7 +354,10 @@ pub(super) struct Forecast {
     pub services: [Option<Duration>; 2],
     pub initial_wait: [Duration; 2],
 }
-#[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+#[cfg(any(
+    test,
+    all(target_os = "macos", target_arch = "aarch64", feature = "metal")
+))]
 impl Forecast {
     pub fn compare(
         &self,
@@ -334,5 +389,39 @@ impl Forecast {
                 finish(alternative)
             });
         FinishEstimate::from_plans(original, alternative, known_response)
+    }
+}
+#[cfg(test)]
+mod forecast_tests {
+    use super::*;
+    #[test]
+    fn same_snapshot_accounts_for_the_last_required_output() {
+        let ms = Duration::from_millis;
+        assert_eq!(usable_cpu_slots(10, 1, 0), 1);
+        let mut f = Forecast {
+            blocks: [10, 2],
+            slots: [1, 1],
+            services: [Some(ms(10)), Some(ms(2))],
+            initial_wait: [ms(5), ms(0)],
+        };
+        let fast = f.compare(ms(30), 0, 2, true);
+        assert_eq!(
+            (fast.original, fast.alternative),
+            (Some(ms(135)), Some(ms(115)))
+        );
+        f.blocks = [2, 10];
+        assert!(f.compare(ms(30), 0, 2, true).saved_ns.unwrap() <= 5_000_000);
+        f.blocks = [10, 0];
+        f.services[1] = None;
+        let cold = f.compare(ms(30), 0, 2, false);
+        assert_eq!(cold.missing, Some("alternative_unknown"));
+        assert_eq!(cold.saved_ns, None);
+        f.blocks = [2, 1];
+        f.services = [None, Some(ms(2))];
+        assert_eq!(
+            f.compare(ms(30), 0, 2, false).missing,
+            Some("baseline_unknown")
+        );
+        assert_eq!(f.compare(ms(30), 0, 1, false).missing, Some("both_unknown"));
     }
 }

@@ -14,6 +14,9 @@ from ._residual_rms_autograd import fake_gradients, register_residual_rms_norm
 _TYPES = {torch.float32: "float", torch.bfloat16: "bfloat"}
 _PAIRS = ((torch.float32, torch.float32), (torch.bfloat16, torch.float32),
           (torch.bfloat16, torch.bfloat16))
+# PyTorch's FP32 rsqrt backward cubes the inverse RMS. This epsilon floor
+# keeps that cube at or below 2**126 even for a zero row.
+_MIN_EPS_FOR_FP32_GRAD = 2.0 ** -84
 
 
 @cache
@@ -25,7 +28,7 @@ def _library(dtype, weight_dtype):
             if kernel.thread_execution_width != 32:
                 return None, "The Metal row reduction requires a 32-lane SIMD group."
         return lib, None
-    except (RuntimeError, AttributeError, TypeError) as error:
+    except (RuntimeError, SyntaxError, AttributeError, TypeError) as error:
         return None, str(error)
 
 
@@ -88,7 +91,7 @@ def mps_supports(x, residual, weight, eps):
     return (_valid_base(x, weight) and x.device == residual.device
             and x.shape == residual.shape and x.dtype == residual.dtype
             and residual.layout == torch.strided and residual.is_contiguous()
-            and math.isfinite(eps) and eps >= 0)
+            and _MIN_EPS_FOR_FP32_GRAD <= eps < math.inf)
 
 
 def _forward(x, residual, weight, eps):

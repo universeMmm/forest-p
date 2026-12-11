@@ -4,6 +4,8 @@ from contextvars import ContextVar
 import os
 from threading import Lock
 
+from torch.nn import functional as F
+
 from ._mps_bf16_ffn_shader import render
 from ._mps_ffn_geometry import HIDDEN, PRODUCTS, SHAPE, launch_product
 from ._mps_mlp_shader import HEADER
@@ -60,7 +62,7 @@ def _metal_backward(library, dy, x, z, h, u, d):
     dd = torch.empty_like(d, dtype=torch.float32)
     launch_product(library, "gate", dy, d, gradient, z)
     launch_product(library, "input_grad", gradient, u, dx)
-    launch_product(library, "up_grad", gradient, x.resolve_neg(), du)
+    launch_product(library, "up_grad", gradient, x, du)
     launch_product(library, "down_grad", dy, h, dd)
     return dx, du, dd
 
@@ -94,7 +96,8 @@ def _register(library, native_forward, native_backward):
 
     def backward(dy, x, z, h, u, d, token):
         branch = _read_route(token)
-        dy = dy.resolve_neg().contiguous()
+        # Saved-tensor hooks can restore equivalent values with a different layout.
+        dy, x, z, h, u, d = (t.resolve_neg().contiguous() for t in (dy, x, z, h, u, d))
         if branch == METAL:
             return _metal_backward(library, dy, x, z, h, u, d)
         return native_backward(*(t.detach() for t in (dy, x, z, h, u, d)))
@@ -116,12 +119,26 @@ def _register(library, native_forward, native_backward):
     def setup(ctx, inputs, output):
         ctx.set_materialize_grads(False)
         ctx.mark_non_differentiable(*output[1:])
-        ctx.save_for_backward(inputs[0], *output[1:])
+        ctx.save_for_backward(*inputs[:3], *output[1:])
 
     def differentiate(ctx, dy, *_):
         if dy is None:
             return None, None, None, None
-        grads = torch.ops.forest_p.mps_bf16_ffn_route_backward.default(dy, *ctx.saved_tensors)
+        x, up, down, *auxiliary = ctx.saved_tensors
+        if torch.is_grad_enabled():
+            # Distinct views keep these derivatives local even when the caller
+            # computes the activation from one of the weights.
+            inputs = tuple(t.view_as(t) for t in (x, up, down))
+            needs_grad = ctx.needs_input_grad[:3]
+            active = [t for t, need in zip(inputs, needs_grad) if need]
+            with torch.autocast("mps", enabled=False):
+                activation, up_weight, down_weight = inputs
+                z = F.linear(activation, up_weight.to(torch.bfloat16))
+                out = F.linear(F.gelu(z), down_weight.to(torch.bfloat16))
+                computed = iter(torch.autograd.grad(out, active, dy, create_graph=True))
+            grads = tuple(next(computed) if need else None for need in needs_grad)
+        else:
+            grads = torch.ops.forest_p.mps_bf16_ffn_route_backward.default(dy, x, *auxiliary)
         return (*grads, None)
 
     torch.library.register_autograd("forest_p::mps_bf16_ffn_route", differentiate, setup_context=setup, lib=ops)

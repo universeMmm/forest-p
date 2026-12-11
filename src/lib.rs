@@ -4,6 +4,12 @@
 //! Submit and wait inside a Tokio runtime. The registry retains completed jobs
 //! until explicit release or drop of their scope so that retries can recover their result.
 
+#[cfg(all(test, feature = "metal", target_os = "macos", target_arch = "aarch64"))]
+extern crate self as forest_p;
+#[cfg(all(test, feature = "metal", target_os = "macos", target_arch = "aarch64"))]
+#[path = "../tests/support/schedule.rs"]
+mod schedule_output;
+
 mod auth;
 mod coordinator;
 mod executor;

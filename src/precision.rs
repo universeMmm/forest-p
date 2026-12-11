@@ -250,3 +250,6 @@ impl DotCheck {
         Ok((result, audit))
     }
 }
+
+#[cfg(test)]
+mod tests;

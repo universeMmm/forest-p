@@ -35,6 +35,8 @@ pub(crate) struct MetalExecutor {
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
     pub(crate) demand: crate::coordinator::adaptive::Demand,
     pub name: String,
+    #[cfg(test)]
+    pub cancel_next_map: std::sync::atomic::AtomicBool,
 }
 
 impl MetalExecutor {
@@ -181,6 +183,8 @@ impl MetalExecutor {
             #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
             demand: Default::default(),
             name: info.name,
+            #[cfg(test)]
+            cancel_next_map: Default::default(),
         })
     }
 
@@ -708,7 +712,12 @@ impl MetalExecutor {
             if !remainder.is_empty() || words.len() != output_len {
                 return Err("readback length differs from the granted row block".into());
             }
-            Ok(words.iter().copied().map(i32::from_le_bytes).collect())
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(output_len)
+                .map_err(|error| error.to_string())?;
+            values.extend(words.iter().copied().map(i32::from_le_bytes));
+            Ok(values)
         })?;
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         let read_ns = trace.map(|_| crate::timing::now_ns());
@@ -765,6 +774,13 @@ impl MetalExecutor {
         slice.map_async(wgpu::MapMode::Read, move |status| {
             let _ = notify.send(status);
         });
+        #[cfg(test)]
+        if self
+            .cancel_next_map
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            readback.unmap();
+        }
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(index),
@@ -791,6 +807,17 @@ impl MetalExecutor {
         value
     }
 
+    #[cfg(test)]
+    pub fn destroy_for_test(&self) {
+        self.device.destroy();
+    }
+}
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+impl MetalExecutor {
+    pub(crate) fn omit_counters_for_probe(&mut self) {
+        self.counters = None;
+    }
 }
 
 struct PassProbe {

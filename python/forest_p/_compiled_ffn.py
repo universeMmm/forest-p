@@ -11,10 +11,14 @@ from torch.nn.modules import module as torch_module
 from . import _orchestration as policy
 from ._mps_bf16_ffn import HIDDEN, METAL, NATIVE, SHAPE, _receipt, available
 from ._optional import require_torch
+from ._torch_ops import _uses_autograd_transforms
 
 
 torch = require_torch()
 FFN = "gelu_mlp"
+_INITIAL_CAPTURE_RETRY_UPDATES = 2
+_MAX_CAPTURE_RETRY_UPDATES = 32
+_CAPTURE_RETRY_SECONDS = 1.0
 
 
 def _has_hooks(module):
@@ -96,6 +100,13 @@ class _Pending:
     updating: bool = False
 
 
+@dataclass(frozen=True)
+class _CaptureRetry:
+    delay: int
+    after_update: int
+    after_time: float
+
+
 def _describe(value):
     if isinstance(value, torch.Tensor):
         shape = () if value.is_nested else tuple(value.shape)
@@ -124,6 +135,8 @@ class CompiledTraining:
         self._last_key = None
         self._optimizer_closure = False
         self._workloads = {}
+        self._completed_updates = 0
+        self._capture_retries = {}
         self._hooks = []
         self._hook_cleanup = None
         self._tokens = ()
@@ -176,20 +189,28 @@ class CompiledTraining:
             self._hook_cleanup()
         self._hooks.clear()
         self._pending = None
+        self._capture_retries.clear()
         self._tokens = ()
 
     def __call__(self, *args, **kwargs):
-        if (not self._tokens or not self.model.training or not torch.is_grad_enabled()
+        transforming = bool(self._tokens) and _uses_autograd_transforms()
+        if (transforming or not self._tokens or not self.model.training or not torch.is_grad_enabled()
                 or self._optimizer_closure or not torch.is_autocast_enabled("mps")
                 or torch.get_autocast_dtype("mps") != torch.bfloat16):
             if self._pending is not None and self._pending.started is not None:
                 self._pending.invalid = True
+            if transforming:
+                # Native eager execution preserves dual tensors and torch.func rules.
+                return self.model(*args, **kwargs)
             return self._plain(*args, **kwargs)
         key = (_describe(args), _describe(kwargs))
+        retry = self._capture_retries.get(key)
+        defer_capture = (retry is not None and self._completed_updates < retry.after_update
+                         and perf_counter() < retry.after_time)
         visit = self._pending
         if visit is None or visit.updating:
             state = self._workloads.setdefault(key, policy._Workload())
-            trial = state.next_trial() if state.steps >= 2 else None
+            trial = state.next_trial() if retry is None and state.steps >= 2 else None
             route = NATIVE if FFN in policy._native_choices(state.selected, trial) else METAL
             started = None
             if trial is not None and trial.timed:
@@ -198,18 +219,38 @@ class CompiledTraining:
             visit = self._pending = _Pending(key, state, trial, route, started)
         elif visit.key != key:
             visit.invalid = True
+        if defer_capture:
+            visit.invalid = True
+            return self._plain(*args, **kwargs)
         receipts = []
         context = _receipt.set(receipts)
         try:
             value = self._bound(self._tokens[visit.route], *args, **kwargs)
-        except BaseException:
-            self._pending = None
-            raise
+        except BaseException as error:
+            if (receipts or not isinstance(error, torch._dynamo.exc.Unsupported)
+                    or not error.real_stack):
+                self._pending = None
+                raise
+            # A graph break during capture can run through the ordinary compiler.
+            # Discard timing for the entire update if any forward used this path.
+            visit.invalid = True
+            failed_workload = self._workloads.get(key)
+            if failed_workload is not None:
+                # A recovered graph can have different costs for the same input signature.
+                failed_workload.trial = None
+            delay = (_INITIAL_CAPTURE_RETRY_UPDATES if retry is None
+                     else min(2 * retry.delay, _MAX_CAPTURE_RETRY_UPDATES))
+            self._capture_retries[key] = _CaptureRetry(
+                delay, self._completed_updates + delay, perf_counter() + _CAPTURE_RETRY_SECONDS)
+        else:
+            if retry is not None:
+                self._capture_retries.pop(key, None)
+            visit.calls += len(receipts)
+            visit.invalid |= any(route != visit.route for route in receipts)
+            return value
         finally:
             _receipt.reset(context)
-        visit.calls += len(receipts)
-        visit.invalid |= any(route != visit.route for route in receipts)
-        return value
+        return self._plain(*args, **kwargs)
 
     def _before_update(self, optimizer, args, kwargs):
         self._optimizer_closure = (kwargs.get("closure") is not None or (len(args) > 1 and callable(args[1])))
@@ -219,6 +260,7 @@ class CompiledTraining:
 
     def _after_update(self, optimizer, args, kwargs):
         self._optimizer_closure = False
+        self._completed_updates += 1
         visit, self._pending = self._pending, None
         if visit is None or visit.invalid or not visit.updating or not visit.calls:
             self._last_key = None

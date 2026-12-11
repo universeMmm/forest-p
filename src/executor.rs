@@ -95,17 +95,36 @@ impl Routes {
 fn multiply_rows(spec: &JobSpec, grant: &Grant, values: &mut [i32]) {
     let k = spec.a.shape().1;
     let n = spec.b.shape().1;
-    for (row, out) in grant.block.rows.clone().zip(values.chunks_exact_mut(n)) {
-        let a = &spec.a.values()[row * k..(row + 1) * k];
-        for (factor, b) in a.iter().zip(spec.b.values().chunks_exact(n)) {
-            for (value, coefficient) in out.iter_mut().zip(b) {
-                *value += factor * coefficient;
+    let rows = &grant.block.rows;
+    let mut a_pairs = spec.a.values()[rows.start * k..rows.end * k].chunks_exact(2 * k);
+    let mut output_pairs = values.chunks_exact_mut(2 * n);
+    let b_rows = spec.b.values().chunks_exact(n);
+
+    // Use each right-hand coefficient for two output rows in the same pass.
+    for (a, output) in a_pairs.by_ref().zip(output_pairs.by_ref()) {
+        let (first_a, second_a) = a.split_at(k);
+        let (first_out, second_out) = output.split_at_mut(n);
+        let factors = first_a.iter().zip(second_a);
+        for ((&first_factor, &second_factor), b) in factors.zip(b_rows.clone()) {
+            let outputs = first_out.iter_mut().zip(second_out.iter_mut());
+            for ((first, second), &coefficient) in outputs.zip(b) {
+                *first += first_factor * coefficient;
+                *second += second_factor * coefficient;
             }
+        }
+    }
+
+    let remaining_output = output_pairs.into_remainder();
+    for (&factor, b) in a_pairs.remainder().iter().zip(b_rows) {
+        for (value, &coefficient) in remaining_output.iter_mut().zip(b) {
+            *value += factor * coefficient;
         }
     }
 }
 
 pub(crate) struct CpuExecutor {
+    #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    pub(crate) start_delay: std::sync::Mutex<Option<(usize, std::time::Duration)>>,
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
     pub(crate) demand: crate::coordinator::adaptive::Demand,
     pool: ThreadPool,
@@ -125,6 +144,8 @@ impl CpuExecutor {
         Ok(Self {
             #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
             demand: Default::default(),
+            #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+            start_delay: Default::default(),
             pool,
             slots: Arc::new(Semaphore::new(workers)),
         })
@@ -230,12 +251,26 @@ impl CpuExecutor {
         if let Some(t) = &grant.ticket {
             t.accept();
         }
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        let delay = self
+            .start_delay
+            .lock()
+            .unwrap()
+            .filter(|(id, _)| *id == grant.task);
         self.pool.spawn(move || {
+            #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+            if let Some((_, d)) = delay {
+                std::thread::sleep(d);
+            }
             let result = catch_unwind(AssertUnwindSafe(|| {
                 #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
                 let service = trace.as_ref().map(|_| crate::timing::now_ns());
                 let service_start = std::time::Instant::now();
-                let mut values = vec![0; grant.block.output_len];
+                let mut values = Vec::new();
+                values
+                    .try_reserve_exact(grant.block.output_len)
+                    .map_err(|_| JobError::Allocation)?;
+                values.resize(grant.block.output_len, 0);
                 #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
                 let start = trace.as_ref().map(|_| crate::timing::CpuStart::now());
                 let compute_start = std::time::Instant::now();
@@ -267,9 +302,9 @@ impl CpuExecutor {
                         },
                     );
                 }
-                report
+                Ok(report)
             }))
-            .map_err(|_| JobError::Stopped);
+            .unwrap_or(Err(JobError::Stopped));
             // Physical CPU capacity is independent of result verification and commit.
             if let Some(t) = &grant.ticket {
                 t.terminal(result.is_ok());
@@ -285,5 +320,12 @@ impl CpuExecutor {
             }));
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+impl CpuExecutor {
+    pub(crate) async fn reserve_test_slot(&self) -> tokio::sync::OwnedSemaphorePermit {
+        self.slots.clone().acquire_owned().await.unwrap()
     }
 }

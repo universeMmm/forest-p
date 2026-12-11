@@ -170,7 +170,37 @@ static void split_word_delta(const uint8_t *before, const uint8_t *current,
 
 static void merge_word_delta(const uint8_t *before, const uint8_t *planes,
                              uint8_t *FP_RESTRICT current, size_t words) {
-    for (size_t index = 0; index < words; ++index) {
+    size_t index = 0;
+#if defined(FP_NEON) && !defined(__AARCH64EB__)
+    const uint32x4_t one = vdupq_n_u32(1);
+    const uint32x4_t zero = vdupq_n_u32(0);
+    for (; words - index >= 16; index += 16) {
+        const uint8x16_t byte0 = vld1q_u8(planes + index);
+        const uint8x16_t byte1 = vld1q_u8(planes + words + index);
+        const uint8x16_t byte2 = vld1q_u8(planes + 2 * words + index);
+        const uint8x16_t byte3 = vld1q_u8(planes + 3 * words + index);
+
+        // Reassemble the byte planes as sixteen little-endian ZigZag words.
+        const uint16x8_t lo_first = vreinterpretq_u16_u8(vzip1q_u8(byte0, byte1));
+        const uint16x8_t lo_last = vreinterpretq_u16_u8(vzip2q_u8(byte0, byte1));
+        const uint16x8_t hi_first = vreinterpretq_u16_u8(vzip1q_u8(byte2, byte3));
+        const uint16x8_t hi_last = vreinterpretq_u16_u8(vzip2q_u8(byte2, byte3));
+        const uint32x4_t zigzag[4] = {
+            vreinterpretq_u32_u16(vzip1q_u16(lo_first, hi_first)),
+            vreinterpretq_u32_u16(vzip2q_u16(lo_first, hi_first)),
+            vreinterpretq_u32_u16(vzip1q_u16(lo_last, hi_last)),
+            vreinterpretq_u32_u16(vzip2q_u16(lo_last, hi_last)),
+        };
+        for (size_t vector = 0; vector < 4; ++vector) {
+            const size_t offset = 4 * index + 16 * vector;
+            const uint32x4_t sign = vsubq_u32(zero, vandq_u32(zigzag[vector], one));
+            const uint32x4_t delta = veorq_u32(vshrq_n_u32(zigzag[vector], 1), sign);
+            const uint32x4_t previous = vreinterpretq_u32_u8(vld1q_u8(before + offset));
+            vst1q_u8(current + offset, vreinterpretq_u8_u32(vaddq_u32(previous, delta)));
+        }
+    }
+#endif
+    for (; index < words; ++index) {
         const uint32_t zigzag = (uint32_t)planes[index] | ((uint32_t)planes[words + index] << 8) |
             ((uint32_t)planes[2 * words + index] << 16) | ((uint32_t)planes[3 * words + index] << 24);
         const uint32_t delta = (zigzag >> 1) ^ (0u - (zigzag & 1u));

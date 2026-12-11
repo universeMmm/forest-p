@@ -17,6 +17,8 @@ from urllib.request import urlopen
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from benchmarks.report import write_json_atomic
+
 
 REVISION = "370cbcd448eb7daf32f21a6be560b70e0b33c4e3"
 CORPUS_URL = f"https://raw.githubusercontent.com/karpathy/char-rnn/{REVISION}/data/tinyshakespeare/input.txt"
@@ -188,7 +190,7 @@ def worker(args):
                   adamw_groups=[dict(fused=bool(group.get("fused")), foreach=group.get("foreach"))
                                 for group in session.optimizer.param_groups],
                   metadata=metadata(device), competitor_configuration=session.competitor_info)
-    args.result.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(args.result, result, trailing_newline=True, indent=2)
 
 
 def run_worker(args, name, engine, seed, enabled, *, probe=False, competitor=None):
@@ -219,7 +221,19 @@ def run_worker(args, name, engine, seed, enabled, *, probe=False, competitor=Non
                 tail = log.read().decode(errors="replace").strip().splitlines()
             detail = tail[-1][:500] if tail else "no worker output"
             raise RuntimeError(f"{name} exited {process.returncode}: {detail} (see {log_path.name})")
-    return json.loads(result.read_text(encoding="utf-8"))
+    try:
+        record = json.loads(result.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Could not read training result {result}: {exc}") from exc
+    if not isinstance(record, dict):
+        raise RuntimeError(f"Training result {result} must be a JSON object")
+    if not isinstance(record.get("model_source_sha256"), str):
+        raise RuntimeError(f"Training result {result} requires a model_source_sha256 string")
+    if not probe:
+        throughput = record.get("steady_tokens_s")
+        if type(throughput) not in (int, float) or not 0 < throughput <= sys.float_info.max:
+            raise RuntimeError(f"Training result {result} requires a positive, finite steady_tokens_s")
+    return record
 
 
 def compare(args):
@@ -251,7 +265,7 @@ def compare(args):
                     quick=args.quick, latency_steps=latency_steps, target=config.target, budget_steps=budget,
                     max_steps=budget if args.quick else config.quality_cap or budget, pairs=args.pairs,
                     cache="new compiler caches per process", metadata=metadata(device))
-    (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(args.output / "manifest.json", manifest, trailing_newline=True, indent=2)
     failures = {}
     groups = {(engine, arm): {} for engine in engines for arm in arms}
 
@@ -267,7 +281,7 @@ def compare(args):
             result = run_worker(args, name, engine, seed, arm == "on", probe=probe,
                                 competitor=arm if arm not in ("off", "on") else None)
             if result["model_source_sha256"] != manifest["model_source_sha256"]:
-                raise RuntimeError("Model or sampling code changed during the comparison")
+                raise RuntimeError(f"Model or sampling code changed during the comparison ({name}.json)")
             if not probe:
                 groups[engine, arm][seed] = result
         except RuntimeError as exc:
@@ -300,14 +314,14 @@ def compare(args):
     summary = summarize(complete) if complete else dict(absolute={}, paired={}, versus_fastest_observed_native=None)
     summary.update(workload=config.name, device=device.type, quick=args.quick, cpu_native_control=device.type == "cpu",
                    incomplete_modes=failures, competitors=vendor_results)
-    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(args.output / "summary.json", summary, trailing_newline=True, indent=2)
     table = markdown(summary)
     if failures:
         table += "\n" + "\n".join(f"- {key} 未完成。{error}" for key, error in failures.items()) + "\n"
     (args.output / "summary.md").write_text(table, encoding="utf-8")
     print(table)
     if failures:
-        (args.output / "failures.json").write_text(json.dumps(failures, indent=2) + "\n", encoding="utf-8")
+        write_json_atomic(args.output / "failures.json", failures, trailing_newline=True, indent=2)
         raise RuntimeError(f"Incomplete {device.type} comparison; see {args.output / 'failures.json'}")
 
 

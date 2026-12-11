@@ -153,12 +153,16 @@ def _setup(ctx, inputs, output):
 def _differentiate(ctx, dout, *_):
     if dout is None:
         return None, None, None
-    x, up, down, *saved = ctx.saved_tensors
+    tensors = ctx.saved_tensors
     if torch.is_grad_enabled():
+        # Differentiate the three local operands before following caller dependencies.
+        x, up, down = (t.view_as(t) for t in tensors[:3])
         with torch.autocast("mps", enabled=False):
             out = F.linear(F.gelu(F.linear(x, up)), down)
             return torch.autograd.grad(out, (x, up, down), dout, create_graph=True)
-    return torch.ops.forest_ffn_half.backward.default(dout, *saved)
+    # Saved-tensor hooks can restore strided views of the packed operands.
+    operands = tuple(t.resolve_neg().contiguous() for t in tensors[3:])
+    return torch.ops.forest_ffn_half.backward.default(dout, *operands)
 
 
 torch.library.register_autograd("forest_ffn_half::forward", _differentiate, setup_context=_setup)

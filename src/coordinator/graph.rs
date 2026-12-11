@@ -135,7 +135,7 @@ impl GraphSpec {
                     hash.update([0]);
                     number(&mut hash, m.shape().0);
                     number(&mut hash, m.shape().1);
-                    hash.update(auth::words(m.values()));
+                    hash.update(m.word_digest());
                 }
                 GraphValue::Vector(v) => {
                     hash.update([1]);
@@ -245,13 +245,19 @@ impl GraphSpec {
             },
         ))
     }
-    fn job(&self, i: usize, intermediates: &[Option<GraphValue>]) -> Result<AutoJob, GraphError> {
+    fn job(
+        &self,
+        i: usize,
+        edges: &Edges,
+        intermediates: &mut [Option<GraphValue>],
+        remaining_dependents: &mut [usize],
+    ) -> Result<AutoJob, GraphError> {
         let node = &self.nodes[i];
         let resolve = |port| match port {
             Operand::Input(i) => Some(&self.inputs[i]),
             Operand::Node(i) => intermediates[i].as_ref(),
         };
-        match (node.op, node.operands.map(resolve)) {
+        let job = match (node.op, node.operands.map(resolve)) {
             (GraphOp::Matmul, [Some(GraphValue::Matrix(a)), Some(GraphValue::Matrix(b))]) => {
                 Ok(AutoJob::matmul(&node.job_id, a.clone(), b.clone()))
             }
@@ -265,14 +271,24 @@ impl GraphSpec {
                 Ok(AutoJob::vector(&node.job_id, op, a.clone(), b.clone(), p))
             }
             _ => Err(GraphError::Inputs(i)),
+        }?;
+        // The job now owns its operands. Each edge counts once, including repeated operands.
+        for parent in edges.neighbors_directed(i, Incoming) {
+            remaining_dependents[parent] -= 1;
+            if remaining_dependents[parent] == 0 {
+                intermediates[parent] = None;
+            }
         }
+        Ok(job)
     }
 }
 
 impl Coordinator {
+    /// End the idempotent retry period for exactly this completed or stopped graph.
     pub fn release_graph(&self, handle: &GraphHandle) -> bool {
         let mut jobs = self.graphs.lock().unwrap();
-        if handle.rx.borrow().is_some()
+        let terminal = handle.rx.borrow().is_some() || handle.rx.has_changed().is_err();
+        if terminal
             && jobs
                 .get(handle.id.as_ref())
                 .is_some_and(|(_, h)| h.rx.same_channel(&handle.rx))
@@ -325,11 +341,16 @@ impl Coordinator {
         let mut deps: Vec<_> = (0..n)
             .map(|i| edges.neighbors_directed(i, Incoming).count())
             .collect();
+        let mut remaining_dependents: Vec<_> = (0..n).map(|i| edges.neighbors(i).count()).collect();
+        let mut requested = vec![false; n];
+        for &i in &graph.outputs {
+            requested[i] = true;
+        }
         let mut ready: VecDeque<_> = edges.nodes().filter(|&i| deps[i] == 0).collect();
         let mut running = JoinSet::new();
         let mut intermediates = vec![None; n];
         let mut results = vec![None; n];
-        let mut receipts = Vec::with_capacity(n);
+        let mut receipts = Vec::with_capacity(required_count);
         let limit = self.runtime.config.workers.saturating_add(1);
         while receipts.len() < required_count {
             while running.len() < limit
@@ -341,9 +362,10 @@ impl Coordinator {
                     node: i,
                     graph: graph_clock.clone(),
                 });
-                let job = graph.job(i, &intermediates)?;
+                let job = graph.job(i, &edges, &mut intermediates, &mut remaining_dependents)?;
                 let ready_at = start.elapsed();
-                let need_value = edges.neighbors(i).next().is_some();
+                let need_value = remaining_dependents[i] != 0;
+                let keep_result = requested[i];
                 running.spawn(async move {
                     let h = c
                         .submit_auto(job)
@@ -378,6 +400,9 @@ impl Coordinator {
                         submitted: ready_at,
                         finished,
                     };
+                    // Node IDs are unique in this private scope. The graph owns any result it uses.
+                    c.release_completed(&h);
+                    drop(h);
                     let derived = match &value {
                         ComputeResult::Matrix(m) if need_value => {
                             Some(GraphValue::Matrix(m.matrix.clone()))
@@ -397,7 +422,7 @@ impl Coordinator {
                         }
                         _ => None,
                     };
-                    Ok::<_, GraphError>((i, value, derived, receipt))
+                    Ok::<_, GraphError>((i, keep_result.then_some(value), derived, receipt))
                 });
             }
             let (i, value, derived, receipt) = running
@@ -406,7 +431,7 @@ impl Coordinator {
                 .ok_or(GraphError::Stopped)?
                 .map_err(|_| GraphError::Stopped)??;
             intermediates[i] = derived;
-            results[i] = Some(value);
+            results[i] = value;
             receipts.push(receipt);
             for j in edges.neighbors(i) {
                 deps[j] -= 1;
@@ -422,5 +447,55 @@ impl Coordinator {
             .map(|&i| results[i].clone().ok_or(GraphError::Stopped))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Arc::new(GraphResult { outputs, receipts }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intermediates_live_until_the_last_dependent_takes_its_operands() {
+        use Operand::{Input, Node};
+        let graph = GraphSpec {
+            id: "fan-out".into(),
+            inputs: vec![GraphValue::Vector(Arc::from([1.]))],
+            nodes: [
+                [Input(0), Input(0)],
+                [Node(0), Node(0)],
+                [Node(0), Input(0)],
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, operands)| GraphNode {
+                job_id: format!("node-{i}"),
+                op: GraphOp::Add,
+                operands,
+            })
+            .collect(),
+            outputs: vec![1, 2],
+        };
+        let (edges, _, _) = graph.compile().unwrap();
+        let mut remaining = [2, 0, 0];
+        let value: Arc<[f32]> = Arc::from([2.]);
+        let weak = Arc::downgrade(&value);
+        let mut intermediates = [Some(GraphValue::Vector(value)), None, None];
+
+        let first = graph
+            .job(1, &edges, &mut intermediates, &mut remaining)
+            .unwrap();
+        assert_eq!(remaining[0], 1);
+        assert_eq!(weak.strong_count(), 3);
+        drop(first);
+        assert_eq!(weak.strong_count(), 1);
+
+        let last = graph
+            .job(2, &edges, &mut intermediates, &mut remaining)
+            .unwrap();
+        assert_eq!(remaining[0], 0);
+        assert!(intermediates[0].is_none());
+        assert_eq!(weak.strong_count(), 1);
+        drop(last);
+        assert!(weak.upgrade().is_none());
     }
 }

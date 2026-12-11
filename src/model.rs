@@ -1,4 +1,8 @@
-use std::{ops::Range, sync::Arc};
+use std::{
+    fmt,
+    ops::Range,
+    sync::{Arc, OnceLock},
+};
 
 use thiserror::Error;
 
@@ -7,12 +11,37 @@ pub const CPU_ROWS: &str = "cpu.rows.v1";
 pub const METAL_ROWS: &str = "metal.rows.v1";
 pub(crate) const CPU_ID: &str = "cpu0";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Matrix {
     rows: usize,
     cols: usize,
-    values: Arc<Vec<i32>>,
+    data: Arc<MatrixData>,
 }
+
+struct MatrixData {
+    values: Vec<i32>,
+    word_digest: OnceLock<crate::auth::Hash>,
+    matmul_domain: OnceLock<bool>,
+}
+
+impl fmt::Debug for Matrix {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Matrix")
+            .field("rows", &self.rows)
+            .field("cols", &self.cols)
+            .field("values", &self.values())
+            .finish()
+    }
+}
+
+impl PartialEq for Matrix {
+    fn eq(&self, other: &Self) -> bool {
+        self.shape() == other.shape()
+            && (Arc::ptr_eq(&self.data, &other.data) || self.values() == other.values())
+    }
+}
+
+impl Eq for Matrix {}
 
 impl Matrix {
     pub fn new(rows: usize, cols: usize, values: Vec<i32>) -> Result<Self, SubmitError> {
@@ -22,7 +51,11 @@ impl Matrix {
         Ok(Self {
             rows,
             cols,
-            values: Arc::new(values),
+            data: Arc::new(MatrixData {
+                values,
+                word_digest: OnceLock::new(),
+                matmul_domain: OnceLock::new(),
+            }),
         })
     }
 
@@ -31,7 +64,21 @@ impl Matrix {
     }
 
     pub fn values(&self) -> &[i32] {
-        &self.values
+        &self.data.values
+    }
+
+    pub(crate) fn matmul_words_in_domain(&self) -> bool {
+        *self
+            .data
+            .matmul_domain
+            .get_or_init(|| self.values().iter().all(|x| (-8..=8).contains(x)))
+    }
+
+    pub(crate) fn word_digest(&self) -> crate::auth::Hash {
+        *self
+            .data
+            .word_digest
+            .get_or_init(|| crate::auth::words(self.values()))
     }
 }
 
@@ -169,4 +216,34 @@ pub struct JobResult {
     pub commits: Vec<CommitRecord>,
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
     pub timeline: Option<crate::timing::Timeline>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matrix_clones_share_value_checks_without_affecting_equality() {
+        let values = vec![i32::MIN, -1, 0, i32::MAX];
+        let matrix = Matrix::new(2, 2, values.clone()).unwrap();
+        let same = Matrix::new(2, 2, values.clone()).unwrap();
+        let reshaped = Matrix::new(1, 4, values.clone()).unwrap();
+        assert!(matrix.data.word_digest.get().is_none());
+        assert!(matrix.data.matmul_domain.get().is_none());
+
+        let expected = crate::auth::words(&values);
+        assert_eq!(matrix.clone().word_digest(), expected);
+        assert_eq!(matrix.data.word_digest.get(), Some(&expected));
+        assert!(!matrix.clone().matmul_words_in_domain());
+        assert_eq!(matrix.data.matmul_domain.get(), Some(&false));
+        assert!(same.data.word_digest.get().is_none());
+        assert!(same.data.matmul_domain.get().is_none());
+        assert_eq!(matrix, same);
+        assert_ne!(matrix, reshaped);
+        assert_eq!(reshaped.word_digest(), expected);
+        let valid = Matrix::new(1, 2, vec![-8, 8]).unwrap();
+        assert!(valid.matmul_words_in_domain());
+        assert_eq!(valid.data.matmul_domain.get(), Some(&true));
+        assert!(valid.data.word_digest.get().is_none());
+    }
 }

@@ -153,12 +153,18 @@ class Corpus:
     def __init__(self, text, config=TINY):
         self.config = config
         self.alphabet = sorted(set(text))
-        ids = {char: index for index, char in enumerate(self.alphabet)}
-        encoded = torch.tensor([ids[char] for char in text], dtype=torch.long)
+        self.offsets = torch.arange(config.length + 1)
+        if text and text.isascii():
+            # Translate the bytes in bulk before widening to the model's int64 IDs.
+            table = bytes.maketrans("".join(self.alphabet).encode("ascii"), bytes(range(len(self.alphabet))))
+            packed = bytearray(text, "ascii").translate(table)
+            encoded = torch.frombuffer(packed, dtype=torch.uint8).to(dtype=torch.long, device=self.offsets.device)
+        else:
+            ids = {char: index for index, char in enumerate(self.alphabet)}
+            encoded = torch.tensor([ids[char] for char in text], dtype=torch.long)
         cut = len(encoded) * 9 // 10
         self.train = encoded[:cut]
         self.valid = encoded[cut:]
-        self.offsets = torch.arange(config.length + 1)
 
     def batch(self, generator, device):
         starts = torch.randint(len(self.train) - self.config.length, (self.config.batch,), generator=generator)
@@ -228,16 +234,19 @@ class Training:
     def validation(self):
         """Evaluate each held-out next-character target exactly once; pad only the tail."""
         self.model.eval()
-        valid = self.corpus.valid
+        valid = self.corpus.valid.to(self.device)
         count = len(valid) - 1
         batch, length = self.config.batch, self.config.length
         chunk = batch * length
         chunk_losses = []
         for begin in range(0, count, chunk):
             used = min(chunk, count - begin)
-            x = F.pad(valid[begin:begin + used], (0, chunk - used)).reshape(batch, length).to(self.device)
-            y = F.pad(valid[begin + 1:begin + 1 + used], (0, chunk - used), value=-100).to(self.device)
+            x = valid[begin:begin + used]
+            y = valid[begin + 1:begin + 1 + used]
+            if used < chunk:
+                x = F.pad(x, (0, chunk - used))
+                y = F.pad(y, (0, chunk - used), value=-100)
             with self.autocast():
-                logits = self.forward(x)
+                logits = self.forward(x.reshape(batch, length))
                 chunk_losses.append(F.cross_entropy(logits.flatten(0, 1).float(), y, reduction="sum"))
         return torch.stack(chunk_losses).cpu().double().sum().item() / count

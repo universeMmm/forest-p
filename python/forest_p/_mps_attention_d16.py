@@ -105,11 +105,8 @@ def _backward_kernel(dout, packed, prob):
     return dqkv
 
 
-def _backward(ctx, dout, prob_grad):
-    if dout is None or torch.is_grad_enabled():
-        return _attention._backward(ctx, dout, prob_grad)
-    packed, prob = ctx.saved_tensors
-    return torch.ops.forest_p.mps_packed_causal_attention_d16_backward.default(dout, packed, prob)
+def _backward(ctx, dout, _):
+    return _attention._differentiate(ctx, dout, torch.ops.forest_p.mps_packed_causal_attention_d16_backward.default)
 
 
 _OPS = torch.library.Library("forest_p", "FRAGMENT")

@@ -10,6 +10,7 @@ _SHAPE = (16, 128, 256)
 _WEIGHT_SHAPE = (768, 256)
 _TENSOR_TYPES = (torch.Tensor, torch.nn.Parameter)
 _TRANSFORMS_ACTIVE = getattr(torch._C, "_are_functorch_transforms_active", None)
+_IS_LEGACY_BATCHED = getattr(getattr(torch._C, "_functorch", None), "is_legacy_batchedtensor", None)
 _SOURCE = r"""
 #include <metal_stdlib>
 #include <MetalPerformancePrimitives/MetalPerformancePrimitives.h>
@@ -84,8 +85,11 @@ class _Projection(torch.autograd.Function):
     @staticmethod
     def backward(ctx, dy):
         x, weight = ctx.saved_tensors
+        # Batched VJPs can wrap dy after the forward and hide its storage.
+        # Saved-tensor hooks can restore x or weight in a different layout.
         if (torch.is_grad_enabled() or type(dy) not in _TENSOR_TYPES or dy.device != x.device
-                or not _contiguous(dy) or _transforming()):
+                or _transforming() or _IS_LEGACY_BATCHED is None or _IS_LEGACY_BATCHED(dy)
+                or not (_contiguous(dy) and _contiguous(x) and _contiguous(weight))):
             # Retain dependence on both saved inputs for higher-order differentiation.
             with torch.autocast("mps", enabled=False):
                 rows = dy.reshape(-1, weight.size(0))

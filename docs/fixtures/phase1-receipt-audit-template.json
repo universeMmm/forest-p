@@ -1,0 +1,74 @@
+{
+  "format_version": "phase1/receipt-audit-v1",
+  "case_id": "C5",
+  "report_file": "<同目录的 C5 报告故障夹具文件名>",
+  "scenario": "<protocol_only | business_only | both>",
+  "receipt_fault": "<missing_receive | duplicate_receive | crossed_seq>",
+  "session_ref": "run",
+  "run_ref": "delivery_run",
+  "initial": {
+    "counts": {"protocol": [0, 0, 0], "business": [0, 0, 0]},
+    "attempt_counts": [0, 0],
+    "pending": []
+  },
+  "steps": [
+    {
+      "op": "deliver",
+      "input": {"site": "<protocol | business>", "value": "<原首错对象或原首报对象>"},
+      "bind_seq": "<新序号别名>",
+      "expect": {
+        "result": {"mode": "<replace | pass>", "value": "<交付对象或 null>"},
+        "counts": {"protocol": ["<访问数>", "<替换数>", "<相符接收数>"], "business": ["<访问数>", "<替换数>", "<相符接收数>"]},
+        "attempt_counts": ["<协议接收尝试数>", "<业务接收尝试数>"],
+        "pending": ["<待接收序号，结清则删去此项>"]
+      }
+    },
+    {
+      "op": "record_received",
+      "input": {
+        "receiver": "<protocol | business>",
+        "read_from": "<该端读取的 deliver 下标>",
+        "seq_ref": "<实际上报的已签发别名>",
+        "value": "<实收对象或 null>"
+      },
+      "expect": {
+        "result": {"outcome": "<accepted | rejected>", "reason": "<仅 rejected 时填写拒绝原因>"},
+        "counts": {"protocol": ["<访问数>", "<替换数>", "<相符接收数>"], "business": ["<访问数>", "<替换数>", "<相符接收数>"]},
+        "attempt_counts": ["<协议接收尝试数>", "<业务接收尝试数>"],
+        "pending": ["<待接收序号，结清则删去此项>"]
+      }
+    },
+    {
+      "op": "finish",
+      "input": {"run_ref": "delivery_run"},
+      "expect": {
+        "result": {"status": "failed", "first_error_step": "<首错下标>"},
+        "counts": {"protocol": ["<访问数>", "<替换数>", "<相符接收数>"], "business": ["<访问数>", "<替换数>", "<相符接收数>"]},
+        "attempt_counts": ["<协议接收尝试数>", "<业务接收尝试数>"],
+        "pending": ["<待接收序号，结清则删去此项>"]
+      }
+    }
+  ],
+  "expected_audit": {
+    "status": "failed",
+    "issued_steps": ["<签发调用下标>"],
+    "receipt_attempt_steps": ["<接收尝试调用下标>"],
+    "accepted_steps": ["<相符接收下标>"],
+    "rejected_steps": ["<被拒下标>"],
+    "first_error": {
+      "at": "<首错下标>",
+      "reason": "<missing_receive | duplicate_receive | crossed_seq>",
+      "owner": "<签发站点>",
+      "receiver": "<实际站点或 null>",
+      "reported_seq": "<所报序号或 null>",
+      "expected_seq": "<应收序号>",
+      "evidence_steps": ["<关联原始调用下标>"]
+    },
+    "pending": [{"seq_ref": "<未结清序号>", "site": "<签发站点>", "issued_at": "<签发下标>"}],
+    "settled_at": "<finish 下标>"
+  },
+  "outer": {
+    "case_verdict_ref": "report#/expected_verdict",
+    "expected_test": "pass_if_matched"
+  }
+}

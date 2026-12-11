@@ -13,9 +13,6 @@ __pycache__/
 /.idea/
 /.vscode/
 /ARCHITECTURE.md
-/docs/
-/tests/
-/cluster/tests/
+/docs/*
+!/docs/fixtures/
 /tools/
-/benchmarks/_test_support.py
-/benchmarks/profile_mps.py

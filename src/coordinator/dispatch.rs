@@ -1,7 +1,5 @@
 use std::{ops::Range, sync::Arc};
 
-use petgraph::{Direction::Incoming, algo::toposort, graphmap::DiGraphMap};
-
 use crate::{
     auth::{self, Hash},
     executor::Routes,
@@ -87,14 +85,7 @@ pub(super) fn describe(
     if count * 4 > config.max_output_bytes || block_count(spec) > config.max_blocks {
         return Err(SubmitError::Capacity);
     }
-    if k > 4096
-        || spec
-            .a
-            .values()
-            .iter()
-            .chain(spec.b.values())
-            .any(|x| !(-8..=8).contains(x))
-    {
+    if k > 4096 || !spec.a.matmul_words_in_domain() || !spec.b.matmul_words_in_domain() {
         return Err(SubmitError::Domain);
     }
     let mut implementations = spec.implementations.clone();
@@ -106,7 +97,7 @@ pub(super) fn describe(
             crate::Shape::Matrix { rows: m, cols: k },
             crate::Shape::Matrix { rows: bk, cols: n },
         ],
-        inputs: [auth::words(spec.a.values()), auth::words(spec.b.values())],
+        inputs: [spec.a.word_digest(), spec.b.word_digest()],
         operator: spec.operator.clone(),
         implementations,
         height: spec.block_height,
@@ -119,24 +110,26 @@ impl Plan {
         let (m, k) = spec.a.shape();
         let n = spec.b.shape().1;
         let count = block_count(spec);
-        // The join has a distinct node even for an empty or zero-inner-dimension job.
-        let join = count;
-        let mut graph = DiGraphMap::<usize, ()>::new();
-        graph.add_node(join);
         let job: Arc<str> = spec.job_id.as_str().into();
-        let mut blocks = Vec::with_capacity(count);
+        let mut blocks = Vec::new();
+        blocks
+            .try_reserve_exact(count)
+            .map_err(|_| SubmitError::Preparation)?;
+        // Tasks cover independent row ranges. The ledger joins all blocks before publication.
         for task in 0..count {
-            graph.add_edge(task, join, ());
             let start = task * spec.block_height;
             let end = start.saturating_add(spec.block_height).min(m);
-            let a = &spec.a.values()[start * k..end * k];
+            let left_digest = if count == 1 {
+                spec.a.word_digest()
+            } else {
+                auth::words(&spec.a.values()[start * k..end * k])
+            };
             blocks.push(Some(RowBlock {
                 rows: start..end,
-                inputs: [auth::words(a), description.inputs[1]],
+                inputs: [left_digest, description.inputs[1]],
                 output_len: (end - start) * n,
             }));
         }
-        validate_graph(&graph, join)?;
         Ok(Self {
             blocks,
             incoming: None,
@@ -147,6 +140,15 @@ impl Plan {
             pending_exact: None,
         })
     }
+}
+
+#[cfg(test)]
+pub(super) fn describe_vector(
+    s: &crate::VectorSpec,
+    config: &CpuConfig,
+    metal: bool,
+) -> Result<Description, SubmitError> {
+    describe_vector_on(s, config, metal, None)
 }
 
 pub(super) fn describe_vector_on(
@@ -203,9 +205,11 @@ pub(super) fn describe_vector_on(
         routes,
         shapes: [crate::Shape::Vector(len); 2],
         inputs: cpu
-            .filter(|_| s.op == VectorOp::Dot && s.a.len() >= crate::vector::LARGE_DOT)
+            .filter(|_| {
+                s.op == VectorOp::Dot && len >= crate::vector::LARGE_DOT && !Arc::ptr_eq(&s.a, &s.b)
+            })
             .and_then(|pool| pool.parallel_input_hashes(&s.a, &s.b))
-            .unwrap_or_else(|| [auth::floats(&s.a), auth::floats(&s.b)]),
+            .unwrap_or_else(|| vector_inputs(&s.a, &s.b)),
         operator: s.op.name().into(),
         implementations: vec![],
         height: s.chunk_len,
@@ -225,7 +229,17 @@ pub(super) struct BlockProducer {
 const MAX_HASH_BATCH: usize = 8;
 const HASH_BATCH_BYTES: usize = 256 * 1024;
 
-fn vector_block(s: &crate::VectorSpec, id: usize) -> RowBlock {
+fn vector_inputs(a: &[f32], b: &[f32]) -> [Hash; 2] {
+    let left = auth::floats(a);
+    let right = if std::ptr::eq(a, b) {
+        left
+    } else {
+        auth::floats(b)
+    };
+    [left, right]
+}
+
+fn vector_block(s: &crate::VectorSpec, id: usize, full_inputs: Option<&[Hash; 2]>) -> RowBlock {
     let start = id * s.chunk_len;
     let rows = start..start.saturating_add(s.chunk_len).min(s.a.len());
     let output_len = match s.op {
@@ -233,10 +247,9 @@ fn vector_block(s: &crate::VectorSpec, id: usize) -> RowBlock {
         crate::VectorOp::Dot => 1,
     };
     RowBlock {
-        inputs: [
-            auth::floats(&s.a[rows.clone()]),
-            auth::floats(&s.b[rows.clone()]),
-        ],
+        inputs: full_inputs
+            .copied()
+            .unwrap_or_else(|| vector_inputs(&s.a[rows.clone()], &s.b[rows.clone()])),
         rows,
         output_len,
     }
@@ -252,7 +265,7 @@ impl BlockProducer {
             }
             let batch = ids
                 .iter()
-                .map(|&id| (id, vector_block(&self.spec, id)))
+                .map(|&id| (id, vector_block(&self.spec, id, None)))
                 .collect();
             if self.send.try_send(batch).is_err() {
                 return;
@@ -262,6 +275,14 @@ impl BlockProducer {
 }
 
 impl Plan {
+    #[cfg(test)]
+    pub fn vector(
+        s: &crate::VectorSpec,
+        desc: &Description,
+        cpu: Option<&crate::executor::CpuExecutor>,
+    ) -> Self {
+        Self::vector_admission(s, desc, cpu, None).0
+    }
 
     pub fn vector_admission(
         s: &crate::VectorSpec,
@@ -304,8 +325,11 @@ impl Plan {
                 }),
             )
         } else {
+            let full_inputs = (count == 1).then_some(&desc.inputs);
             (
-                (0..count).map(|id| Some(vector_block(s, id))).collect(),
+                (0..count)
+                    .map(|id| Some(vector_block(s, id, full_inputs)))
+                    .collect(),
                 None,
                 None,
             )
@@ -329,15 +353,99 @@ impl Plan {
     }
 }
 
-fn validate_graph(graph: &DiGraphMap<usize, ()>, join: usize) -> Result<(), SubmitError> {
-    toposort(graph, None).map_err(|_| SubmitError::InvalidDag)?;
-    if !graph.contains_node(join)
-        || graph.node_count() != join + 1
-        || graph.edge_count() != join
-        || graph.neighbors_directed(join, Incoming).count() != join
-        || !(0..join).all(|task| graph.contains_edge(task, join))
-    {
-        return Err(SubmitError::InvalidDag);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aliased_and_distinct_dot_operands_keep_canonical_digests() {
+        let shared: Arc<[f32]> = vec![1.0, -0.0, -3.0].into();
+        let separate = vec![1.0, 0.0, 4.0].into();
+        for right in [Arc::clone(&shared), separate] {
+            let spec = crate::VectorSpec::new(
+                "dot-inputs",
+                crate::VectorOp::Dot,
+                Arc::clone(&shared),
+                right,
+                2,
+            );
+            let description = describe_vector(&spec, &CpuConfig::default(), false).unwrap();
+            assert_eq!(
+                description.inputs,
+                [auth::floats(&spec.a), auth::floats(&spec.b)]
+            );
+            let plan = Plan::vector(&spec, &description, None);
+            assert_eq!(plan.blocks.len(), 2);
+            for (block, rows) in plan.blocks.into_iter().zip([0..2, 2..3]) {
+                let block = block.unwrap();
+                assert_eq!(block.rows, rows);
+                assert_eq!(
+                    block.inputs,
+                    [
+                        auth::floats(&spec.a[rows.clone()]),
+                        auth::floats(&spec.b[rows])
+                    ]
+                );
+            }
+        }
     }
-    Ok(())
+
+    #[test]
+    fn single_vector_block_reuses_only_full_operand_digests() {
+        let mut spec = crate::VectorSpec::new(
+            "vector-inputs",
+            crate::VectorOp::Add,
+            vec![1.0, -0.0, 3.0, 4.0],
+            vec![5.0, 6.0, 0.0, 8.0],
+            8,
+        );
+        let mut description = describe_vector(&spec, &CpuConfig::default(), false).unwrap();
+        let full = [auth::floats(&spec.a), auth::floats(&spec.b)];
+        assert_eq!(description.inputs, full);
+
+        // Stand in for the digests produced during admission to prove the plan reuses them.
+        description.inputs = [[1; 32], [2; 32]];
+        let plan = Plan::vector(&spec, &description, None);
+        let block = plan.blocks[0].as_ref().unwrap();
+        assert_eq!(block.rows, 0..4);
+        assert_eq!(block.inputs, description.inputs);
+
+        spec.chunk_len = 3;
+        let plan = Plan::vector(&spec, &description, None);
+        assert_eq!(plan.blocks.len(), 2);
+        for (block, rows) in plan.blocks.into_iter().zip([0..3, 3..4]) {
+            let block = block.unwrap();
+            assert_eq!(block.rows, rows);
+            assert_eq!(
+                block.inputs,
+                [
+                    auth::floats(&spec.a[rows.clone()]),
+                    auth::floats(&spec.b[rows])
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn matrix_plan_covers_all_rows_and_hashes_the_tail() {
+        let a = Matrix::new(5, 2, (-5..5).collect()).unwrap();
+        let b = Matrix::new(2, 3, vec![1; 6]).unwrap();
+        let spec = JobSpec::matmul("matrix-ranges", a, b, 2);
+        let description = describe(&spec, &CpuConfig::default(), false).unwrap();
+        let plan = Plan::expand(&spec, &description).unwrap();
+        assert_eq!(plan.blocks.len(), 3);
+        assert_eq!(plan.output.storage_words(), 15);
+        for (block, rows) in plan.blocks.into_iter().zip([0..2, 2..4, 4..5]) {
+            let block = block.unwrap();
+            assert_eq!(block.rows, rows);
+            assert_eq!(block.output_len, rows.len() * 3);
+            assert_eq!(
+                block.inputs,
+                [
+                    auth::words(&spec.a.values()[rows.start * 2..rows.end * 2]),
+                    auth::words(spec.b.values()),
+                ]
+            );
+        }
+    }
 }

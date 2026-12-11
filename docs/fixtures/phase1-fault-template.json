@@ -1,0 +1,30 @@
+{
+  "format_version": "phase1/fault-v1",
+  "case_id": "<A3、A4、B1 或 C5>",
+  "base": {"file": "<同目录的原夹具文件名>", "contract_version": "phase1/v1", "snapshot_id": "<P0、P1 或 P2>"},
+  "injection": {
+    "input_index": null, "input_ref": "<步骤键>", "site": "<注入位置>", "match_key": "<业务键>",
+    "from": "<正常值>", "to": "<错误值>", "hits": 1
+  },
+  "first_failure": {
+    "phase": "step_assertion", "input_index": null, "input_ref": "<首次失败步骤>",
+    "last_passed_ref": "<前一输入或快照截点>", "module": "<责任模块>"
+  },
+  "report": {
+    "identity": {"job_id": "<作业>", "batch": "<原批次>", "task_id": null, "input_attempt": null, "selected_attempt": null, "trial_id": null},
+    "values": [
+      {"path": "<步后观察路径>", "basis": null, "expected": "<正常报告值>", "actual": "<故障报告值>"}
+    ],
+    "set_diffs": {
+      "<集合键>": {"missing": [], "extra": []}
+    },
+    "counts": {
+      "before":         {"dispatch": [null,null,null,null,null,null,null], "expectations": [null,null,null,null], "results": [null,null]},
+      "expected_after": {"dispatch": [null,null,null,null,null,null,null], "expectations": [null,null,null,null], "results": [null,null]},
+      "actual_after":   {"dispatch": [null,null,null,null,null,null,null], "expectations": [null,null,null,null], "results": [null,null]}
+    },
+    "evidence": [
+      {"role": "<证据用途>", "pointer": "<原夹具内的路径>", "ref": "<原递送步骤键>", "fields": {"<记录内的路径>": "<原值>"}}
+    ]
+  }
+}

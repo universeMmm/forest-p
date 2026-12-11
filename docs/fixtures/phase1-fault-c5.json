@@ -1,0 +1,49 @@
+{
+  "format_version": "phase1/fault-v1",
+  "case_id": "C5",
+  "base": {"file": "phase1-p2-t4.json", "contract_version": "phase1/v1", "snapshot_id": "P2"},
+  "injection": {
+    "input_index": 4, "input_ref": "C5", "site": "dispatch.release_reservation",
+    "match_key": "R/T4/g1#slot0", "from": "R/T4/g1", "to": "R/T4/g2", "hits": 1
+  },
+  "first_failure": {
+    "phase": "step_assertion", "input_index": 4, "input_ref": "C5",
+    "last_passed_ref": "C4", "module": "dispatch"
+  },
+  "report": {
+    "identity": {"job_id": "j1", "batch": "B", "task_id": "T4", "input_attempt": "T4/g1", "selected_attempt": "T4/g2", "trial_id": null},
+    "values": [
+      {
+        "path": "/dispatch/0", "basis": "/assertions/4/dispatch/0",
+        "expected": {"code": "Released", "key": "R/T4/g1#slot0", "refs": ["H0"]},
+        "actual":   {"code": "Released", "key": "R/T4/g2#slot0", "refs": ["C1"]}
+      }
+    ],
+    "set_diffs": {
+      "dispatch.held":     {"missing": ["R/T4/g2"],       "extra": ["R/T4/g1"]},
+      "dispatch.released": {"missing": ["R/T4/g1#slot0"], "extra": ["R/T4/g2#slot0"]}
+    },
+    "counts": {
+      "before":         {"dispatch": [8,6,2,0,6,3,0], "expectations": [6,3,0,1], "results": [5,3]},
+      "expected_after": {"dispatch": [8,6,2,0,5,3,0], "expectations": [6,3,0,1], "results": [5,3]},
+      "actual_after":   {"dispatch": [8,6,2,0,5,3,0], "expectations": [6,3,0,1], "results": [5,3]}
+    },
+    "evidence": [
+      {
+        "role": "original_reservation", "pointer": "/history/0", "ref": "H0",
+        "fields": {"/source": "coordinator", "/event_id": "H0", "/kind": "ClaimBatch", "/body/batch": "B", "/body/members/3": "T4/g1"}
+      },
+      {
+        "role": "replacement_reservation", "pointer": "/inputs/0", "ref": "C1",
+        "fields": {"/source": "coordinator", "/event_id": "C1", "/kind": "Replace", "/body/old": "T4/g1", "/body/next": "T4/g2", "/body/reservation": "R/T4/g2", "/body/batch": "B-retry"}
+      },
+      {
+        "role": "trigger", "pointer": "/inputs/4", "ref": "C5",
+        "fields": {
+          "/source": "cpu0", "/event_id": "C5", "/kind": "Released", "/occurred_ms": 152, "/deliver_ms": 174,
+          "/body/attempt": "T4/g1", "/body/batch": "B", "/body/reservation": "R/T4/g1", "/body/part": "slot0", "/body/amount": 1
+        }
+      }
+    ]
+  }
+}

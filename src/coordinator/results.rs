@@ -159,12 +159,14 @@ pub(super) struct Ledger {
 
 impl Ledger {
     pub fn new(plan: Plan) -> Result<Self, JobError> {
-        let words = plan.output.storage_words();
         let mut output = Vec::new();
-        output
-            .try_reserve_exact(words)
-            .map_err(|_| JobError::Allocation)?;
-        output.resize(words, 0);
+        if plan.blocks.len() != 1 {
+            let words = plan.output.storage_words();
+            output
+                .try_reserve_exact(words)
+                .map_err(|_| JobError::Allocation)?;
+            output.resize(words, 0);
+        }
         Ok(Self {
             monitor: None,
             retired: Default::default(),
@@ -309,6 +311,10 @@ impl Ledger {
 
     pub fn task_count(&self) -> usize {
         self.plan.blocks.len()
+    }
+    #[cfg(test)]
+    pub fn grant(&mut self, task: usize) -> Result<Arc<Grant>, JobError> {
+        self.grant_on(task, self.ready_route(task)?)
     }
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
     pub fn rows(&self, task: usize) -> Result<std::ops::Range<usize>, JobError> {
@@ -511,7 +517,15 @@ impl Ledger {
         {
             return Err(JobError::NonFiniteOutput);
         }
-        self.output[range].copy_from_slice(&report.values);
+        if self.plan.blocks.len() == 1 {
+            if range != (0..self.plan.output.storage_words()) || range.len() != report.values.len()
+            {
+                return Err(JobError::Incomplete);
+            }
+            self.output = report.values;
+        } else {
+            self.output[range].copy_from_slice(&report.values);
+        }
         *committed = Some(self.entries.len());
         let entry = CommitRecord {
             execution: grant.execution.get().copied(),
@@ -559,6 +573,11 @@ impl Ledger {
         Ok(Outcome::Committed)
     }
 
+    #[cfg(all(test, feature = "metal"))]
+    pub(super) fn entries(&self) -> &[CommitRecord] {
+        &self.entries
+    }
+
     pub fn finish(self) -> Result<ComputeResult, JobError> {
         if self.entries.len() != self.task_count() {
             return Err(JobError::Incomplete);
@@ -603,5 +622,351 @@ impl Ledger {
             #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
             timeline: None,
         })))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::coordinator::dispatch;
+    use serde_json::Value;
+
+    fn setup() -> (Ledger, Signer) {
+        let a = Matrix::new(5, 3, vec![1, 2, 3, -1, 0, 2, 0, 1, -1, 2, -2, 1, 1, 0, 0]).unwrap();
+        let b = Matrix::new(3, 2, vec![1, 2, 0, -1, 2, 1]).unwrap();
+        let s = JobSpec::matmul("J-matmul-5x3x2", a, b, 2);
+        let desc = dispatch::describe(&s, &CpuConfig::default(), false).unwrap();
+        let plan = Plan::expand(&s, &desc).unwrap();
+        (Ledger::new(plan).unwrap(), Signer::new(&[0x0b; 20]))
+    }
+
+    #[test]
+    fn one_verified_block_supplies_the_final_matrix_buffer() {
+        let spec = JobSpec::matmul(
+            "single-block",
+            Matrix::new(2, 1, vec![1, 2]).unwrap(),
+            Matrix::new(1, 2, vec![3, 4]).unwrap(),
+            2,
+        );
+        let desc = dispatch::describe(&spec, &CpuConfig::default(), false).unwrap();
+        let mut ledger = Ledger::new(Plan::expand(&spec, &desc).unwrap()).unwrap();
+        let grant = ledger.grant(0).unwrap();
+        let signer = Signer::new(&[0x0b; 20]);
+        let report = Report::seal(&grant, vec![3, 4, 6, 8], &signer);
+        let buffer = report.values.as_ptr();
+        let verified = verify(grant, report, &signer).unwrap();
+        assert_eq!(
+            ledger.commit(verified, "return-T0-g1".into()).unwrap(),
+            Outcome::Committed
+        );
+        let ComputeResult::Matrix(result) = ledger.finish().unwrap() else {
+            panic!("expected matrix output")
+        };
+        assert_eq!(result.matrix.values(), [3, 4, 6, 8]);
+        assert_eq!(result.matrix.values().as_ptr(), buffer);
+    }
+
+    #[test]
+    fn block_history_publishes_only_first_verified_attempt() {
+        use crate::{BlockDevice, ExecutionScope};
+        use std::time::Duration;
+        let spec = JobSpec::matmul(
+            "monitor",
+            Matrix::new(6, 1, vec![1; 6]).unwrap(),
+            Matrix::new(1, 1, vec![2]).unwrap(),
+            2,
+        );
+        let desc = dispatch::describe(&spec, &CpuConfig::default(), false).unwrap();
+        let mut ledger = Ledger::new(Plan::expand(&spec, &desc).unwrap()).unwrap();
+        let mut other = spec.clone();
+        other.job_id = "concurrent".into();
+        let description = dispatch::describe(&other, &CpuConfig::default(), false).unwrap();
+        let mut concurrent = Ledger::new(Plan::expand(&other, &description).unwrap()).unwrap();
+        let other = super::super::block_time::Monitor::new(&other.into());
+        concurrent.monitor = Some(other.clone());
+        let monitor = super::super::block_time::Monitor::new(&spec.into());
+        let mut live = monitor.subscribe();
+        ledger.monitor = Some(monitor.clone());
+        let signer = Signer::new(&[7; 32]);
+        for task in [1, 2, 0] {
+            let grant = ledger.grant(task).unwrap();
+            grant.record_execution(
+                ExecutionScope::Block,
+                Some(Duration::from_micros(4)),
+                Duration::from_micros(7),
+            );
+            let report = Report::seal(&grant, vec![2; 2], &signer);
+            let mut bad = report.clone();
+            bad.tag[0] ^= 1;
+            assert!(verify(grant.clone(), bad, &signer).is_err());
+            assert!(live.try_recv().is_err());
+            let commit = |r| verify(grant.clone(), r, &signer).unwrap();
+            assert_eq!(
+                ledger
+                    .commit(commit(report.clone()), "first".into())
+                    .unwrap(),
+                Outcome::Committed
+            );
+            let seen = live.try_recv().unwrap();
+            assert_eq!(
+                (seen.task, seen.generation, seen.device),
+                (task, grant.generation, BlockDevice::Cpu)
+            );
+            assert_eq!(seen.execution.compute, Some(Duration::from_micros(4)));
+            assert_eq!(
+                ledger.commit(commit(report), "duplicate".into()).unwrap(),
+                Outcome::AlreadyCommitted
+            );
+            assert!(live.try_recv().is_err());
+        }
+        assert_eq!(monitor.estimate(BlockDevice::Cpu, 2).unwrap().samples, 3);
+        assert!(other.estimate(BlockDevice::Cpu, 2).is_none());
+        for task in 0..3 {
+            let grant = concurrent.grant(task).unwrap();
+            grant.record_execution(ExecutionScope::Block, None, Duration::from_micros(19));
+            let receipt = verify(
+                grant.clone(),
+                Report::seal(&grant, vec![2; 2], &signer),
+                &signer,
+            )
+            .unwrap();
+            assert_eq!(
+                concurrent.commit(receipt, "concurrent".into()).unwrap(),
+                Outcome::Committed
+            );
+        }
+        assert_eq!(
+            monitor.estimate(BlockDevice::Cpu, 2).unwrap().service_p75,
+            Duration::from_micros(7)
+        );
+        monitor.close();
+        assert!(monitor.estimate(BlockDevice::Cpu, 2).is_none());
+        assert_eq!(
+            other.estimate(BlockDevice::Cpu, 2).unwrap().service_p75,
+            Duration::from_micros(19)
+        );
+    }
+
+    #[tokio::test]
+    async fn streamed_grants_require_both_digests_and_handle_a_closed_producer() {
+        use crate::executor::Backend;
+        use crate::{VectorOp, VectorSpec};
+        let len = 262_147;
+        let spec = VectorSpec::new(
+            "stream-ledger",
+            VectorOp::Dot,
+            vec![2.; len],
+            vec![3.; len],
+            16_384,
+        );
+        let desc = dispatch::describe_vector(&spec, &CpuConfig::default(), false).unwrap();
+        let setup = || {
+            let (plan, producer) = Plan::vector_admission(&spec, &desc, None, Some(1));
+            (Ledger::new(plan).unwrap(), producer.unwrap())
+        };
+        let (mut abandoned, producer) = setup();
+        drop(producer);
+        assert!(matches!(
+            abandoned.await_block(0).await,
+            Err(JobError::Incomplete)
+        ));
+        assert_eq!(abandoned.committed_count(), 0);
+
+        let (mut ledger, producer) = setup();
+        assert!(ledger.grant_on(0, Backend::Cpu).is_err());
+        producer.finish();
+        for id in (0..ledger.task_count()).rev() {
+            ledger.await_block(id).await.unwrap();
+            let grant = ledger.grant_on(id, Backend::Cpu).unwrap();
+            let range = id * spec.chunk_len..((id + 1) * spec.chunk_len).min(len);
+            assert_eq!(grant.block.rows, range);
+            assert_eq!(
+                grant.block.inputs,
+                [
+                    auth::floats(&spec.a[range.clone()]),
+                    auth::floats(&spec.b[range])
+                ]
+            );
+            assert!(ledger.grant_on(id, Backend::Cpu).is_err());
+        }
+        assert_eq!(ledger.committed_count(), 0);
+    }
+    #[cfg(feature = "metal")]
+    #[test]
+    fn a_route_change_requires_a_compatible_unissued_block() {
+        use crate::executor::Backend;
+        let (mut cpu_only, _) = setup();
+        assert!(cpu_only.grant_on(1, Backend::Metal).is_err());
+        assert_eq!(cpu_only.ready_route(1).unwrap(), Backend::Cpu);
+        let a = Matrix::new(2, 1, vec![1, 1]).unwrap();
+        let b = Matrix::new(1, 1, vec![1]).unwrap();
+        let mut spec = JobSpec::matmul("mixed", a, b, 1);
+        spec.implementations.push(METAL_ROWS.into());
+        let desc = dispatch::describe(&spec, &CpuConfig::default(), true).unwrap();
+        let mut ledger = Ledger::new(Plan::expand(&spec, &desc).unwrap()).unwrap();
+        assert_eq!(ledger.ready_route(1).unwrap(), Backend::Metal);
+        let cpu = ledger.grant_on(1, Backend::Cpu).unwrap();
+        assert_eq!(cpu.generation, 1);
+        assert!(ledger.grant_on(1, Backend::Metal).is_err());
+        assert!(Arc::ptr_eq(&cpu, &ledger.lookup(1).unwrap()));
+    }
+    #[test]
+    fn dot_partials_are_authenticated_and_joined_in_chunk_order() {
+        use crate::{VectorOutput, VectorSpec};
+        let spec = VectorSpec::new(
+            "ordered-dot",
+            VectorOp::Dot,
+            vec![1e20, -1e20, 1.],
+            vec![1.; 3],
+            1,
+        );
+        let description = dispatch::describe_vector(&spec, &CpuConfig::default(), false).unwrap();
+        let mut ledger = Ledger::new(Plan::vector(&spec, &description, None)).unwrap();
+        let mut add = spec.clone();
+        add.op = VectorOp::Add;
+        let add_description =
+            dispatch::describe_vector(&add, &CpuConfig::default(), false).unwrap();
+        let add_grant = Ledger::new(Plan::vector(&add, &add_description, None))
+            .unwrap()
+            .grant(0)
+            .unwrap();
+        let signer = Signer::new(&[15; 32]);
+        let grants: Vec<_> = (0..3).map(|i| ledger.grant(i).unwrap()).collect();
+        let swapped = Report::seal(&add_grant, vec![spec.a[0].to_bits() as i32], &signer);
+        assert!(matches!(
+            verify(grants[0].clone(), swapped, &signer),
+            Err(JobError::InvalidResult {
+                reason: "HMAC mismatch",
+                ..
+            })
+        ));
+        for (step, task) in [0, 2, 2, 1].into_iter().enumerate() {
+            let grant = &grants[task];
+            let partial = Report::seal(grant, vec![spec.a[task].to_bits() as i32], &signer);
+            let verified = verify(grant.clone(), partial, &signer).unwrap();
+            let outcome = ledger.commit(verified, format!("step-{step}")).unwrap();
+            assert_eq!(
+                outcome,
+                if step == 2 {
+                    Outcome::AlreadyCommitted
+                } else {
+                    Outcome::Committed
+                }
+            );
+        }
+        let ComputeResult::Vector(result) = ledger.finish().unwrap() else {
+            panic!("expected vector job")
+        };
+        assert_eq!(result.commits.len(), 3);
+        assert!(matches!(result.output, VectorOutput::Scalar(1.0)));
+    }
+
+    fn hex(hash: &Hash) -> String {
+        hash.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn out_of_order_and_duplicate_commits_place_the_correct_rows() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../docs/fixtures/phase1-matmul-i32-rows-e2e.json"
+        ))
+        .unwrap();
+        let (mut ledger, signer) = setup();
+        let grants: Vec<_> = (0..3).map(|i| ledger.grant(i).unwrap()).collect();
+        for (task, values, expected, count) in [
+            (1, vec![-2, -2, 4, 7], Outcome::Committed, 1),
+            (1, vec![-2, -2, 4, 7], Outcome::AlreadyCommitted, 1),
+            (2, vec![1, 2], Outcome::Committed, 2),
+            (0, vec![7, 3, 3, 0], Outcome::Committed, 3),
+        ] {
+            let g = &grants[task];
+            let r = Report::seal(g, values, &signer);
+            let raw = &fixture["reports"][format!("R{task}")];
+            assert_eq!(hex(&r.digest), raw["output_sha256"]);
+            if r.executor == raw["executor_id"] {
+                assert_eq!(hex(&r.tag), raw["hmac_sha256"]);
+            }
+            let verified = verify(g.clone(), r, &signer).unwrap();
+            assert_eq!(
+                ledger.commit(verified, format!("return-{task}")).unwrap(),
+                expected
+            );
+            assert_eq!(ledger.entries.len(), count);
+        }
+        let ComputeResult::Matrix(result) = ledger.finish().unwrap() else {
+            panic!("expected matrix")
+        };
+        assert_eq!(result.matrix.values(), [7, 3, 3, 0, -2, -2, 4, 7, 1, 2]);
+    }
+
+    #[test]
+    fn replacement_fences_verified_and_late_reports_on_both_sides_of_commit() {
+        for late_first in [true, false] {
+            let (mut ledger, signer) = setup();
+            let old = ledger.grant(2).unwrap();
+            let report = Report::seal(&old, vec![11, 12], &signer);
+            let preverified = verify(old.clone(), report.clone(), &signer).unwrap();
+            let new = ledger.replace(2, 1, old.backend).unwrap();
+            assert_eq!(new.generation, 2);
+            assert!(ledger.replace(2, 1, old.backend).is_err());
+            assert_eq!(
+                ledger
+                    .commit(preverified, "verified-before-revoke".into())
+                    .unwrap(),
+                Outcome::StaleAttempt
+            );
+            let late = verify(ledger.report_grant(&report).unwrap(), report, &signer).unwrap();
+            let valid = verify(
+                new.clone(),
+                Report::seal(&new, vec![1, 2], &signer),
+                &signer,
+            )
+            .unwrap();
+            let mut events = vec![(late, Outcome::StaleAttempt), (valid, Outcome::Committed)];
+            if !late_first {
+                events.reverse();
+            }
+            for (event, outcome) in events {
+                assert_eq!(ledger.commit(event, "return".into()).unwrap(), outcome);
+            }
+            assert_eq!(ledger.committed_count(), 1);
+            assert_eq!(&ledger.output[8..10], &[1, 2]);
+            assert!(ledger.replace(2, 2, old.backend).is_err());
+        }
+    }
+    #[test]
+    fn rejects_corruption_forged_identity_and_conflicting_authenticated_output() {
+        let (mut ledger, signer) = setup();
+        let g = ledger.grant(2).unwrap();
+        let other = ledger.grant(0).unwrap();
+        let report = || Report::seal(&g, vec![1, 2], &signer);
+        let mut changed = report();
+        changed.values[1] = 8;
+        assert!(verify(g.clone(), changed, &signer).is_err());
+        let mut forged = report();
+        forged.values[1] = 8;
+        forged.digest = auth::words(&forged.values);
+        assert!(verify(g.clone(), forged, &signer).is_err());
+        let mut changed = report();
+        changed.generation = 2;
+        assert!(verify(g.clone(), changed, &signer).is_err());
+        let mut changed = report();
+        changed.executor = "gpu0";
+        assert!(verify(g.clone(), changed, &signer).is_err());
+        assert!(verify(other, report(), &signer).is_err());
+        assert!(verify(g.clone(), Report::seal(&g, vec![1], &signer), &signer).is_err());
+        assert!(ledger.entries.is_empty());
+        ledger
+            .commit(
+                verify(g.clone(), report(), &signer).unwrap(),
+                "original".into(),
+            )
+            .unwrap();
+        let conflicting = Report::seal(&g, vec![1, 7], &signer);
+        assert_eq!(
+            ledger.commit(verify(g, conflicting, &signer).unwrap(), "conflict".into()),
+            Err(JobError::Conflict(2))
+        );
+        assert_eq!(ledger.output[8..10], [1, 2]);
+        assert!(matches!(ledger.finish(), Err(JobError::Incomplete)));
     }
 }

@@ -165,3 +165,106 @@ impl JobRun<'_> {
         }
     }
 }
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+mod tests {
+    use super::*;
+    use crate::{DotOutput, DotPrecision, VectorOp, VectorOutput, VectorSpec};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires real Metal readback and distinct concurrent jobs"]
+    async fn physical_dot_batch_integrity() {
+        let c = Coordinator::with_timed_metal(CpuConfig {
+            workers: 2,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        async fn check(c: &Coordinator, place: Placement, seed: i32, len: usize) {
+            let chunk = 131;
+            let a: Vec<f32> = (0..len).map(|i| ((i as i32 % 23) - seed) as f32).collect();
+            let b: Vec<f32> = (0..len).map(|i| ((i as i32 % 7) - 2) as f32).collect();
+            let mut spec = VectorSpec::new(
+                format!("batch-{seed}"),
+                VectorOp::Dot,
+                a.clone(),
+                b.clone(),
+                chunk,
+            );
+            spec.placement = place;
+            spec.dot_precision = Some(DotPrecision {
+                output: DotOutput::F64,
+                abs_tol: 0.,
+                rel_tol: 0.,
+            });
+            let ComputeResult::Vector(result) =
+                c.submit_compute(spec).await.unwrap().wait().await.unwrap()
+            else {
+                panic!("rank")
+            };
+            let mut sums = Vec::new();
+            let mut commits = result.commits.iter().collect::<Vec<_>>();
+            commits.sort_by_key(|r| r.task);
+            assert_eq!(commits.len(), len.div_ceil(chunk));
+            for (task, record) in commits.into_iter().enumerate() {
+                let range = task * chunk..((task + 1) * chunk).min(len);
+                let sum: f32 = a[range.clone()]
+                    .iter()
+                    .zip(&b[range.clone()])
+                    .map(|(x, y)| x * y)
+                    .sum();
+                assert_eq!(record.task, task);
+                assert_eq!(record.rows, range);
+                assert_eq!(
+                    record.output_sha256,
+                    crate::auth::words(&[sum.to_bits() as i32])
+                );
+                sums.push(f64::from(sum));
+            }
+            let answer: f64 = sums.iter().sum();
+            assert!(matches!(result.output, VectorOutput::Scalar64(x) if x==answer));
+            assert_eq!(result.dot_audit.as_ref().unwrap().candidate, Some(answer));
+            let trace = result.timeline.as_ref().unwrap();
+            let actual: Vec<_> = trace
+                .gpu
+                .iter()
+                .flat_map(|s| s.stages.tasks.iter().copied())
+                .collect();
+            let expected: Vec<_> = (0..sums.len())
+                .filter(|t| place == Placement::Metal || t % 2 == 1)
+                .collect();
+            assert_eq!(actual, expected);
+            assert!(trace.gpu.len() >= 2);
+        }
+        tokio::join!(
+            check(&c, Placement::Metal, 3, 131 * 270 + 1),
+            check(&c, Placement::Mixed, 9, 131 * 259 + 7)
+        );
+        let make = |id| {
+            let mut s = VectorSpec::new(id, VectorOp::Dot, vec![3.; 1025], vec![4.; 1025], 128);
+            s.placement = Placement::Mixed;
+            s
+        };
+        c.runtime
+            .metal
+            .as_ref()
+            .unwrap()
+            .cancel_next_map
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let failed = c.submit_compute(make("map-fault")).await.unwrap();
+        let err = failed.wait().await.unwrap_err();
+        assert!(matches!(&err, JobError::Metal {task:1,reason} if reason.contains("map")));
+        assert_eq!(failed.wait().await.unwrap_err(), err);
+        let ComputeResult::Vector(ok) = c
+            .submit_compute(make("recovered"))
+            .await
+            .unwrap()
+            .wait()
+            .await
+            .unwrap()
+        else {
+            panic!("rank")
+        };
+        assert!(matches!(ok.output, VectorOutput::Scalar(12300.)));
+    }
+}

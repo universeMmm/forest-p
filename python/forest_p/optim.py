@@ -1,5 +1,7 @@
 """PyTorch optimizers with device-specific defaults for measured parameter layouts."""
 
+from weakref import ref
+
 from ._optional import require_torch
 
 
@@ -12,6 +14,46 @@ def _supports_fused_m5(torch):
                 and torch._C._dispatch_has_kernel_for_dispatch_key("aten::_fused_adamw_", "MPS"))
     except (AttributeError, RuntimeError, OSError, TypeError):
         return False
+
+
+def _disjoint_update_storage(writes, reads=()):
+    # The fused update may access regions in parallel. Shared gradients are
+    # safe as long as the update does not also write their bytes.
+    first_write, shared = {}, {}
+    try:
+        for values, writable in ((writes, True), (reads, False)):
+            for value in values:
+                address = value.untyped_storage().data_ptr()
+                if not address:
+                    if value.numel():
+                        return False
+                    continue
+                previous = first_write.get(address)
+                if previous is not None:
+                    shared.setdefault(address, [(previous, True)]).append((value, writable))
+                elif writable:
+                    first_write[address] = value
+    except (AttributeError, RuntimeError, TypeError):
+        return False
+    for group in shared.values():
+        spans = []
+        for value, writable in group:
+            count = value.numel()
+            if count:
+                if not value.is_contiguous():
+                    return False
+                size = value.element_size()
+                offset = value.storage_offset() * size
+                spans.append((offset, offset + count * size, writable))
+        spans.sort()
+        last_end = last_write_end = 0
+        for begin, end, writable in spans:
+            if begin < last_write_end or (writable and begin < last_end):
+                return False
+            last_end = max(last_end, end)
+            if writable:
+                last_write_end = end
+    return True
 
 
 def _use_fused_m5(group, torch):
@@ -44,46 +86,49 @@ def _use_fused_m5(group, torch):
 
 
 def _guard_auto_groups(optimizer, indices):
-    """Keep a native AdamW update valid if gradients or restored moments change layout."""
-    def check_gradients(opt):
-        for index in indices:
-            group = opt.param_groups[index]
-            if not group["fused"]:
-                continue
-            for p in group["params"]:
-                grad = p.grad
-                if grad is not None and (not grad.is_contiguous() or grad.is_neg()
-                                         or not p.is_contiguous() or p.is_neg()):
-                    # Adam increments steps before the MPS kernel checks layouts.
-                    group["fused"] = None
-                    break
+    """Keep an auto-fused update valid when layouts or storage sharing change."""
+    def check_buffers(opt, group, params, gradients=()):
+        moments, steps = [], []
+        off_device_step = False
+        for param in params:
+            state = opt.state.get(param)
+            if state:
+                for name in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
+                    if (moment := state.get(name)) is not None:
+                        moments.append(moment)
+                if (step := state.get("step")) is not None:
+                    steps.append(step)
+                    off_device_step |= getattr(step, "device", None) != param.device
+        if not _disjoint_update_storage((*params, *moments, *steps), gradients):
+            group["fused"] = group["foreach"] = False
+        elif off_device_step or any(not value.is_contiguous() or value.is_neg()
+                                    for value in (*params, *gradients, *moments)):
+            # Adam increments steps before the MPS kernel checks devices and layouts.
+            group["fused"] = None
 
-    def before_step(opt, args, kwargs):
-        closure = args[1] if len(args) > 1 else kwargs.get("closure")
-        if closure is None:
-            check_gradients(opt)
-            return
+    initialize = type(optimizer)._init_group
+    owner = ref(optimizer)
 
-        def checked_closure():
-            loss = closure()
-            check_gradients(opt)
-            return loss
-
-        if len(args) > 1:
-            return (args[0], checked_closure, *args[2:]), kwargs
-        return args, dict(kwargs, closure=checked_closure)
+    def checked_init_group(group, *args, **kwargs):
+        opt = owner()
+        # Native AdamW reaches this point after all pre-hooks and the closure.
+        if group["fused"] and any(group is opt.param_groups[index] for index in indices):
+            params, gradients = [], []
+            for param in group["params"]:
+                if (grad := param.grad) is not None:
+                    params.append(param)
+                    gradients.append(grad)
+            if params:
+                check_buffers(opt, group, params, gradients)
+        return initialize(opt, group, *args, **kwargs)
 
     def after_load(opt):
         for index in indices:
             group = opt.param_groups[index]
-            if group["fused"] and any(
-                not value.is_contiguous() or value.is_neg()
-                for p in group["params"] for key, value in opt.state.get(p, {}).items()
-                if key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq")
-            ):
-                group["fused"] = None
+            if group["fused"]:
+                check_buffers(opt, group, group["params"])
 
-    optimizer.register_step_pre_hook(before_step)
+    optimizer._init_group = checked_init_group
     optimizer.register_load_state_dict_post_hook(after_load)
 
 
@@ -109,6 +154,10 @@ def adamw(params, *args, mps_direct=False, **kwargs):
     indices = [i for i, group in enumerate(optimizer.param_groups) if _use_fused_m5(group, torch)]
     if indices and _supports_fused_m5(torch):
         for index in indices:
-            optimizer.param_groups[index]["fused"] = True
+            group = optimizer.param_groups[index]
+            if _disjoint_update_storage(group["params"]):
+                group["fused"] = True
+            else:
+                group["fused"] = group["foreach"] = False
         _guard_auto_groups(optimizer, indices)
     return optimizer

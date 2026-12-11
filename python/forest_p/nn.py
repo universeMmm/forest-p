@@ -7,6 +7,7 @@ torch = require_torch()
 
 if torch.backends.mps.is_built():
     from . import _mps_token_embedding
+    from ._torch_ops import _uses_autograd_transforms
 else:
     _mps_token_embedding = None
 
@@ -62,6 +63,7 @@ class TokenEmbedding(torch.nn.Embedding):
                 and torch.is_grad_enabled() and self.weight.requires_grad
                 and self.padding_idx is None and self.max_norm is None
                 and not self.scale_grad_by_freq and not self.sparse
+                and not _uses_autograd_transforms()
                 and _mps_token_embedding.supports(indices, self.weight)):
             return _mps_token_embedding.embedding(indices, self.weight)
         return super().forward(indices)

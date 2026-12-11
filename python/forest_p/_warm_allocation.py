@@ -12,6 +12,7 @@ GROUP_PACED = "warm_allocation_group_paced_v1"
 UPLINK_FIRST = "warm_allocation_uplink_first_v1"
 GROUP_BOUNDS = "warm_allocation_group_bounds_v1"
 COLD_TAIL_COST = "warm_allocation_cold_tail_cost_v1"
+ROOT_GROUP = "warm_allocation_root_group_v1"
 _V1_RANKS = 3
 _RADIUS = 4
 
@@ -21,7 +22,7 @@ def _positive(value):
 
 
 def _counts(values):
-    if (not isinstance(values, (list, tuple)) or len(values) not in (_V1_RANKS, 4)
+    if (not isinstance(values, (list, tuple)) or len(values) < _V1_RANKS
             or any(type(n) is not int or n < 0 for n in values)):
         raise ValueError("Invalid warm allocation sample counts")
     return tuple(values)
@@ -34,7 +35,7 @@ def _rank(mps_rank, size):
 
 def mixed_caps(headers):
     """All participants use the same plan rules before selecting an extended plan."""
-    return len(headers) in (_V1_RANKS, 4) and all(
+    return len(headers) >= _V1_RANKS and all(
         isinstance(h, dict) and type(h.get(MIXED_CAPS)) is int and h[MIXED_CAPS] == 1 for h in headers)
 
 
@@ -63,6 +64,21 @@ def negotiate(headers):
     if any(h.get(M5_CAPABILITY, False) is not (i == rank) for i, h in enumerate(headers)):
         return None
     return rank
+
+
+def root_group_offer(nodes, layout_id):
+    if (layout_id is not None and len(nodes) >= 5
+            and tuple(i for i, node in enumerate(nodes) if node == nodes[0]) == (0, 1)):
+        return layout_id
+
+
+def negotiate_root_group(headers, layout_id):
+    if layout_id is None or len(headers) < 5 or not mixed_caps(headers):
+        return False
+    kinds = [h["device"].partition(":")[0] for h in headers]
+    return (kinds[:2] == ["mps", "cpu"] and all(kind in ("cpu", "cuda") for kind in kinds[2:])
+            and all(h.get(ROOT_GROUP) == layout_id and h.get(CAP_AGNOSTIC) is True
+                    and h.get(M5_CAPABILITY, False) is (i == 0) for i, h in enumerate(headers)))
 
 
 def _waves(count, cap):
@@ -296,6 +312,13 @@ def group_bounds(ordinary, planned, caps, rates, root_group, deadline):
                       if (count + extra) / rates[rank] <= deadline), count)
         bounds[rank] = min(ordinary[rank], caps[rank]), upper
     return bounds
+
+
+def root_group_bounds(counts, caps, rates, root_group):
+    ordinary = max(count / rate for count, rate in zip(counts, rates, strict=True))
+    # Spend at most one millisecond, and at most one percent of the estimated
+    # compute budget, to replace an unseen width with a known one.
+    return group_bounds(counts, counts, caps, rates, root_group, ordinary + min(.001, .01 * ordinary))
 
 
 @dataclass(frozen=True, slots=True)

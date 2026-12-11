@@ -32,16 +32,11 @@ inline void score_tile(device float* qkv, device float* dout, int batch_head,
                              kHeadWidth, kPackedStride).slice<kHeadWidth, kTile>(0, col);
     constexpr auto desc = matmul2d_descriptor(kTile, kTile, kHeadWidth, false, true, false);
     matmul2d<desc, execution_simdgroups<1>> op;
-    if (backward) {
-        op.run(left, right, dst);  // dP = dO @ V^T
-    } else {
-        // The compact 16×16×16 primitive allows only one cooperative input.
-        // Apply the D16 scale to Q before accumulation to avoid an unscaled overflow.
-        auto q = op.template get_left_input_cooperative_tensor<float, float, float>();
-        q.load(left);
-        for (uint i = 0; i < q.get_capacity(); ++i) q[i] *= 0.25f;
-        op.run(q, right, dst);
-    }
+    // Apply the D16 scale before accumulating Q @ K^T or dO @ V^T.
+    auto scaled_left = op.template get_left_input_cooperative_tensor<float, float, float>();
+    scaled_left.load(left);
+    for (uint i = 0; i < scaled_left.get_capacity(); ++i) scaled_left[i] *= 0.25f;
+    op.run(scaled_left, right, dst);
 }
 
 // One group per 16-query block and batch/head. All 48 probability columns are defined.
@@ -69,11 +64,9 @@ kernel void short_scores(device float* qkv, device float* dout, device float* pr
             values[i] = col <= row ? scratch[local_row * kSequence + col] : 0.0f;
         }
         if (backward) {
-            // Incorporate the QK scale before the subtraction to preserve FP32 range.
             float dot = 0.0f;
             for (uint i = 0; i < 2; ++i) {
                 const uint col = 32 * i + lane;
-                values[i] *= 0.25f;
                 if (col <= row) dot += values[i] * prob[base + col];
             }
             dot = simd_sum(dot);
@@ -86,12 +79,15 @@ kernel void short_scores(device float* qkv, device float* dout, device float* pr
             for (uint i = 0; i < 2; ++i)
                 if (32 * i + lane <= row) maximum = max(maximum, values[i]);
             maximum = simd_max(maximum);
+            // A row of negative-infinite scores has zero softmax mass.
+            if (maximum == -INFINITY) maximum = 0.0f;
             float total = 0.0f;
             for (uint i = 0; i < 2; ++i) {
                 values[i] = 32 * i + lane <= row ? precise::exp(values[i] - maximum) : 0.0f;
                 total += values[i];
             }
-            const float inv_total = 1.0f / simd_sum(total);
+            total = simd_sum(total);
+            const float inv_total = total == 0.0f ? 0.0f : 1.0f / total;
             for (uint i = 0; i < 2; ++i) {
                 const uint col = 32 * i + lane;
                 if (col < kSequence) scratch[local_row * kSequence + col] = prob[base + col] = values[i] * inv_total;

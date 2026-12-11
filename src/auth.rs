@@ -92,3 +92,54 @@ impl Signer {
         mac
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integer_hash_matches_little_endian_wire_digest() {
+        let words: Vec<i32> = [i32::MIN, -1, 0, 127, i32::MAX]
+            .into_iter()
+            .cycle()
+            .take(1025)
+            .collect();
+        for end in [1, 2, 16, 64, 257, 1025] {
+            let part = &words[1..end];
+            let canonical: Vec<_> = part.iter().flat_map(|n| n.to_le_bytes()).collect();
+            assert_eq!(super::words(part), Hash::from(Sha256::digest(&canonical)));
+        }
+    }
+
+    #[test]
+    fn float_input_hash_preserves_canonical_bits() {
+        let patterns = [
+            0,
+            1 << 31,
+            1,
+            0x7f80_0000,
+            0xff80_0000,
+            0x7fc0_1234,
+            0xffc0_4321,
+        ];
+        let words: Vec<_> = patterns
+            .into_iter()
+            .map(f32::from_bits)
+            .cycle()
+            .take(300)
+            .collect();
+        for len in [0, 1, 7, 15, 16, 17, 255, 256, 257] {
+            // Start one word in to exercise a non-aligned subslice as used by grants.
+            let slice = &words[1..len + 1];
+            let bytes: Vec<_> = slice
+                .iter()
+                .flat_map(|word| word.to_bits().to_le_bytes())
+                .collect();
+            let expected: Hash = Sha256::digest(bytes).into();
+            assert_eq!(portable_floats(slice), expected);
+            assert_eq!(floats(slice), expected);
+            #[cfg(all(target_os = "macos", target_endian = "little"))]
+            assert_eq!(macos_hash(bytemuck::cast_slice(slice)), Some(expected));
+        }
+    }
+}

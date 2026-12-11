@@ -160,3 +160,21 @@ impl Ticket {
         self.revoked.get_or_init(|| self.origin.elapsed());
     }
 }
+
+#[cfg(all(test, feature = "metal"))]
+#[test]
+fn atomic_fence_applies_only_to_the_grant_in_the_physical_pass() {
+    use super::control::ReplaceError;
+    let log = Log::default();
+    let gpu = log.issue(0, 1, BlockDevice::Metal, 0..4);
+    gpu.mark_atomic();
+    let cpu = log.issue(1, 1, BlockDevice::Cpu, 4..8);
+    assert_eq!(log.replaceable(0, 1), Err(ReplaceError::AtomicPass));
+    assert_eq!(log.replaceable(1, 1), Ok(()));
+    cpu.commit();
+    assert_eq!(log.replaceable(1, 1), Err(ReplaceError::NotCurrent));
+    gpu.revoke();
+    log.issue(0, 2, BlockDevice::Cpu, 0..4);
+    assert_eq!(log.replaceable(0, 1), Err(ReplaceError::NotCurrent));
+    assert_eq!(log.replaceable(0, 2), Ok(()));
+}

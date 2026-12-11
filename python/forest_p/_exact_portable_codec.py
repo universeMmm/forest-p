@@ -3,6 +3,7 @@
 import ctypes as ct
 from functools import cache
 from hashlib import sha256
+from pathlib import PureWindowsPath
 import struct
 import sys
 
@@ -10,8 +11,11 @@ import sys
 _MAGIC = b"FEZ0"
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _HEADER = struct.Struct("<4sI32sI")
+_FEW2_RESERVED_DIGEST = bytes(sha256().digest_size)
 MAX_RAW_BYTES = 64 << 20
 _MAX_EXPONENT_BYTES = MAX_RAW_BYTES // 4
+# LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32
+_WINDOWS_DLL_SEARCH = 0x0100 | 0x0800
 
 
 def _check_raw_size(size):
@@ -42,6 +46,25 @@ class PortableExponentZstd:
     def pack(self, raw, mode="exponent-zstd"):
         if type(raw) is not bytes or mode != "exponent-zstd":
             raise ValueError("Expected an immutable FP32 frame in FEZ0 mode")
+        return self._pack(raw)
+
+    def pack_wide_block(self, raw):
+        """Encode an immutable slice for a caller that consumes the packet immediately."""
+        return self._pack_wide_block(raw)
+
+    def pack_wide_block_v2(self, raw):
+        """Encode a native wide block whose integrity is checked by the FEW2 frame seal."""
+        if self.provider != "libzstd":
+            raise ValueError("FEW2 requires native libzstd")
+        return self._pack_wide_block(raw, frame_digest_only=True)
+
+    def _pack_wide_block(self, raw, *, frame_digest_only=False):
+        if (type(raw) is not memoryview or type(raw.obj) is not bytes
+                or not raw.readonly or not raw.c_contiguous or raw.ndim != 1 or raw.format != "B"):
+            raise ValueError("Expected an immutable FP32 block")
+        return self._pack(raw, as_view=True, frame_digest_only=frame_digest_only)
+
+    def _pack(self, raw, *, as_view=False, frame_digest_only=False):
         size = len(raw)
         _check_raw_size(size)
         words = size // 4
@@ -56,10 +79,25 @@ class PortableExponentZstd:
             length = self._zstd.compress_into(exponent, buffer[compressed_start:])
             if length is None:
                 return None
-            _HEADER.pack_into(packet, 0, _MAGIC, size, sha256(raw).digest(), length)
-            return bytes(buffer[:compressed_start + length])
+            digest = _FEW2_RESERVED_DIGEST if frame_digest_only else sha256(raw).digest()
+            _HEADER.pack_into(packet, 0, _MAGIC, size, digest, length)
+            payload = buffer[:compressed_start + length]
+            return payload.toreadonly() if as_view else bytes(payload)
 
     def unpack(self, packet, size):
+        return bytes(self._unpack(packet, size))
+
+    def unpack_wide_into(self, packet, output, exponent):
+        """Decode a verified FEZ0 block into storage owned by the wide receiver."""
+        self._unpack(packet, len(output), output, exponent)
+
+    def unpack_wide_v2_into(self, packet, output, exponent):
+        """Decode into private staging that is committed only after the FEW2 frame seal."""
+        if self.provider != "libzstd":
+            raise ValueError("FEW2 requires native libzstd")
+        self._unpack(packet, len(output), output, exponent, frame_digest_only=True)
+
+    def _unpack(self, packet, size, raw=None, exponent=None, *, frame_digest_only=False):
         _check_raw_size(size)
         if type(packet) is not bytes or not _HEADER.size < len(packet) < size:
             raise ValueError("Invalid FEZ0 frame length")
@@ -69,15 +107,19 @@ class PortableExponentZstd:
         if (magic != _MAGIC or declared_size != size or not 0 < length < words
                 or compressed_start + length != len(packet)):
             raise ValueError("FEZ0 frame does not match the local FP32 layout")
+        if frame_digest_only and digest != _FEW2_RESERVED_DIGEST:
+            raise ValueError("Invalid FEW2 reserved block digest")
         _check_window(packet, compressed_start, length)
-        exponent = bytearray(words)
+        if exponent is None:
+            exponent = bytearray(words)
         self._zstd.decompress_into(packet, compressed_start, exponent)
-        raw = bytearray(size)
+        if raw is None:
+            raw = bytearray(size)
         with memoryview(packet) as buffer:
             self._planes.merge_into(buffer[_HEADER.size:compressed_start], exponent, raw)
-        if sha256(raw).digest() != digest:
+        if not frame_digest_only and sha256(raw).digest() != digest:
             raise ValueError("FEZ0 gradient digest mismatch")
-        return bytes(raw)
+        return raw
 
 
 def _function(library, name, arguments, result):
@@ -100,15 +142,25 @@ class _NativeZstd:
 
     @classmethod
     def discover(cls):
+        load_options = {}
         if sys.platform == "darwin":
             libraries = ("/opt/homebrew/lib/libzstd.dylib", "/usr/local/lib/libzstd.dylib")
         elif sys.platform.startswith("linux"):
             libraries = ("libzstd.so.1",)
+        elif sys.platform == "win32":
+            # Conda installs shared libraries in Library/bin. CPython installations can
+            # supply the optional provider in DLLs, including through the base interpreter.
+            prefixes = dict.fromkeys(PureWindowsPath(root) for root in (sys.prefix, sys.base_prefix))
+            libraries = (str(directory / filename)
+                         for root in prefixes if root.is_absolute()
+                         for directory in (root / "Library" / "bin", root / "DLLs")
+                         for filename in ("libzstd.dll", "zstd.dll"))
+            load_options = {"winmode": _WINDOWS_DLL_SEARCH}
         else:
             libraries = ()
         for path in libraries:
             try:
-                return cls(ct.CDLL(path))
+                return cls(ct.CDLL(path, **load_options))
             except (AttributeError, OSError):
                 continue
         return None

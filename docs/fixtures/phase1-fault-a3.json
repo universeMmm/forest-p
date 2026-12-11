@@ -1,0 +1,76 @@
+{
+  "format_version": "phase1/fault-v1",
+  "case_id": "A3",
+  "base": {"file": "phase1-p0-out-of-order.json", "contract_version": "phase1/v1", "snapshot_id": "P0"},
+  "injection": {
+    "input_index": 7,
+    "input_ref": "A3",
+    "site": "driver.ingress_original_ref",
+    "match_key": "T2/g1",
+    "from": "A1.2",
+    "to": "A3",
+    "hits": 1
+  },
+  "first_failure": {
+    "phase": "step_assertion",
+    "input_index": 7,
+    "input_ref": "A3",
+    "last_passed_ref": "A2",
+    "module": "coordinator"
+  },
+  "report": {
+    "identity": {
+      "job_id": "j1",
+      "batch": "B",
+      "task_id": "T2",
+      "input_attempt": "T2/g1",
+      "selected_attempt": null,
+      "trial_id": null
+    },
+    "values": [{"path": "/ingress/original_ref", "basis": null, "expected": "A1.2", "actual": "A3"}],
+    "set_diffs": {},
+    "counts": {
+      "before": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]},
+      "expected_after": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]},
+      "actual_after": {"dispatch": [8, 6, 2, 0, 8, 0, 0], "expectations": [6, 0, 1, 0], "results": [8, 0]}
+    },
+    "evidence": [
+      {
+        "role": "original_accept",
+        "pointer": "/inputs/1",
+        "ref": "A1.2",
+        "fields": {
+          "/source": "cpu0",
+          "/event_id": "A1.2",
+          "/kind": "Accepted",
+          "/occurred_ms": 21,
+          "/deliver_ms": 21,
+          "/body/attempt": "T2/g1",
+          "/body/batch": "B",
+          "/body/reservation": "R/T2/g1"
+        }
+      },
+      {
+        "role": "trigger",
+        "pointer": "/inputs/7",
+        "ref": "A3",
+        "fields": {
+          "/source": "cpu0",
+          "/event_id": "A1.2",
+          "/kind": "Accepted",
+          "/occurred_ms": 21,
+          "/deliver_ms": 33,
+          "/body/attempt": "T2/g1",
+          "/body/batch": "B",
+          "/body/reservation": "R/T2/g1"
+        }
+      },
+      {
+        "role": "source_identity",
+        "pointer": "/config",
+        "ref": null,
+        "fields": {"/job_id": "j1", "/source_epoch": 1}
+      }
+    ]
+  }
+}

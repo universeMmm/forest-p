@@ -4,6 +4,8 @@ pub(crate) mod attempts;
 pub(crate) mod automatic;
 pub(crate) mod batch;
 pub(crate) mod block_time;
+#[cfg(test)]
+mod contract_replay;
 pub(crate) mod control;
 #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
 mod deadline;
@@ -16,6 +18,12 @@ pub(crate) mod gpu_wait;
 pub(crate) mod graph;
 #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
 mod lanes;
+#[cfg(all(test, feature = "metal"))]
+mod matmul_replay;
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+mod matrix_chain;
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+pub(crate) mod overlap;
 pub(crate) mod policy;
 pub(crate) mod response;
 mod results;
@@ -210,6 +218,10 @@ struct Runtime {
     signer: Signer,
     #[cfg(feature = "metal")]
     metal: Option<Arc<crate::metal::MetalExecutor>>,
+    #[cfg(all(test, feature = "metal"))]
+    replay: Option<matmul_replay::Driver>,
+    #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+    matrix_probe: Option<matrix_chain::Probe>,
 }
 
 #[derive(Clone)]
@@ -257,6 +269,10 @@ impl Coordinator {
                 signer: Signer::new(&key),
                 #[cfg(feature = "metal")]
                 metal: None,
+                #[cfg(all(test, feature = "metal"))]
+                replay: None,
+                #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+                matrix_probe: None,
             }),
             jobs: Arc::new(Mutex::new(HashMap::new())),
             graphs: Default::default(),
@@ -331,10 +347,12 @@ impl Coordinator {
         c.parent_history = Some(Default::default());
         c
     }
-    /// End the idempotent retry period for exactly this completed submission.
+    /// End the idempotent retry period for exactly this completed or stopped submission.
     pub fn release_completed(&self, handle: &ComputeHandle) -> bool {
         let mut jobs = self.jobs.lock().unwrap();
-        if handle.completion.borrow().is_some()
+        let terminal =
+            handle.completion.borrow().is_some() || handle.completion.has_changed().is_err();
+        if terminal
             && jobs
                 .get(handle.job_id())
                 .and_then(|e| e.handle.get())
@@ -450,6 +468,8 @@ impl Coordinator {
         let metal_available = self.runtime.metal.is_some();
         #[cfg(not(feature = "metal"))]
         let metal_available = false;
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.runtime.matrix_mark("describe_begin", None);
         if let ComputeSpec::Vector(v) = &mut spec
             && let crate::VectorOp::Registered(name) = v.op
         {
@@ -476,6 +496,8 @@ impl Coordinator {
                 Some(&self.runtime.cpu),
             )?,
         };
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.runtime.matrix_mark("describe_end", None);
         let entry = {
             let mut jobs = self.jobs.lock().map_err(|_| SubmitError::Preparation)?;
             match jobs.entry(spec.id().to_owned()) {
@@ -523,6 +545,8 @@ impl Coordinator {
                         }
                     };
                 }
+                #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+                self.runtime.matrix_mark("expand_begin", None);
                 let (plan, block_producer) = match &spec {
                     ComputeSpec::Matrix(s) => (Plan::expand(s, &description)?, None),
                     ComputeSpec::Vector(s) => {
@@ -542,6 +566,8 @@ impl Coordinator {
                         )
                     }
                 };
+                #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+                self.runtime.matrix_mark("expand_end", None);
                 let (publish, completion) = watch::channel(None);
                 let (controls, control_rx) = mpsc::channel(16);
                 let job_id = Arc::from(spec.id());
@@ -593,6 +619,10 @@ impl Coordinator {
                     }
                     drop(activity);
                     publish.send_replace(Some(result));
+                    #[cfg(all(test, feature = "metal"))]
+                    if let Some(driver) = &runtime.replay {
+                        driver.record("JobResultPublished".into());
+                    }
                 });
                 if let Some(work) = block_producer {
                     work.finish();
@@ -765,6 +795,15 @@ impl JobRun<'_> {
         self.settle_member(task, true);
     }
     async fn run_tasks(&mut self, count: usize, window: usize) -> Result<(), JobError> {
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        if self
+            .runtime
+            .matrix_probe
+            .as_ref()
+            .is_some_and(|p| p.ready_first)
+        {
+            return matrix_chain::drive_ready_rows(self, count, window).await;
+        }
         #[cfg(feature = "metal")]
         if matches!(self.spec.as_ref(), ComputeSpec::Vector(v) if v.op == crate::VectorOp::Dot && v.placement != crate::Placement::Cpu)
         {
@@ -837,6 +876,10 @@ impl JobRun<'_> {
     }
 
     async fn accept(&mut self, source: String, report: Report) -> Result<Outcome, JobError> {
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        let task = report.task;
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.runtime.matrix_mark("verify_begin", Some(task));
         let grant = self.ledger.report_grant(&report)?;
         let signer = self.runtime.signer.clone();
         let inline = self.inline_report_check(&grant, &report);
@@ -889,7 +932,11 @@ impl JobRun<'_> {
         let original = verified.generation() == 1;
         #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
         let observed = verified.execution_sample();
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.runtime.matrix_mark("verified", Some(task));
         let outcome = self.ledger.commit(verified, source)?;
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.runtime.matrix_mark("committed", Some(task));
 
         #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
         if outcome == Outcome::Committed
@@ -952,6 +999,8 @@ impl Runtime {
         })
         .await
         .map_err(|_| JobError::Stopped)??;
+        #[cfg(all(test, target_os = "macos", target_arch = "aarch64", feature = "metal"))]
+        self.matrix_mark("ledger_ready", None);
         let count = ledger.task_count();
         let window = self.config.workers;
         #[cfg(feature = "metal")]
@@ -981,6 +1030,10 @@ impl Runtime {
                 .filter(|m| m.timed())
                 .map(|_| Arc::new(crate::timing::Trace::default())),
         };
+        #[cfg(all(test, feature = "metal"))]
+        if let Some(driver) = &self.replay {
+            driver.drive(&mut run).await?;
+        }
         let outcome = run.run_tasks(count, window).await;
         #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "metal"))]
         run.settle_windows();
@@ -1060,6 +1113,99 @@ impl Runtime {
         })
         .await
         .map_err(|_| JobError::Stopped)??;
+        #[cfg(all(test, feature = "metal"))]
+        if let Some(driver) = &self.replay {
+            driver.record("JoinAssembled(C)".into());
+        }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stopped_job_can_be_released_and_resubmitted() {
+        let coordinator = Coordinator::new(CpuConfig {
+            workers: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let a = Matrix::new(1, 1, vec![2]).unwrap();
+        let b = Matrix::new(1, 1, vec![3]).unwrap();
+        let spec = JobSpec::matmul("stopped", a, b, 1);
+        let runtime = || {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+        };
+        let initial = runtime();
+        let (permit, stopped) = initial.block_on(async {
+            let permit = coordinator.runtime.cpu.reserve_test_slot().await;
+            let handle = coordinator.submit(spec.clone()).await.unwrap();
+            (permit, handle)
+        });
+        assert!(!coordinator.release_matrix(&stopped));
+        drop(initial);
+        assert!(matches!(
+            coordinator.status("stopped"),
+            Some(JobStatus::Failed(JobError::Stopped))
+        ));
+
+        runtime().block_on(async {
+            assert!(matches!(stopped.wait().await, Err(JobError::Stopped)));
+            assert!(coordinator.release_matrix(&stopped));
+            assert!(coordinator.status("stopped").is_none());
+            drop(permit);
+            let retried = coordinator.submit(spec).await.unwrap();
+            assert_eq!(retried.wait().await.unwrap().matrix.values(), [6]);
+            assert!(!coordinator.release_matrix(&stopped));
+            assert!(coordinator.release_matrix(&retried));
+        });
+    }
+
+    #[tokio::test]
+    async fn one_waiter_stays_pending_while_the_cpu_slot_is_held() {
+        let runtime = Coordinator::new(CpuConfig {
+            workers: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let permit = runtime.runtime.cpu.reserve_test_slot().await;
+        let a = Matrix::new(2, 1, vec![-8, 8]).unwrap();
+        let b = Matrix::new(1, 1, vec![-8]).unwrap();
+        let spec = JobSpec::matmul("blocked", a, b, 1);
+        assert!(runtime.status("blocked").is_none());
+        let handle = runtime.submit(spec.clone()).await.unwrap();
+        assert!(matches!(
+            runtime.status("blocked"),
+            Some(JobStatus::Running)
+        ));
+        let mut conflicting = spec;
+        conflicting.block_height = 2;
+        assert!(matches!(
+            runtime.submit(conflicting).await,
+            Err(SubmitError::JobIdConflict)
+        ));
+        let mut wait = std::pin::pin!(handle.wait());
+        tokio::select! {
+            biased;
+            _ = &mut wait => panic!("a job cannot publish before either row executes"),
+            _ = std::future::ready(()) => {}
+        }
+        drop(permit);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), &mut wait)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.matrix.values(), [64, -64]);
+        assert_eq!(result.commits.len(), 2);
+        assert!(matches!(
+            runtime.status("blocked"),
+            Some(JobStatus::Completed)
+        ));
+        assert!(runtime.release_matrix(&handle));
+        assert!(runtime.status("blocked").is_none());
     }
 }

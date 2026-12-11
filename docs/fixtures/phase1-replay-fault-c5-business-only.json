@@ -1,0 +1,50 @@
+{
+  "format_version": "phase1/replay-fault-v1",
+  "case_id": "C5",
+  "scenario": "business_only",
+  "oneshot_file": "phase1-oneshot-c5-duplicate-hit.json",
+  "session_ref": "run",
+  "injections": [
+    {
+      "site": "business.first_failure_delivery",
+      "from": {"phase": "step_assertion", "input_index": 4, "input_ref": "C5", "last_passed_ref": "C4", "module": "dispatch"},
+      "to": null,
+      "required_hits": 1
+    }
+  ],
+  "expected_verdict": {
+    "status": "mismatch",
+    "protocol": {
+      "status": "match",
+      "expected": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"},
+      "received": {"step_index": 2, "op": "visit", "reason": "duplicate_hit"},
+      "first_difference": null,
+      "finish": {"step_index": 3, "reason": "duplicate_hit", "claimed": 1, "confirmed": 1, "hit_receipts": 0},
+      "evidence_refs": [
+        {"raw": "trace.call", "key": 0, "basis": "oneshot#/steps/0"},
+        {"raw": "trace.call", "key": 1, "basis": "oneshot#/steps/1"},
+        {"raw": "trace.call", "key": 2, "basis": "oneshot#/steps/2"},
+        {"raw": "trace.call", "key": 3, "basis": "oneshot#/steps/3"},
+        {"raw": "inject.settlement", "key": "C5", "basis": "oneshot#/outer"},
+        {"raw": "journal.commit", "key": "effect", "basis": "oneshot#/effect"}
+      ]
+    },
+    "business": {
+      "status": "mismatch",
+      "expected": {"phase": "step_assertion", "input_index": 4, "input_ref": "C5", "last_passed_ref": "C4", "module": "dispatch"},
+      "received": null,
+      "first_difference": {"input_index": 4, "input_ref": "C5", "module": "dispatch", "basis": "fault#/first_failure"},
+      "cursor": {"last_passed_ref": "C4", "passed": 4, "consumed": 5, "next_unconsumed_ref": "C6"},
+      "evidence_refs": [
+        {"raw": "oracle.first_failure", "key": "C5", "basis": "fault#/first_failure"},
+        {"raw": "oracle.report", "key": "C5", "basis": "fault#/report"},
+        {"raw": "driver.observation", "key": "C5", "basis": "base#/assertions/4/dispatch/0"},
+        {"raw": "journal.commit", "key": "effect", "basis": "oneshot#/effect"},
+        {"raw": "driver.cursor", "key": "C5", "basis": "oneshot#/outer"},
+        {"raw": "journal.envelope", "key": "H0", "basis": "base#/history/0"},
+        {"raw": "journal.envelope", "key": "C1", "basis": "base#/inputs/0"},
+        {"raw": "journal.envelope", "key": "C5", "basis": "base#/inputs/4"}
+      ]
+    }
+  }
+}

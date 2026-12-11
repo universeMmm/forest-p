@@ -1,5 +1,6 @@
 """Bounded lossless Store transport for wide grouped FP32 gradients."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
 from hashlib import sha256
@@ -7,16 +8,23 @@ import json
 import struct
 from time import perf_counter
 
+from ._stream_gradient import Accumulator
 from ._exact_group_gradient import backend as native_backend
+from ._exact_portable_codec import PortableExponentZstd
 
 
 CAPABILITY = "wide_group_gradient_v1"
 MARKER = "gradient_wide_exponent_zstd_v1"
 MODE = "wide-exact-exponent-zstd"
+CAPABILITY_V2 = "wide_group_gradient_v2"
+MARKER_V2 = "gradient_wide_exponent_zstd_v2"
+MODE_V2 = "wide-exact-exponent-zstd-v2"
 DESCRIPTOR_MARKER = b"E"
 BLOCK_BYTES = 4 << 20
 _BODY, _TERMINAL, _ABORT_PENDING, _ABORT = b"B", b"T", b"P", b"X"
 _MAGIC = b"FEW1"
+_MAGIC_V2 = b"FEW2"
+_FORMATS = {1: (MARKER, _MAGIC, MODE), 2: (MARKER_V2, _MAGIC_V2, MODE_V2)}
 _FRAME = struct.Struct("<4sII")
 _LENGTH = struct.Struct("<I")
 _COUNTS = struct.Struct("<QQ")
@@ -27,6 +35,43 @@ _MAX_ERROR_BYTES = 256
 
 class SetupError(ValueError):
     """Publication failed before attempting to set the descriptor."""
+
+
+class DigestLookahead:
+    """Reuse a hash worker and a second block for sequential FEW2 reads."""
+
+    def __init__(self):
+        self._executor = self._buffer = None
+        self._closed = False
+
+    def buffer(self):
+        if self._closed:
+            return None
+        if self._buffer is None:
+            try:
+                self._buffer = memoryview(bytearray(BLOCK_BYTES))
+            except MemoryError:
+                return None
+        return self._buffer
+
+    def submit(self, update, block):
+        if self._closed:
+            return None
+        try:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="forest-p-few2-digest")
+            return self._executor.submit(update, block)
+        except (MemoryError, OSError, RuntimeError):
+            # Startup may fail after queueing the work but before starting its thread.
+            self.close()
+            return None
+
+    def close(self):
+        self._closed = True
+        if self._executor is not None:
+            executor, self._executor = self._executor, None
+            executor.shutdown(wait=True, cancel_futures=True)
+        self._buffer = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +96,20 @@ def supports(raw_bytes):
     return type(raw_bytes) is int and (64 << 20) < raw_bytes <= (128 << 20) and raw_bytes % 4 == 0
 
 
+def supports_v2(codec):
+    return type(codec) is PortableExponentZstd and codec.provider == "libzstd"
+
+
+def _wire_format(version):
+    if type(version) is not int or version not in _FORMATS:
+        raise ValueError("Unsupported wide gradient wire version")
+    return _FORMATS[version]
+
+
+def mode_for_version(version):
+    return _wire_format(version)[2]
+
+
 def _wire_bound(raw_bytes, chunk_bytes):
     if not supports(raw_bytes) or type(chunk_bytes) is not int or not 0 < chunk_bytes <= BLOCK_BYTES:
         raise ValueError("Invalid wide gradient layout")
@@ -66,19 +125,23 @@ def _set_retry(store, key, value):
         store.set(key, value)
 
 
-def publish(store, key, header, raw, codec, *, phase, chunk_bytes):
-    """Publish the early descriptor, FEW1 records and the counted terminal.
+def publish(store, key, header, raw, codec, *, phase, chunk_bytes, version=1):
+    """Publish the versioned early descriptor, records and counted terminal.
 
     The caller owns the application barrier. After a recoverable publication
     error the sender still joins it so the reader can retire all indexed keys.
     """
     started = perf_counter()
     try:
-        if (type(header) is not dict or "error" in header or MARKER in header
+        marker, magic, _ = _wire_format(version)
+        native = supports_v2(codec)
+        if (type(header) is not dict or "error" in header or MARKER in header or MARKER_V2 in header
                 or type(phase) is not int or phase < 0 or type(raw) is not bytes or codec is None):
             raise ValueError("Invalid early wide gradient envelope")
+        if version == 2 and not native:
+            raise ValueError("FEW2 requires native libzstd")
         _wire_bound(len(raw), chunk_bytes)
-        framed = {**header, MARKER: [phase, len(raw), BLOCK_BYTES]}
+        framed = {**header, marker: [phase, len(raw), BLOCK_BYTES]}
         metadata = json.dumps(framed, separators=(",", ":"), allow_nan=False).encode()
         if _LENGTH.size + len(metadata) > chunk_bytes:
             raise ValueError("Early wide gradient metadata exceeds one Store chunk")
@@ -119,22 +182,29 @@ def publish(store, key, header, raw, codec, *, phase, chunk_bytes):
                 flush()
 
     try:
-        append(_FRAME.pack(_MAGIC, len(raw), BLOCK_BYTES))
+        if native:
+            # The Store writer consumes each view before advancing to the next block.
+            pack = codec.pack_wide_block_v2 if version == 2 else codec.pack_wide_block
+            blocks, packet_type = memoryview(raw), memoryview
+        else:
+            pack, blocks, packet_type = codec.pack, raw, bytes
+        append(_FRAME.pack(magic, len(raw), BLOCK_BYTES))
         for offset in range(0, len(raw), BLOCK_BYTES):
             mark = perf_counter()
-            block = raw[offset:offset + BLOCK_BYTES]
+            block = blocks[offset:offset + BLOCK_BYTES]
             digest.update(block)
             try:
-                encoded = codec.pack(block)
+                encoded = pack(block)
             except (MemoryError, OSError, OverflowError, ValueError):
                 encoded = None
             encode_s += perf_counter() - mark
-            if type(encoded) is bytes and 0 < len(encoded) < len(block):
+            if type(encoded) is packet_type and 0 < len(encoded) < len(block):
                 append(_LENGTH.pack(len(encoded)))
                 append(encoded)
             else:
                 append(_LENGTH.pack(0))
                 append(block)
+            del encoded
         seal = digest.digest()
         append(seal)
         if filled:
@@ -253,7 +323,7 @@ def _invalid_literal(value):
     raise ValueError(f"Invalid early wide gradient metadata literal {value}")
 
 
-def _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_markers):
+def _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_markers, marker_key=MARKER):
     start = 1 + _LENGTH.size
     if (type(descriptor) is not bytes or descriptor[:1] != DESCRIPTOR_MARKER
             or not start <= len(descriptor) <= 1 + chunk_bytes
@@ -262,8 +332,9 @@ def _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_mark
     header = json.loads(descriptor[start:], object_pairs_hook=_unique_fields, parse_constant=_invalid_literal)
     if type(header) is not dict or "error" in header or any(k in header for k in forbidden_markers):
         raise ValueError("Invalid early wide gradient envelope")
-    marker, mask = header.get(MARKER), header.get("mask")
-    if (type(phase) is not int or phase < 0 or type(marker) is not list
+    marker, mask = header.get(marker_key), header.get("mask")
+    other_marker = MARKER_V2 if marker_key == MARKER else MARKER
+    if (other_marker in header or type(phase) is not int or phase < 0 or type(marker) is not list
             or any(type(value) is not int for value in marker) or marker != [phase, raw_bytes, BLOCK_BYTES]):
         raise ValueError("Wide gradient phase or layout disagrees with the grant")
     if type(mask_size) is not int or mask_size <= 0 or type(mask) is not list or len(mask) != mask_size:
@@ -274,11 +345,12 @@ def _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_mark
 
 
 def receive(store, key, descriptor, accumulator, codec, *, phase, raw_bytes, chunk_bytes, max_chunks,
-            authorized, mask_size, forbidden_markers=()):
+            authorized, mask_size, forbidden_markers=(), version=1, lookahead=None, block_sink=None):
     """Decode to staged FP32 accumulation or a verified bytearray.
 
     The accumulator must be step-local. A rejected frame never installs its
-    staged result. The caller sends the collective error and owns retirement.
+    staged result. A native FEW2 block sink stages the decoded bytes for the
+    caller to add. The caller sends the collective error and owns retirement.
     """
     if type(max_chunks) is not int or max_chunks < 2:
         raise ValueError("Invalid wide gradient part bound")
@@ -286,10 +358,18 @@ def receive(store, key, descriptor, accumulator, codec, *, phase, raw_bytes, chu
     began = perf_counter()
     decode_s = 0.
     first_decoded_s = raw_seal = None
+    digest_work = None
 
-    def pieces():
-        nonlocal first_decoded_s, decode_s, raw_seal
-        if _FRAME.unpack(body.take(_FRAME.size)) != (_MAGIC, raw_bytes, BLOCK_BYTES):
+    def await_digest():
+        nonlocal digest_work
+        if digest_work is not None:
+            digest_work.result()
+            digest_work = None
+
+    def blocks(destination=None, *, materialized=False, alternate=None):
+        nonlocal first_decoded_s, decode_s, raw_seal, digest_work
+        exponent = None
+        if _FRAME.unpack(body.take(_FRAME.size)) != (magic, raw_bytes, BLOCK_BYTES):
             raise ValueError("Wide gradient frame header disagrees with the local layout")
         digest = sha256()
         for offset in range(0, raw_bytes, BLOCK_BYTES):
@@ -299,39 +379,92 @@ def receive(store, key, descriptor, accumulator, codec, *, phase, raw_bytes, chu
             encoded, = _LENGTH.unpack(body.take(_LENGTH.size))
             if encoded >= size:
                 raise ValueError("Invalid encoded wide gradient block length")
-            block = codec.unpack(body.take(encoded), size) if encoded else body.take(size)
-            if type(block) is not bytes or len(block) != size:
-                raise ValueError("Invalid decoded wide gradient block")
-            digest.update(block)
+            if destination is None:
+                block = codec.unpack(body.take(encoded), size) if encoded else body.take(size)
+                if type(block) is not bytes or len(block) != size:
+                    raise ValueError("Invalid decoded wide gradient block")
+            else:
+                if materialized:
+                    block = destination[offset:offset + size]
+                else:
+                    slot = alternate if alternate is not None and offset // BLOCK_BYTES % 2 else destination
+                    block = slot[:size]
+                if encoded:
+                    if exponent is None:
+                        exponent = memoryview(bytearray(BLOCK_BYTES // 4))
+                    unpack_into(body.take(encoded), block, exponent[:size // 4])
+                else:
+                    block[:] = body.take(size)
+            if alternate is not None:
+                # The pending job reads the other slot. Check its result before scheduling this slot,
+                # which also makes the other slot available for the next decode.
+                await_digest()
+                digest_work = lookahead.submit(digest.update, block)
+            if digest_work is None:
+                digest.update(block)
             decoded_at = perf_counter()
             decode_s += decoded_at - started - (body.fetch_s - fetch_at_start)
             if first_decoded_s is None:
                 first_decoded_s = decoded_at - began
-            view = memoryview(block)
-            for start in range(0, size, chunk_bytes):
-                yield view[start:start + chunk_bytes]
+            yield block
+        if digest_work is not None:
+            mark = perf_counter()
+            await_digest()
+            decode_s += perf_counter() - mark
         seal = digest.digest()
         if seal != body.take(_DIGEST_BYTES):
             raise ValueError("Wide gradient digest mismatch")
         body.finish()
         raw_seal = seal.hex()
 
+    def pieces(blocks):
+        for block in blocks:
+            view = memoryview(block)
+            for start in range(0, len(block), chunk_bytes):
+                yield view[start:start + chunk_bytes]
+
     try:
-        header = _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_markers)
+        marker, magic, _ = _wire_format(version)
+        header = _header(descriptor, phase, raw_bytes, chunk_bytes, mask_size, forbidden_markers, marker)
         if authorized is not True or codec is None:
             raise ValueError("Wide gradient was not authorized")
+        native = supports_v2(codec)
+        if version == 2 and not native:
+            raise ValueError("FEW2 requires native libzstd")
+        if native:
+            unpack_into = codec.unpack_wide_v2_into if version == 2 else codec.unpack_wide_into
         if accumulator is None:
             data = bytearray(raw_bytes)
             view = memoryview(data)
-            offset = 0
-            for piece in pieces():
-                end = offset + len(piece)
-                view[offset:end] = piece
-                offset = end
+            if native:
+                for _ in blocks(view, materialized=True):
+                    pass
+            else:
+                offset = 0
+                for block in blocks():
+                    end = offset + len(block)
+                    view[offset:end] = block
+                    offset = end
         else:
             if accumulator.words != raw_bytes // 4 or len(accumulator.sizes) != mask_size:
                 raise ValueError("Wide gradient accumulator disagrees with the local layout")
-            accumulator.add(pieces(), header["mask"], raw_bytes // 4)
+            owned = type(accumulator) is Accumulator
+            direct = native and owned and accumulator.chunk_size * 4 >= BLOCK_BYTES
+            if block_sink is not None:
+                if not direct or version != 2 or lookahead is None:
+                    raise ValueError("A staged block sink requires native FEW2 and direct FP32 layout")
+                for index, block in enumerate(blocks(block_sink.buffer, alternate=lookahead.buffer())):
+                    block_sink.push(index * BLOCK_BYTES, block)
+            elif direct:
+                alternate = lookahead.buffer() if version == 2 and lookahead is not None else None
+                for index, block in enumerate(blocks(accumulator.wide_block_buffer(), alternate=alternate)):
+                    buffer = alternate if index % 2 else None
+                    accumulator.add_wide_block(index * BLOCK_BYTES // 4, len(block) // 4, buffer=buffer)
+            elif native and (owned or version == 2):
+                scratch = memoryview(bytearray(BLOCK_BYTES))
+                accumulator.add(pieces(blocks(scratch)), header["mask"], raw_bytes // 4)
+            else:
+                accumulator.add(pieces(blocks()), header["mask"], raw_bytes // 4)
             data = raw_bytes
         if raw_seal is None:
             raise ValueError("Wide gradient was not completely consumed")
@@ -341,3 +474,8 @@ def receive(store, key, descriptor, accumulator, codec, *, phase, raw_bytes, chu
             body.drain()
         error = f"rank 0 could not read early wide gradient: {exc}"
         return {"error": error}, 0 if accumulator is not None else b"", body.count, None
+    finally:
+        if digest_work is not None:
+            digest_work.cancel()
+            with suppress(Exception):
+                digest_work.result()

@@ -486,3 +486,127 @@ impl JobRun<'_> {
         Ok((issued, slot))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_sharing_cannot_consume_the_protected_cpu_slots() {
+        let cpu = crate::executor::CpuExecutor::new(3).unwrap();
+        let permit = cpu.try_reserve_above(2).unwrap();
+        assert_eq!(cpu.free(), 2);
+        assert!(cpu.try_reserve_above(2).is_none());
+        drop(permit);
+        assert_eq!(cpu.free(), 3);
+        let small_pool = crate::executor::CpuExecutor::new(2).unwrap();
+        assert!(small_pool.try_reserve_above(2).is_none());
+    }
+
+    #[test]
+    fn contention_is_latched_before_ticket_insertion() {
+        let demand = Demand::default();
+        let log = Mutex::default();
+        let first = demand.enter(Arc::from("a"), 0, 1, &log);
+        let same_job = demand.enter(Arc::from("a"), 1, 1, &log);
+        let foreign = demand.enter(Arc::from("b"), 2, 1, &log);
+        drop(first);
+        drop(same_job);
+        drop(foreign);
+        let records = log.lock().unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .map(|q| q.foreign_waiting_at_entry)
+                .collect::<Vec<_>>(),
+            [false, false, true]
+        );
+    }
+
+    #[test]
+    fn measured_queue_caps_source_and_elapsed_permit_time_is_charged_once() {
+        let cost = CpuMoveCost {
+            used_pressure_onset: false,
+            samples: 4,
+            wait_p25_ns: Some(4),
+            target_wait_ns: 2,
+            first_keep_ns: None,
+            first_target_wait_ns: 2,
+        };
+        assert_eq!(cost.totals(80, 3, 5), (Some(7), Some(7)));
+        let final_cost = CpuMoveCost {
+            first_keep_ns: Some(7),
+            target_wait_ns: 6,
+            ..cost
+        };
+        assert_eq!(final_cost.totals(80, 10, 5), (Some(7), Some(11)));
+        assert_eq!(
+            CpuMoveCost {
+                wait_p25_ns: None,
+                ..cost
+            }
+            .totals(80, 3, 5)
+            .0,
+            None
+        );
+    }
+
+    #[test]
+    fn cpu_proposal_rechecks_backlog_capacity_and_savings_after_reservation() {
+        let mut decision = DispatchDecision {
+            choose_start_ns: 0,
+            permit_select_ns: None,
+            snapshot_ns: 0,
+            evaluated_ns: 0,
+            at_ns: 0,
+            reserved_ns: None,
+            task: 0,
+            generation: 1,
+            rows: 0..1,
+            planned: "cpu0",
+            issued: "cpu0",
+            reason: "initial_plan",
+            ready_source_count: 10,
+            cpu_free: 0,
+            target_gpu_waiting: false,
+            waiting: vec![(Arc::from("background"), 151)],
+            work: 100,
+            cpu_sample: None,
+            gpu_sample: None,
+            cpu_move_cost: None,
+            own_gpu_service: None,
+            keep_ns: Some(SAVINGS_MARGIN_NS + 2),
+            move_ns: Some(1),
+        };
+        assert_eq!(decision.ineligible(Backend::Cpu, 2), None);
+        decision.waiting[0].1 = 150;
+        assert_eq!(
+            decision.ineligible(Backend::Cpu, 2),
+            Some("below_queue_threshold")
+        );
+        decision.waiting[0].1 = 151;
+        decision.target_gpu_waiting = true;
+        assert_eq!(
+            decision.ineligible(Backend::Cpu, 2),
+            Some("target_gpu_backlog")
+        );
+        decision.target_gpu_waiting = false;
+        decision.cpu_free = 1;
+        assert_eq!(
+            decision.ineligible(Backend::Cpu, 2),
+            Some("cpu_slot_available")
+        );
+        decision.cpu_free = 0;
+        decision.ready_source_count = 9;
+        assert_eq!(
+            decision.ineligible(Backend::Cpu, 2),
+            Some("below_batch_floor")
+        );
+        decision.ready_source_count = 10;
+        decision.keep_ns = Some(SAVINGS_MARGIN_NS + 1);
+        assert_eq!(
+            decision.ineligible(Backend::Cpu, 2),
+            Some("insufficient_cost_evidence")
+        );
+    }
+}

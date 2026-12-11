@@ -14,7 +14,15 @@ class Accumulator:
         self._staging = bytearray(chunk_size * 4 + 4)
         self._buffer = memoryview(self._staging)
         self._numeric = torch.frombuffer(self._staging, dtype=torch.float32)
+        self._frombuffer = torch.frombuffer
         self.chunk_size = chunk_size
+
+    def wide_block_buffer(self):
+        return self._buffer
+
+    def add_wide_block(self, start, count, *, buffer=None):
+        numeric = self._numeric if buffer is None else self._frombuffer(buffer, dtype=self._numeric.dtype)
+        self.value[start:start + count].add_(numeric[:count], alpha=1.)
 
     def add(self, pieces, mask, expected_words):
         if all(mask):

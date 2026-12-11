@@ -120,3 +120,20 @@ impl NodeClock {
         FinishEstimate::from_plans(original, alternative, false)
     }
 }
+#[test]
+fn last_output_depends_on_the_critical_branch_only() {
+    let top = Topology {
+        order: vec![0, 1, 2],
+        parents: vec![vec![], vec![], vec![0, 1]],
+        classes: vec!["left".into(), "right".into(), "join".into()],
+    };
+    let clock = GraphClock::new(top, Instant::now());
+    let ms = Duration::from_millis;
+    clock.started(1, Duration::ZERO, Some(ms(80)));
+    let mut s = clock.state.lock().unwrap();
+    s.nodes[2].cost = Some(ms(5));
+    assert_eq!(clock.end(&s, 0, Some(ms(100)), ms(1)), Some(ms(105)));
+    assert_eq!(clock.end(&s, 0, Some(ms(90)), ms(1)), Some(ms(95)));
+    assert_eq!(clock.end(&s, 0, Some(ms(70)), ms(1)), Some(ms(85)));
+    assert_eq!(clock.end(&s, 0, Some(ms(50)), ms(1)), Some(ms(85)));
+}

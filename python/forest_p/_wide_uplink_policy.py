@@ -26,6 +26,7 @@ class Sample:
     the gradient is ready and ``ack_s`` ends when application is acknowledged.
     Sender publication time includes encoding. The optional RAW transfer time
     is used only to estimate whether a new probe can repay its codec work.
+    A periodic weight refresh can delay the ACK independently of the gradient.
     """
 
     phase: int
@@ -41,6 +42,7 @@ class Sample:
     ack_s: float | None = None
     local_ready_s: float | None = None
     local_placement: tuple[tuple[int, int], ...] | None = None
+    periodic_weight_refresh: bool = False
 
 
 def _seconds(value):
@@ -65,6 +67,7 @@ def _valid(sample, phase, expected_mode, raw_bytes):
             or not _seconds(sample.encode_s) or not _seconds(sample.decode_s)
             or not _seconds(sample.root_s) or not _seconds(sample.ack_s)
             or not 0 < sample.root_s <= sample.ack_s
+            or type(sample.periodic_weight_refresh) is not bool
             or not _valid_local(sample)
             or type(sample.context) not in (tuple, str, type(None))):
         return False
@@ -149,13 +152,14 @@ def _payoff(reference, wide, phase):
         return "local_work_changed"
     if wide.root_s * wide.raw_bytes / wide.wire_bytes < .72 * min(raw.root_s for raw in reference):
         return "link_recheck"
+    ack_gain = True
     for raw in reference:
         adjustment = _local_gain(raw, wide)
         if wide.root_s + adjustment > raw.root_s - max(_MIN_GAIN_S, _MIN_GAIN_RATIO * raw.root_s):
             return "no_gain"
         if wide.ack_s + adjustment > raw.ack_s - max(_MIN_GAIN_S, _MIN_GAIN_RATIO * raw.ack_s):
-            return "no_ack_gain"
-    return "gain"
+            ack_gain = False
+    return "gain" if ack_gain else "no_ack_gain"
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +227,11 @@ class OnlinePolicy:
                     result = _payoff((raw,), candidate, phase)
                     reference = (raw,)
             if result != "gain":
+                if (result == "no_ack_gain" and self._state == "lease" and phase < self._until
+                        and wide is not None and wide.periodic_weight_refresh and self._wide is not None
+                        and not self._wide.periodic_weight_refresh and self._wide.phase + 1 == wide.phase):
+                    # Keep the adjacent clean comparison and the existing review date.
+                    return replace(state, reason="weight_refresh_ack_deferred")
                 # The first RAW observation in a slower regime cannot confirm
                 # the old probe. Keep the earlier baseline so a second RAW
                 # observation can establish a change and support a new probe.
