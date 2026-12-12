@@ -13,6 +13,8 @@ Use --verify-physical-hosts for a multi-host measurement that requires a distinc
 host identity for each node and an actual shard from every worker at every step.
 For Mac, Ubuntu and Windows mixed training, add
 --expect-devices mps,cpu,cpu,cuda,cpu to assert the registered device counts.
+On a single Windows host, use --expect-devices cuda,cpu to check both workers
+and --cpu-threads 12 --cuda-host-threads 4 to size their host teams separately.
 """
 import argparse
 from collections import Counter
@@ -183,15 +185,16 @@ class PayloadMeter:
         return values
 
 
-def make_measured_trainer(context, model, optimizer, store, *, rank, world, device, dynamic):
+def make_measured_trainer(context, model, optimizer, store, *, rank, world, device, dynamic, cuda_bulk_gradients=False):
     """Let the public trainer negotiate with the native Store before observing payloads."""
     from forest_p import hybrid
 
+    options = {"cuda_bulk_gradients": True} if cuda_bulk_gradients else {}
     if context is not None:
-        trainer = context.trainer(model, optimizer, dynamic=dynamic)
+        trainer = context.trainer(model, optimizer, dynamic=dynamic, **options)
     else:
         trainer = hybrid.HybridTrainer(model, optimizer, store, rank=rank, world_size=world, device=device,
-                                       prefix="train", dynamic=dynamic)
+                                       prefix="train", dynamic=dynamic, **options)
     meter = PayloadMeter(trainer.store)
     trainer.store = meter
     return trainer, meter
@@ -347,6 +350,12 @@ def _set_managed_cpu_threads(count):
     return torch.get_num_threads()
 
 
+def _worker_threads(args, device):
+    if device.type == "cuda" and getattr(args, "cuda_host_threads", None) is not None:
+        return args.cuda_host_threads
+    return args.cpu_threads
+
+
 def _run_worker(args, context, cleanup):
     from forest_p import hybrid, _torch_ops
 
@@ -354,6 +363,9 @@ def _run_worker(args, context, cleanup):
     world = len(args.devices)
     physical = getattr(args, "verify_physical_hosts", False)
     expected_devices = getattr(args, "expect_devices", None)
+    cuda_bulk = getattr(args, "cuda_bulk_gradients", False)
+    if cuda_bulk and [torch.device(d).type for d in args.devices] != ["cuda", "cpu"]:
+        raise ValueError("--cuda-bulk-gradients requires a CUDA root followed by a CPU worker")
     config = configured_workload(args)
     workload_config = workload_signature(config)
     device = torch.device(args.devices[rank])
@@ -366,7 +378,7 @@ def _run_worker(args, context, cleanup):
         probe = getattr(hybrid, "_cpu_capacity", None)
     if probe is None:
         if delegated is None:
-            torch.set_num_threads(args.cpu_threads)
+            torch.set_num_threads(_worker_threads(args, device))
     else:
         cleanup.callback(_set_managed_cpu_threads, args.cpu_threads)
         active_budget = probe(args.cpu_threads) or args.cpu_threads
@@ -418,7 +430,8 @@ def _run_worker(args, context, cleanup):
     trainer = None
     if store is not None:
         trainer, meter = make_measured_trainer(context, model, optimizer, store, rank=rank, world=world,
-                                               device=device, dynamic=args.schedule == "dynamic")
+                                               device=device, dynamic=args.schedule == "dynamic",
+                                               cuda_bulk_gradients=cuda_bulk)
     if trainer is not None:
         cleanup.callback(trainer.close)
     identity["initial_weights"] = common.tensor_digest(model.state_dict().items())
@@ -427,6 +440,13 @@ def _run_worker(args, context, cleanup):
     thread_changes = args.cpu_thread_changes if device.type == "cpu" else {}
     thread_history = [] if probe is not None or delegated is not None else [[1, torch.get_num_threads()]]
     common.sync(device)
+    if device.type == "cuda":
+        # Per-process PyTorch allocator counters on this worker's device, including
+        # the resident model and cache. Keep all sampling outside the timed region.
+        memory_index = device.index if device.index is not None else torch.cuda.current_device()
+        torch.cuda.reset_peak_memory_stats(memory_index)
+        baseline_allocated = torch.cuda.memory_allocated(memory_index)
+        baseline_reserved = torch.cuda.memory_reserved(memory_index)
     if store is not None:
         store.set(f"ready/{rank}", b"1")
         if rank == 0:
@@ -452,7 +472,7 @@ def _run_worker(args, context, cleanup):
             thread_history.append([step_number, torch.get_num_threads()])
         visited = []
         def compute(first, last):
-            part = batch[first:last, :length + 1].to(device)
+            part = batch[first:last, :length + 1].to(device, non_blocking=device.type == "cuda")
             visited.append([first, first + len(part)])
             return loss_on(model, part)
         if trainer is None:
@@ -477,6 +497,9 @@ def _run_worker(args, context, cleanup):
         if rank == 0:
             store.wait([f"finished/{r}" for r in range(world)])
     elapsed = time.perf_counter() - start
+    if device.type == "cuda":
+        peak_allocated = torch.cuda.max_memory_allocated(memory_index)
+        peak_reserved = torch.cuda.max_memory_reserved(memory_index)
     if trainer is None:
         history = [dict(step=k+1, allocations=[args.batch],loss=float(loss)) for k,loss in enumerate(losses)]
     name = str(device)
@@ -493,11 +516,19 @@ def _run_worker(args, context, cleanup):
                   samples=sum(b-a for step in ranges for a,b in step), source_sha256=sources,
                   fixture_identity=identity, final_weights_sha256=common.tensor_digest(model.state_dict().items()),
                   groups=trainer._groups if trainer else None, step_store_bytes=store_bytes, step_weight_reads=weight_reads)
+    if device.type == "cuda":
+        detail["cuda_memory"] = dict(
+            device_index=memory_index,
+            baseline_allocated_bytes=baseline_allocated, baseline_reserved_bytes=baseline_reserved,
+            peak_allocated_bytes=peak_allocated, peak_reserved_bytes=peak_reserved,
+            peak_allocated_increase_bytes=peak_allocated - baseline_allocated,
+            peak_reserved_increase_bytes=peak_reserved - baseline_reserved)
     if context is not None:
         detail.update(node_rank=context.node_rank, local_rank=context.local_rank)
     if trainer is not None:
         latency = getattr(trainer, "_group_latency", None)
         detail["collective_negotiation"] = dict(
+            shared_pair=getattr(trainer, "_pair", None) is not None,
             native_libuv=getattr(getattr(context, "membership", None), "_native_libuv", False),
             grouped_uplink=(getattr(trainer, "_uplink_dispatcher", None) is not None
                             or getattr(trainer, "_uplink_sender", None) is not None),
@@ -580,6 +611,8 @@ def _run_worker(args, context, cleanup):
         result["physical_topology"] = topology
     if device_mix is not None:
         result["verified_device_mix"] = device_mix
+    if cuda_bulk:
+        result["cuda_bulk_gradient_steps"] = trainer.report()["cuda_bulk_gradient_steps"]
     common.publish(args.output, result)
     print(json.dumps({k:result[k] for k in ("devices","seed","steps","tokens_per_second","validation")}), flush=True)
 
@@ -594,8 +627,9 @@ def cluster_worker(context, args):
         args.microbatches *= context.world_size
     if len(args.microbatches) != context.world_size:
         raise ValueError("Provide one microbatch cap or one per discovered device")
-    if getattr(args, "verify_physical_hosts", False) and args.batch < context.world_size:
-        raise ValueError("Physical host verification requires at least one sample per worker per update")
+    if ((getattr(args, "verify_physical_hosts", False) or getattr(args, "expect_devices", None))
+            and args.batch < context.world_size):
+        raise ValueError("Device verification requires at least one sample per worker per update")
     worker(args, context)
 
 
@@ -690,6 +724,9 @@ def main():
     p.add_argument("--cpu-threads", type=int,
                    help="Exact PyTorch intra-op threads per worker on this host. By default use four, capped by "
                         "available CPUs in Linux hybrid and cluster CPU workers without a thread-change schedule.")
+    p.add_argument("--cuda-host-threads", type=int, help="Override --cpu-threads in CUDA workers only.")
+    p.add_argument("--cuda-bulk-gradients", action="store_true",
+                   help="Try a single packed gradient upload in a local CUDA/CPU pair and report actual uses.")
     p.add_argument("--cpu-thread-change", action="append", default=[], metavar="STEP=THREADS",
                    help="Change intra-op threads on this host's CPU workers before a training step. Repeat for more changes.")
     p.add_argument("--local-ranks",help="Comma-separated ranks on this host; defaults to all.")
@@ -699,7 +736,7 @@ def main():
     p.add_argument("--verify-physical-hosts", action="store_true",
                    help="Require each node to run on a distinct host and every worker to process each update.")
     p.add_argument("--expect-devices", metavar="KINDS",
-                   help="Require this comma-separated multiset of cpu, mps and cuda workers. Requires --verify-physical-hosts.")
+                   help="Require these cluster worker kinds with multiplicity. For multiple hosts add --verify-physical-hosts.")
     p.add_argument("--master-addr",default=unset)
     p.add_argument("--master-port",type=int,default=unset)
     p.add_argument("--timeout",type=int,default=unset)
@@ -710,12 +747,18 @@ def main():
     if args.verify_physical_hosts and (args.mode != "cluster" or args.num_nodes < 2 or args.make_fixture):
         p.error("--verify-physical-hosts requires multi-host cluster training")
     if args.expect_devices is not None:
-        if not args.verify_physical_hosts:
-            p.error("--expect-devices requires --verify-physical-hosts")
+        if args.mode != "cluster" or args.make_fixture:
+            p.error("--expect-devices requires cluster training")
+        if args.num_nodes > 1 and not args.verify_physical_hosts:
+            p.error("--expect-devices requires --verify-physical-hosts for multiple hosts")
         args.expect_devices = sorted(kind.strip() for kind in args.expect_devices.split(","))
         if any(kind not in DEVICE_KINDS for kind in args.expect_devices):
             p.error("--expect-devices accepts only cpu, mps and cuda, repeated once per worker")
     args.auto_cpu_threads = args.cpu_threads is None and not args.cpu_thread_change
+    if args.cuda_host_threads is not None and args.cuda_host_threads < 1:
+        p.error("--cuda-host-threads must be positive")
+    if args.cuda_bulk_gradients and (args.mode == "native" or args.num_nodes != 1 or args.make_fixture):
+        p.error("--cuda-bulk-gradients requires a local hybrid or cluster training job")
     if args.cpu_threads is None:
         args.cpu_threads = 4
     if (min(args.batch, args.steps, args.cpu_threads) < 1 or args.timeout <= 0

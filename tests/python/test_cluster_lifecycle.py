@@ -287,7 +287,7 @@ if __name__ == '__main__':
                 self.assertEqual(errors, [None, None])
                 self.assertFalse(waiting.is_set())
 
-    def test_spawn_forwards_the_linux_cpu_budget_and_preserves_the_parent(self):
+    def test_spawn_forwards_the_cpu_budget_on_linux_and_windows_and_preserves_the_parent(self):
         owner = self.dist.FileStore(str(Path(self.folder, "scope")), -1)
         previous = torch.get_num_threads()
         with patch("forest_p._cluster_membership.discover_local_devices", return_value=("cpu",)):
@@ -296,9 +296,55 @@ if __name__ == '__main__':
             with self.assertRaisesRegex(ValueError, "positive integer"):
                 cluster.launch(_write_thread_budget, prefix="invalid", store=owner,
                                args=(self.folder,), cpu_thread_budget=0, timeout_seconds=15)
-        expected = "1" if sys.platform.startswith("linux") else "None"
+        expected = "1" if sys.platform.startswith("linux") or sys.platform == "win32" else "None"
         self.assertEqual(Path(self.folder, "budget").read_text(), expected)
         self.assertEqual(torch.get_num_threads(), previous)
+
+    def test_windows_launch_limits_cuda_and_cpu_teams_independently(self):
+        owner = self.dist.FileStore(str(Path(self.folder, "windows-teams")), -1)
+        for label, options, env, expected in (
+                ("split", dict(cpu_thread_budget=12, cuda_host_thread_budget=4), {}, [4, 12]),
+                ("capped", dict(cpu_thread_budget=24, cuda_host_thread_budget=24), {}, [16, 16]),
+                ("cpu-only", dict(cpu_thread_budget=8), {}, [16, 8]),
+                ("cuda-only", dict(cuda_host_thread_budget=2), {}, [2, 16]),
+                ("configured", dict(cpu_thread_budget=12, cuda_host_thread_budget=4), {"OMP_NUM_THREADS": "16"}, [16, 16]),
+                ("default", {}, {}, [16, 16])):
+            team = [16]
+            observed = []
+
+            def entry(context):
+                if context.device.type == "cuda":
+                    self.assertIsNone(context._cpu_thread_budget)
+                elif context._cpu_thread_budget is not None:
+                    context._cpu_thread_budget.before_compute()
+                observed.append((str(context.device), team[0]))
+
+            def inline_process(*, target, args):
+                process = Mock(exitcode=0)
+                process.is_alive.return_value = False
+                process.start.side_effect = lambda: target(*args)
+                return process
+
+            with (self.subTest(label=label), patch.dict(os.environ, env, clear=True),
+                  patch.object(cluster, "sys", SimpleNamespace(platform="win32")),
+                  patch("forest_p._cluster_membership.discover_local_devices", return_value=("cuda:0", "cpu")),
+                  patch.object(cluster.multiprocessing, "get_context", return_value=SimpleNamespace(Process=inline_process)),
+                  patch.object(cluster, "_cpu_capacity", side_effect=AssertionError("Linux affinity probe")),
+                  patch.object(torch.cuda, "set_device") as select,
+                  patch.object(torch, "get_num_threads", lambda: team[0]),
+                  patch.object(torch, "set_num_threads", lambda n: team.__setitem__(0, n))):
+                cluster.launch(entry, prefix=label, store=owner, timeout_seconds=5, **options)
+                select.assert_called_once_with(torch.device("cuda:0"))
+                self.assertEqual(observed, [("cuda:0", expected[0]), ("cpu", expected[1])])
+                self.assertEqual(team, [16])
+
+    def test_invalid_cuda_team_rejected_before_spawn(self):
+        owner = self.dist.FileStore(str(Path(self.folder, "invalid-cuda")), -1)
+        with patch("forest_p._cluster_membership.discover_local_devices", return_value=("cuda:0", "cpu")):
+            for index, invalid in enumerate((0, -1, True, 2.5)):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "cuda_host_thread_budget"):
+                    cluster.launch(_write_rank, prefix=f"invalid-{index}", store=owner,
+                                   cuda_host_thread_budget=invalid, timeout_seconds=5)
 
     def test_public_launch_spawns_distinct_cpu_workers_with_a_shared_budget(self):
         parent_affinity = os.sched_getaffinity(0) if hasattr(os, "sched_getaffinity") else None

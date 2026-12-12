@@ -33,6 +33,17 @@ class _ThreadStore:
     def get(self, key):
         return self.multi_get([key])[0]
 
+    def add(self, key, value):
+        with self.condition:
+            result = int(self.values.get(key, b"0")) + value
+            self.values[key] = str(result).encode()
+            self.condition.notify_all()
+            return result
+
+    def check(self, keys):
+        with self.condition:
+            return all(key in self.values for key in keys)
+
     def wait(self, keys):
         self.multi_get(keys)
 

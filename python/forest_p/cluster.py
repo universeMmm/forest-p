@@ -32,9 +32,10 @@ class _Endpoint:
 
 
 class _WorkerCPUBudget:
-    """Manage the intra-op team of a spawned CPU worker's entry thread."""
+    """Manage the intra-op team on a spawned worker's entry thread."""
 
-    _thread_environment = ("OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "OMP_DYNAMIC", "MKL_NUM_THREADS",
+    _thread_environment = ("OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "OMP_DYNAMIC", "OMP_PROC_BIND",
+                           "TORCH_NUM_THREADS", "MKL_NUM_THREADS",
                            "MKL_DOMAIN_NUM_THREADS", "MKL_DYNAMIC", "GOMP_CPU_AFFINITY", "KMP_AFFINITY",
                            "OPENBLAS_NUM_THREADS", "BLIS_NUM_THREADS")
 
@@ -63,7 +64,7 @@ class _WorkerCPUBudget:
 
     def before_compute(self):
         if self._owns():
-            available = _cpu_capacity(self.ceiling)
+            available = self.ceiling if sys.platform == "win32" else _cpu_capacity(self.ceiling)
             # Unknown reads keep the last confirmed restriction. The first unknown
             # still honors the explicitly delegated ceiling.
             self._set(min(self.expected, self.ceiling) if available is None else available)
@@ -145,13 +146,14 @@ class ClusterContext:
         return self.membership.ranks
 
     def trainer(self, model, optimizer=None, *, dynamic=True, approximate_weights=False, approximate_gradients=False,
-                first_batch_calibration=False):
+                first_batch_calibration=False, cuda_bulk_gradients=False):
         """Construct the same global collective on every worker, in the same call order.
 
         The optional approximate transport modes change training numerics. All
         participants must opt in and agree on supported grouped transport.
         First-batch calibration also requires unanimous opt-in and a deterministic,
         sample-separable FP32 callback. See HybridTrainer for the training contract.
+        cuda_bulk_gradients only changes gradient installation on an eligible CUDA root.
         """
         prefix = f"training/{self._trainers}"
         self._trainers += 1
@@ -163,7 +165,7 @@ class ClusterContext:
                                 device=self.device, prefix=prefix, dynamic=dynamic, _cluster_nodes=nodes,
                                 _retire_body_owner=self._retire_body_owner, _native_libuv=self.membership._native_libuv,
                                 approximate_weights=approximate_weights, approximate_gradients=approximate_gradients,
-                                first_batch_calibration=first_batch_calibration)
+                                first_batch_calibration=first_batch_calibration, cuda_bulk_gradients=cuda_bulk_gradients)
         if self._cpu_thread_budget is not None:
             trainer._worker_cpu_budget = self._cpu_thread_budget
         if self._retirement_flushes is not None and trainer._retire_bodies is not None:
@@ -277,14 +279,13 @@ def _worker(entry, args, membership, member, endpoint, prefix, seconds, cpu_thre
             torch.cuda.set_device(device)
         if cpu_affinity:
             _pin_cpu_worker(cpu_affinity)
-        budget = (_WorkerCPUBudget(torch, cpu_thread_budget)
-                  if cpu_thread_budget is not None and device.type == "cpu"
-                  and (cpu_affinity is not None or sys.platform.startswith("linux")) else None)
+        budget = _WorkerCPUBudget(torch, cpu_thread_budget) if cpu_thread_budget is not None else None
         flushes = [] if retire_body_owner is not None and member.rank == 0 else None
-        ctx = ClusterContext(member, membership, device, dist.PrefixStore("workers", scope), _cpu_thread_budget=budget,
+        ctx = ClusterContext(member, membership, device, dist.PrefixStore("workers", scope),
+                             _cpu_thread_budget=budget if device.type == "cpu" else None,
                              _retire_body_owner=retire_body_owner, _retirement_flushes=flushes)
         try:
-            if budget is not None and cpu_affinity is not None:
+            if budget is not None and (cpu_affinity is not None or device.type == "cuda" or sys.platform == "win32"):
                 budget.use_ceiling()
             entry(ctx, *args)
         except BaseException:
@@ -333,7 +334,7 @@ def _wait_for_hosts(scope, keys, seconds, check_termination):
 
 def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
            master_addr=None, master_port=None, host=None, timeout_seconds=300, cpu_thread_budget=None,
-           store_node_rank=None, cpu_workers=1):
+           store_node_rank=None, cpu_workers=1, cuda_host_thread_budget=None):
     """Start local workers for a single global training pool, once per participating host.
 
     Use a shared, fresh prefix. Pass the same reachable rendezvous address and port to each
@@ -349,10 +350,12 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
     identifies the existing listener, which the caller keeps alive until all launches finish.
     If the agreed Store node is a remote group, its representative can retire grouped data.
 
-    Passing cpu_thread_budget=N delegates intra-op sizing for this host's spawned Linux CPU
-    worker during ordinary context.trainer steps. N is an upper bound, also limited by the
-    launching and spawned processes' PyTorch teams. Leave it unset for application-managed
-    threads. A configured threading environment or a changed worker team takes precedence.
+    cpu_thread_budget limits PyTorch intra-op threads for the local CPU worker on
+    Windows and Linux. Linux also checks CPU affinity during context.trainer steps.
+    cuda_host_thread_budget independently limits host threads in each CUDA process.
+    Each limit is capped by the launching and spawned processes' PyTorch teams.
+    Leave either unset for application-managed threads. A configured threading
+    environment or a changed worker team takes precedence.
     Use this option only for a dedicated training worker with no concurrent tensor work.
 
     Set cpu_workers to start multiple CPU workers on this host. Each worker has its own
@@ -408,12 +411,16 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
                 raise ValueError("store_node_rank requires a TCPStore")
             if store_node_rank:
                 retire_body_owner = next(lane.rank for lane in membership.ranks if lane.node_rank == store_node_rank)
-        if cpu_thread_budget is not None and (type(cpu_thread_budget) is not int or cpu_thread_budget < 1):
-            raise ValueError("cpu_thread_budget must be a positive integer or None")
+        for name, limit in (("cpu_thread_budget", cpu_thread_budget),
+                            ("cuda_host_thread_budget", cuda_host_thread_budget)):
+            if limit is not None and (type(limit) is not int or limit < 1):
+                raise ValueError(f"{name} must be a positive integer or None")
         ceiling = None
-        if (cpu_thread_budget is not None and sys.platform.startswith("linux")
+        if (cpu_thread_budget is not None and (sys.platform.startswith("linux") or sys.platform == "win32")
                 and any(m.device == "cpu" for m in membership.local_ranks)):
             ceiling = min(cpu_thread_budget, torch.get_num_threads())
+        cuda_ceiling = (min(cuda_host_thread_budget, torch.get_num_threads())
+                        if cuda_host_thread_budget is not None else None)
         teams = iter(_cpu_worker_teams(cpu_workers, torch.get_num_threads(), cpu_thread_budget)) if cpu_workers > 1 else None
         if (os.name == "posix" and threading.current_thread() is threading.main_thread()
                 and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL):
@@ -423,6 +430,8 @@ def launch(worker, *, node_rank=0, num_nodes=1, prefix, args=(), store=None,
             check_termination()
             params = (worker, args, membership, member, endpoint, prefix, timeout_seconds)
             local_budget = ceiling if member.device == "cpu" else None
+            if member.device.startswith("cuda:"):
+                local_budget = cuda_ceiling
             if teams is not None and member.device == "cpu":
                 local_budget, cpus = next(teams)
                 params += (local_budget, retire_body_owner, cpus)

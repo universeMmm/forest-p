@@ -93,6 +93,28 @@ python benchmarks/hybrid_decoder_scaling.py --config examples/cluster.json
 
 只验证自动选择的单个设备时，可运行 `python benchmarks/train.py smoke --data .training/tiny-shakespeare.txt`。
 
+### Windows 单机训练
+
+**CPU 与 NVIDIA GPU 协同训练**时，可以分别设置两个进程的 PyTorch 算子内线程数。历史版本在 i7-13700KF 和 RTX 4080 上运行 TinyDecoder，CPU 进程用 12 个线程、CUDA 进程用 4 个主机线程，相比两进程各用 16 个线程，全局批量 64 和 512 的配对吞吐分别提高 9.53% 和 8.90%。每档各测 4 个种子、每次 8 步。当前版本的 Windows 吞吐待复测，其他机器可按实际核心数调整。
+
+准备好语料后，在 PowerShell 中用同一份输入和初始权重分别测量线程调整和批量梯度上传。每次复测使用新目录。
+
+```powershell
+$dir = ".training/win-" + [guid]::NewGuid().ToString("N")
+$job = @("--batch", "64", "--steps", "8", "--seed", "4801", "--fixture", "$dir/input.pt")
+python benchmarks/hybrid_decoder_scaling.py @job --make-fixture
+$pair = @("--mode", "cluster", "--expect-devices", "cuda,cpu", "--microbatches", "32,8")
+python benchmarks/hybrid_decoder_scaling.py @job @pair --cpu-threads 16 --output "$dir/base.json"
+python benchmarks/hybrid_decoder_scaling.py @job @pair --cpu-threads 12 --cuda-host-threads 4 --output "$dir/split.json"
+python benchmarks/hybrid_decoder_scaling.py @job @pair --cpu-threads 12 --cuda-host-threads 4 --cuda-bulk-gradients --output "$dir/bulk.json"
+```
+
+对照报告中的 `fixture_identity`、`cpu_threads_by_rank`、`tokens_per_second` 和 `validation.loss`。线程数按 CUDA、CPU 的顺序排列。接入自己的训练任务时，可向 `cluster.launch` 传入 `cpu_thread_budget=12, cuda_host_thread_budget=4`。这两个参数是上限，启动器会保留已有的线程环境配置。
+
+同机 CUDA 主进程和 CPU 进程协商好共享内存后，可以直接读取对方的梯度和权重。可选的 `ctx.trainer(..., cuda_bulk_gradients=True)` 将符合条件的 FP32 AdamW 梯度合并上传，再拆到独立显存。该路径需要额外的临时显存。算子缺失、梯度不齐或临时分配失败时，训练器回到逐参数上传。用 `cuda_bulk_gradient_steps` 核对实际使用批量上传的步数。`workers[].cuda_memory` 记录每个 CUDA 进程的 PyTorch 显存分配和保留量，包括训练前的基线、训练峰值及增量。[启动器](python/forest_p/cluster.py) · [梯度归并](python/forest_p/hybrid.py)
+
+**单卡训练**可用 `python benchmarks/train.py smoke --device cuda --precision bf16 --data .training/tiny-shakespeare.txt` 检查训练和恢复。固定长度输入只收集抽中的行，CUDA 在当前流上提交非阻塞传输。BF16 验证在一轮内复用权重转换，更新模型前退出该轮自动混合精度上下文。[单卡训练与验证](benchmarks/tiny_decoder.py)
+
 ### 多节点
 
 在同一份配置里填入各主机的名称。节点数量由 `nodes` 的条目数决定，列表顺序对应从 0 开始的节点编号。每台主机可用 `python -c "import socket; print(socket.gethostname())"` 查询自己的名称。

@@ -18,7 +18,7 @@ from torch import distributed as dist
 from torch.nn import functional as F
 
 from benchmarks.report import write_json_atomic
-from benchmarks.tiny_decoder import BATCH, LENGTH, LR, Corpus, TinyDecoder
+from benchmarks.tiny_decoder import BATCH, LENGTH, LR, Corpus, TinyDecoder, validation_losses
 from benchmarks.train import CORPUS_SHA, checked_data
 from forest_p import backend_info
 from forest_p.distributed import distributed_session
@@ -290,7 +290,7 @@ def training_step(args, session, corpus, generator, engine, optimizer, dtype):
     # All ranks draw the same global batch, then each rank processes a disjoint slice.
     starts = torch.randint(len(corpus.train) - LENGTH, (args.global_batch,), generator=generator)
     local_starts = starts.chunk(session.world_size)[session.rank]
-    tokens = corpus.train[local_starts[:, None] + corpus.offsets].to(session.device)
+    tokens = corpus.rows(local_starts, session.device)
     engine.train()
     if args.engine == "ddp":
         optimizer.zero_grad(set_to_none=True)
@@ -308,8 +308,6 @@ def training_step(args, session, corpus, generator, engine, optimizer, dtype):
 def _local_validation_counts(model, session, corpus, dtype):
     model.eval()
     valid = corpus.valid
-    losses = []
-    local_n = 0
     # The final padded chunk uses the same context boundaries as the single-device benchmark.
     chunk = BATCH * LENGTH
     starts = range(session.rank * chunk, len(valid) - 1, session.world_size * chunk)
@@ -317,17 +315,9 @@ def _local_validation_counts(model, session, corpus, dtype):
     packets = [valid[start:start + chunk + 1] for start in starts]
     if packets and valid.device != session.device:
         sizes = [len(packet) for packet in packets]
-        packets = torch.cat(packets).to(session.device).split(sizes)
-    for packet in packets:
-        n = len(packet) - 1
-        x, y = packet[:-1], packet[1:]
-        if n < chunk:
-            x = F.pad(x, (0, chunk - n))
-            y = F.pad(y, (0, chunk - n), value=-100)
-        with autocast(session.device, dtype):
-            logits = model(x.reshape(BATCH, LENGTH))
-            losses.append(F.cross_entropy(logits.flatten(0, 1).float(), y, reduction="sum"))
-        local_n += n
+        packets = torch.cat(packets).to(session.device, non_blocking=session.device.type == "cuda").split(sizes)
+    losses, local_n = validation_losses(model, packets, BATCH, LENGTH, session.device,
+                                        lambda: autocast(session.device, dtype))
     loss_sum = (torch.stack(losses).double().sum() if losses
                 else torch.zeros((), device=session.device, dtype=torch.float64))
     return torch.stack((loss_sum, loss_sum.new_tensor(local_n)))

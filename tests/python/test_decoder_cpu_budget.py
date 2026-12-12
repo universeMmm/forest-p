@@ -146,6 +146,49 @@ class DecoderFixtureWorkloadTests(unittest.TestCase):
 
 @unittest.skipUnless(torch is not None and torch.distributed.is_available(), "requires CPU PyTorch Store")
 class DecoderBudgetTests(unittest.TestCase):
+    def test_single_host_cuda_pair_checks_workers_and_selects_role_threads(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+        from forest_p import cluster
+
+        with TemporaryDirectory() as td:
+            base = ["scaling", "--mode", "cluster", "--expect-devices", "cuda,cpu",
+                    "--cpu-threads", "12", "--output", str(Path(td, "result.json"))]
+            for flags, cuda_threads in (([], 12), (["--cuda-host-threads", "4", "--cuda-bulk-gradients"], 4)):
+                with patch("sys.argv", [*base, *flags]), patch.object(cluster, "launch") as launch:
+                    cli.main()
+                args, = launch.call_args.kwargs["args"]
+                self.assertEqual(args.expect_devices, ["cpu", "cuda"])
+                self.assertEqual(cli._worker_threads(args, torch.device("cpu")), 12)
+                self.assertEqual(cli._worker_threads(args, torch.device("cuda:0")), cuda_threads)
+                self.assertEqual(args.cuda_bulk_gradients, bool(flags))
+                args.batch = 1
+                ctx = SimpleNamespace(rank=0, world_size=2, devices=[SimpleNamespace(device=name)
+                                                                   for name in ("cuda:0", "cpu")])
+                with self.assertRaisesRegex(ValueError, "one sample per worker"):
+                    cli.cluster_worker(ctx, args)
+                if flags:
+                    args.rank, args.devices = 0, ["cpu", "cpu"]
+                    with self.assertRaisesRegex(ValueError, "CUDA root"):
+                        cli.worker(args)
+
+            with (patch("sys.argv", [*base, "--cuda-host-threads", "0"]),
+                  redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit)):
+                cli.main()
+            self.assertIn("--cuda-host-threads must be positive", errors.getvalue())
+
+    def test_bulk_option_reaches_the_public_trainer(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+        from forest_p import cluster
+
+        rank = cluster.ClusterRank(0, 0, 0, "local", "cuda:0")
+        peer = cluster.ClusterRank(1, 1, 0, "local", "cpu")
+        membership = cluster.ClusterMembership(1, 0, (rank, peer))
+        ctx = cluster.ClusterContext(rank, membership, torch.device(rank.device), local_test_store())
+        with patch.object(cluster, "HybridTrainer") as ctor:
+            cli.make_measured_trainer(ctx, object(), object(), ctx.store, rank=0, world=2, device=ctx.device,
+                                      dynamic=True, cuda_bulk_gradients=True)
+        self.assertIs(ctor.call_args.kwargs["cuda_bulk_gradients"], True)
+
     def test_default_cluster_cli_delegates_the_budget_once(self):
         import os
         from benchmarks import hybrid_decoder_scaling as cli

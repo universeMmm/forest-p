@@ -288,14 +288,16 @@ def _pair_frame(pair, header, payload):
     return {**header, _PAIR_BYTES: len(payload)}, b""
 
 
-def _pair_payload(pair, header, data, sender):
+def _pair_payload(pair, header, data, sender, *, can_borrow=None):
     if _PAIR_BYTES not in header:
         return data
     size = header.pop(_PAIR_BYTES)
     slot = pair.slots[sender]
     if data or type(size) is not int or not _CHUNK <= size <= slot.size:
         raise ValueError("Invalid local pair payload length")
-    # The peer can reuse this slot once the receiver acknowledges the step.
+    # The caller must release a borrowed slot before publishing its response.
+    if can_borrow is not None and can_borrow():
+        return memoryview(slot.buf)[:size]
     return bytes(slot.buf[:size])
 
 
@@ -633,6 +635,25 @@ def _m5_split_copy(torch):
     return split_copy if callable(split_copy) and _is_apple_m5(torch) else None
 
 
+def _cuda_split_copy(torch):
+    """Use the native CUDA out kernel only when this PyTorch build provides it."""
+    split = getattr(torch, "split_with_sizes_copy", None)
+    try:
+        if (not callable(split) or torch.version.cuda is None
+                or not torch._C._dispatch_has_kernel_for_dispatch_key("aten::split_with_sizes_copy.out", "CUDA")):
+            return None
+    except (AttributeError, RuntimeError, OSError, TypeError):
+        return None
+
+    def copy_splits(flat, sizes):
+        # Each parameter owns its gradient, even when a caller retains it across updates.
+        parts = [flat.new_empty(size) for size in sizes]
+        split(flat, sizes, out=parts)
+        return parts
+
+    return copy_splits
+
+
 def _first_batch_pilot_caps(kinds):
     accelerators = ("mps", "cuda")
     if len(kinds) == 4 and kinds[0] in accelerators and kinds[1] == kinds[3] == "cpu":
@@ -663,13 +684,16 @@ class HybridTrainer:
     sample-separable FP32 loss whose gradients are independent of batching, rank
     and execution order. The eligible initial batch is distributed across two
     pairs of workers. Rank 0 must use SGD and the model must have no buffers.
+    cuda_bulk_gradients lets a CUDA root in a local CUDA/CPU pair upload dense
+    FP32 AdamW gradients together. This requires a temporary device buffer and
+    falls back to individual copies when the layout or device is ineligible.
     A failed collective is terminal; restart from a checkpoint with a new prefix.
     Configure the shared Store's timeout to bound a disconnected worker's wait.
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
                  _retire_body_owner=None, _native_libuv=False, approximate_weights=False, approximate_gradients=False,
-                 first_batch_calibration=False):
+                 first_batch_calibration=False, cuda_bulk_gradients=False):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -1307,6 +1331,11 @@ class HybridTrainer:
         self._split_copy = (_m5_split_copy(self.torch)
                             if rank == 0 and self.device.type == "mps" and (world_size > 2 or self._pair is not None)
                             else None)
+        self._local_cuda_pair = (self._pair is not None and self.torch.device(self.devices[0]).type == "cuda"
+                                 and self.torch.device(self.devices[1]).type == "cpu")
+        self._cuda_bulk_steps = 0 if cuda_bulk_gradients is True and rank == 0 else None
+        if self._cuda_bulk_steps is not None and self._local_cuda_pair:
+            self._split_copy = _cuda_split_copy(self.torch)
         self._operator_routing = (_create_operator_routing(self._state[0].device, self._parameter_ids,
                                                           dynamic=self.dynamic)
                                   if world_size > 1 else None)
@@ -1393,12 +1422,15 @@ class HybridTrainer:
     def _plain_weight_copy(self):
         # User dispatch code must not receive an alias of a retained weight basis.
         torch = self.torch
-        return self._plain_tensor_ops() and all(
-            type(t) in (torch.Tensor, torch.nn.Parameter) and "copy_" not in vars(t) for t in self._state)
+        native = getattr(getattr(torch._C, "TensorBase", None), "copy_", None)
+        return (native is not None and torch.Tensor.copy_ is torch.nn.Parameter.copy_ is native
+                and self._plain_tensor_ops() and all(
+                    type(t) in (torch.Tensor, torch.nn.Parameter) and "copy_" not in vars(t) for t in self._state))
 
     def _can_reduce_gradient_buffer(self):
         torch = self.torch
-        return (self._plain_tensor_ops()
+        native = getattr(getattr(torch._C, "TensorBase", None), "add_", None)
+        return (native is not None and torch.Tensor.add_ is native and self._plain_tensor_ops()
                 and all(type(p) is torch.nn.Parameter for p in self._trainable))
 
     def _load(self, data):
@@ -1511,13 +1543,14 @@ class HybridTrainer:
                     if "error" not in meta and status == self._ack_success:
                         operation = "apply"
                         if pair is not None:
-                            data = _pair_payload(pair, meta, data, 0)
+                            borrow = self._can_apply_weight_buffer if self._local_cuda_pair else None
+                            data = _pair_payload(pair, meta, data, 0, can_borrow=borrow)
                         self._load(data)
                 except Exception as exc:
                     error = f"rank {self.rank} could not {operation} weights: {exc}"
                     meta, status = {"error": error}, error.encode(errors="backslashreplace")
                 finally:
-                    if shared_init and type(data) is memoryview:
+                    if (shared_init or pair is not None) and type(data) is memoryview:
                         data.release()
                         data = b""
                 self.store.set(keys[self.rank - 1], status)
@@ -1540,10 +1573,18 @@ class HybridTrainer:
                         reading_input = False
                         if "error" in head:
                             raise RuntimeError(head["error"])
+                    gradient = None
                     if pair is not None:
                         header, data = messages[1]
-                        messages[1] = header, _pair_payload(pair, header, data, 1)
-                    meta, data = combine(messages)
+                        borrow = self._can_reduce_gradient_buffer if self._local_cuda_pair else None
+                        gradient = _pair_payload(pair, header, data, 1, can_borrow=borrow)
+                        messages[1] = header, gradient
+                    try:
+                        meta, data = combine(messages)
+                    finally:
+                        # The follower waits for our result before writing the next gradient.
+                        if type(gradient) is memoryview:
+                            gradient.release()
                 except Exception as exc:
                     error = (f"rank 0 could not collect input from rank {unread}: {exc}" if reading_input
                              else f"{type(exc).__name__}: {exc}")
@@ -1905,7 +1946,10 @@ class HybridTrainer:
                 head[_UPLINK_SHAPE] = [next_sequence_length, observed_cap]
             return head, payload
 
+        used_cuda_bulk = False
+
         def reduce(messages):
+            nonlocal used_cuda_bulk
             losses, times, resets = [], [], []
             for i, (head, data) in enumerate(messages):
                 if head["total"] != global_samples or head["n"] != counts[i]:
@@ -1928,6 +1972,8 @@ class HybridTrainer:
             if self.world_size > 1:
                 if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
                     self._install_individual_gradients(messages, counts, global_samples)
+                elif self.device.type == "cuda":
+                    used_cuda_bulk = True
             if global_samples:
                 self._update_optimizer()
             result = dict(times_s=times, loss=mean_loss)
@@ -2104,6 +2150,8 @@ class HybridTrainer:
         if route_observation is not None:
             routing.commit(*route_observation)
         self._history.append(record)
+        if used_cuda_bulk:
+            self._cuda_bulk_steps += 1
         return _snapshot(record)
 
     def _schedule_group_latency(self, phase, total, counts, ordinary, record, timing, caps, warm, challengers,
@@ -2210,6 +2258,8 @@ class HybridTrainer:
                       steps=len(self._history), dispatch_changes=self._changes, history=_snapshot(self._history))
         if self._operator_routing is not None:
             result["operator_routing"] = self._operator_routing.report()
+        if self._cuda_bulk_steps is not None:
+            result["cuda_bulk_gradient_steps"] = self._cuda_bulk_steps
         return result
 
     def _gradient_source(self, data, *, borrow_slot=False):
@@ -2228,15 +2278,19 @@ class HybridTrainer:
         torch = self.torch
         grads = [None] * len(self._trainable)
         for count, (head, data) in zip(counts, messages):
-            buf = self._gradient_source(data)
-            offset = 0
-            for j, (p, used) in enumerate(zip(self._trainable, head["mask"])):
-                if used:
-                    chunk = buf[offset:offset + p.numel()].view(p.shape)
-                    offset += p.numel()
-                    if grads[j] is None:
-                        grads[j] = torch.zeros_like(chunk)
-                    grads[j].add_(chunk, alpha=count / total)
+            buf = self._gradient_source(data, borrow_slot=True)
+            chunk = None
+            try:
+                offset = 0
+                for j, (p, used) in enumerate(zip(self._trainable, head["mask"])):
+                    if used:
+                        chunk = buf[offset:offset + p.numel()].view(p.shape)
+                        offset += p.numel()
+                        if grads[j] is None:
+                            grads[j] = torch.zeros_like(chunk)
+                        grads[j].add_(chunk, alpha=count / total)
+            finally:
+                del chunk, buf  # Do not retain a shared view in an exception traceback.
         for p, grad in zip(self._trainable, grads):
             p.grad = None if grad is None else grad.to(device=p.device, dtype=p.dtype)
 
@@ -2281,7 +2335,9 @@ class HybridTrainer:
         except (NotImplementedError, MemoryError, getattr(torch, "OutOfMemoryError", MemoryError)):
             return False
         except RuntimeError as exc:
-            if not str(exc).startswith("MPS backend out of memory"):
+            message = str(exc)
+            if not (message.startswith("MPS backend out of memory")
+                    or device.type == "cuda" and message.startswith("CUDA out of memory.")):
                 raise
             return False
         for p, grad in zip(params, grads):

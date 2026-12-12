@@ -18,7 +18,7 @@ from benchmarks import train
 if torch is not None:
     import forest_p
     from benchmarks.devices import activation_dtype
-    from benchmarks.tiny_decoder import Corpus, MEDIUM, TINY, TinyDecoder, Training, model_source_sha256
+    from benchmarks.tiny_decoder import Corpus, MEDIUM, TINY, TinyDecoder, Training, model_source_sha256, validation_losses
 
 
 class CompareTest(unittest.TestCase):
@@ -74,6 +74,89 @@ class CompareTest(unittest.TestCase):
                 feed = torch.cat(batches).flatten()
                 torch.testing.assert_close(feed[:count], tokens[:count])
                 self.assertTrue(torch.all(feed[count:] == 0))
+
+    def test_gathered_windows_match_reference_across_ranks_and_sampler_restore(self):
+        for config in (TINY, MEDIUM):
+            corpus = Corpus("Wherefore art thou Romeo? " * 100, config)
+            rng = torch.Generator().manual_seed(102)
+            reference = torch.Generator().manual_seed(102)
+            for _ in range(4):
+                saved = rng.get_state()
+                starts = torch.randint(len(corpus.train) - config.length, (config.batch,), generator=reference)
+                expected = corpus.train[starts[:, None] + corpus.offsets]
+                shards = [corpus.rows(part, "cpu") for part in starts.chunk(2)]
+                self.assertTrue(torch.equal(torch.cat(shards), expected))
+                for _ in range(2):
+                    rng.set_state(saved)
+                    x, y = corpus.batch(rng, torch.device("cpu"))
+                    self.assertTrue(torch.equal(x, expected[:, :-1]) and torch.equal(y, expected[:, 1:]))
+                    self.assertTrue(torch.equal(rng.get_state(), reference.get_state()))
+                    self.assertEqual(x.untyped_storage().data_ptr(), y.untyped_storage().data_ptr())
+            # A repeated final row must be safe to modify without aliasing the corpus or its sibling.
+            last = len(corpus.train) - config.length - 1
+            rows = corpus.rows(torch.tensor([last, last, 0]), "cpu")
+            rows[0].fill_(-1)
+            self.assertTrue(torch.equal(rows[1], corpus.train[last:]))
+            self.assertTrue(torch.equal(rows[2], corpus.train[:config.length + 1]))
+            self.assertFalse(torch.any(corpus.train < 0))
+
+    def test_cuda_validation_scope_reuses_only_current_weights(self):
+        # Exercise the CUDA scope decision with real CPU BF16 autocast and no CUDA dependency.
+        from unittest.mock import Mock
+        from torch.nn import functional as F
+
+        model = torch.nn.Linear(4, 4, bias=False)
+        packets = [torch.arange(n) % 4 for n in (9, 9, 4)]
+        def forward(ids):
+            return model(F.one_hot(ids, 4).float())
+
+        def score(device, expected_scopes):
+            cast = Mock(side_effect=lambda: torch.autocast("cpu", dtype=torch.bfloat16))
+            with torch.no_grad():
+                values, count = validation_losses(forward, packets, 2, 4, torch.device(device), cast)
+            self.assertEqual(cast.call_count, expected_scopes)
+            self.assertEqual(count, 19)
+            self.assertFalse(torch.is_autocast_enabled("cpu"))
+            return torch.stack(values)
+
+        with torch.no_grad():
+            model.weight.zero_()
+        initial = score("cuda", 1)
+        self.assertTrue(torch.equal(initial, score("cpu", 3)))
+        with torch.no_grad():
+            model.weight.copy_(torch.eye(4).roll(1, 0) * 4)
+        updated = score("cuda", 1)
+        self.assertTrue(torch.equal(updated, score("cpu", 3)))
+        self.assertTrue(torch.all(updated < initial))
+        with self.assertRaisesRegex(RuntimeError, "validation interrupted"):
+            validation_losses(Mock(side_effect=RuntimeError("validation interrupted")), packets, 2, 4,
+                              torch.device("cuda"), lambda: torch.autocast("cpu", dtype=torch.bfloat16))
+        self.assertFalse(torch.is_autocast_enabled("cpu"))
+
+    def test_cuda_sampling_and_validation_on_nondefault_stream(self):
+        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
+            self.skipTest("requires BF16 CUDA")
+        config = replace(TINY, layers=1, width=32, heads=2, ffn=64, length=16, batch=2)
+        corpus = Corpus("All the world's a stage. " * 40, config)
+        with torch.cuda.stream(torch.cuda.Stream()):
+            session = Training(corpus, seed=42, device="cuda", dtype=torch.bfloat16, enabled=False)
+            rng = torch.Generator().manual_seed(43)
+            inputs = [corpus.batch(rng, "cpu") for _ in range(4)]
+            rng.manual_seed(43)
+            copied = [corpus.batch(rng, session.device) for _ in range(4)]
+            for expected, actual in zip(inputs, copied):
+                self.assertTrue(all(torch.equal(x, y.cpu()) for x, y in zip(expected, actual)))
+            for _ in range(2):
+                rng_state = session.generator.get_state()
+                loss = session.validation()
+                self.assertTrue(torch.equal(session.generator.get_state(), rng_state))
+                valid = corpus.valid.to(session.device)
+                packets = [valid[i:i+33] for i in range(0, len(valid)-1, 32)]
+                with torch.no_grad():
+                    values, count = validation_losses(session.forward, packets, 2, 16, torch.device("cpu"),
+                                                       session.autocast)
+                self.assertEqual(loss, torch.stack(values).cpu().double().sum().item() / count)
+                session.step()
 
     def test_distributed_validation_preserves_rank_chunks_and_masked_tail(self):
         from benchmarks import distributed_train

@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
+from benchmarks._test_support import local_test_store
 from forest_p import cluster
 
 
@@ -96,8 +97,7 @@ class OwnerProvenanceTests(unittest.TestCase):
         for hints, expected in [([True, False], True), ([False, False], False), ([True, None], False),
                                 ([None, True], False), ([None, None], False)]:
             with self.subTest(hints=hints):
-                store = self.dist.HashStore()
-                store.set_timeout(timedelta(seconds=2))
+                store = local_test_store(timeout=2)
                 def enroll(rank):
                     return cluster.register_cluster(store, prefix='run', num_nodes=2, node_rank=rank,
                                                     devices=['cpu'], host=f'node{rank}', _managed_libuv=hints[rank])
@@ -115,8 +115,7 @@ class OwnerProvenanceTests(unittest.TestCase):
                  ([0, 1], [True, True], None), ([1, 1], [None, True], None))
         for owners, hints, expected in cases:
             with self.subTest(owners=owners, hints=hints):
-                store = self.dist.HashStore()
-                store.set_timeout(timedelta(seconds=2))
+                store = local_test_store(timeout=2)
 
                 def enroll(rank):
                     args = dict(prefix='moved', num_nodes=2, node_rank=rank, devices=['cpu'],

@@ -168,10 +168,38 @@ class Corpus:
 
     def batch(self, generator, device):
         starts = torch.randint(len(self.train) - self.config.length, (self.config.batch,), generator=generator)
-        samples = self.train[starts[:, None] + self.offsets]
-        # Copy the combined inputs and targets once per batch on both paths.
-        samples = samples.to(device)
+        samples = self.rows(starts, device)
         return samples[:, :-1], samples[:, 1:]
+
+    def rows(self, starts, device):
+        # Unfold is a view. Gather only the sampled rows, without a batch-sized index tensor.
+        windows = self.train.unfold(0, self.config.length + 1, 1)
+        samples = windows.index_select(0, starts)
+        # Each gather owns its storage. The forward consumes the copy on the same CUDA stream.
+        return samples.to(device, non_blocking=torch.device(device).type == "cuda")
+
+
+def validation_losses(forward, packets, batch, length, device, autocast):
+    """Score context-aligned packets with one extra token for the last target."""
+    chunk = batch * length
+    losses = []
+    count = 0
+    # Keep CUDA's autocast cache alive only while the parameters are constant.
+    # The next optimizer update must never inherit a validation weight cast.
+    shared = device.type == "cuda"
+    per_packet = nullcontext if shared else autocast
+    with autocast() if shared else nullcontext():
+        for packet in packets:
+            used = len(packet) - 1
+            x, y = packet[:-1], packet[1:]
+            if used < chunk:
+                x = F.pad(x, (0, chunk - used))
+                y = F.pad(y, (0, chunk - used), value=-100)
+            with per_packet():
+                logits = forward(x.reshape(batch, length))
+                losses.append(F.cross_entropy(logits.flatten(0, 1).float(), y, reduction="sum"))
+            count += used
+    return losses, count
 
 
 class Training:
@@ -234,19 +262,9 @@ class Training:
     def validation(self):
         """Evaluate each held-out next-character target exactly once; pad only the tail."""
         self.model.eval()
-        valid = self.corpus.valid.to(self.device)
-        count = len(valid) - 1
+        valid = self.corpus.valid.to(self.device, non_blocking=self.device.type == "cuda")
         batch, length = self.config.batch, self.config.length
         chunk = batch * length
-        chunk_losses = []
-        for begin in range(0, count, chunk):
-            used = min(chunk, count - begin)
-            x = valid[begin:begin + used]
-            y = valid[begin + 1:begin + 1 + used]
-            if used < chunk:
-                x = F.pad(x, (0, chunk - used))
-                y = F.pad(y, (0, chunk - used), value=-100)
-            with self.autocast():
-                logits = self.forward(x.reshape(batch, length))
-                chunk_losses.append(F.cross_entropy(logits.flatten(0, 1).float(), y, reduction="sum"))
+        packets = (valid[begin:begin + chunk + 1] for begin in range(0, len(valid) - 1, chunk))
+        chunk_losses, count = validation_losses(self.forward, packets, batch, length, self.device, self.autocast)
         return torch.stack(chunk_losses).cpu().double().sum().item() / count
