@@ -1,4 +1,4 @@
-"""Replay all nine dev54 records shipped in the source tree without training.
+"""Replay all fifteen dev54 records shipped in the source tree without training.
 
 Run with python -IBS benchmarks/check_dev54.py in a trusted checkout. An optional
 wheel is inspected as an archive, never imported. Rebuilt wheels can match the
@@ -15,6 +15,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 MEASURED = "58f89c295155cb35dde34e40f435b00915b582c2352c4105e37cae9e4a946eb5"
 MODULES = "d75312f411b25adde8b12b8c1275cd1c7e8acaa837cafd1dc8802a7235ae0396"
+REQUIREMENTS = "requirements-darwin-arm64-py310-lora.txt"
+REQUIREMENTS_SHA256 = "a8fa0efbe3f52803f9f0b07d905ba99f14e8f892e59dce0cc9160d187f727f92"
+FLOOR = {"torch": "2.7.0", "transformers": "4.51.0", "peft": "0.17.0", "forest-p": "0.5.0.dev54"}
 # Each of rounds 2 to 4 used its own candidate. The first did not record a wheel digest.
 CANDIDATES = {
     1: None,
@@ -33,6 +36,12 @@ RECORDS = (
     (6, "validate_pair_queue", "pair-queue-m5"),
     (6, "validate_queue_recovery", "queue-recovery-cpu"),
     (7, "check_finite_switch", "finite-switch-m5"),
+    (8, "validate_cli", "minimum-cli-cpu"),
+    (8, "validate_cli", "minimum-cli-mps"),
+    (8, "validate_hf_templates", "minimum-templates-cpu"),
+    (8, "validate_hf_templates", "minimum-templates-mps"),
+    (8, "validate_required_hosts", "minimum-required-cpu"),
+    (8, "validate_required_hosts", "minimum-required-mps"),
 )
 
 
@@ -51,11 +60,26 @@ def run(script, *args):
     return json.loads(child.stdout)
 
 
+def check_floor(script, data):
+    if script == "validate_cli":
+        checks = data["calls"]["doctor"]["result"]["checks"]
+        if (checks["python"] != "3.10.21" or checks["platform"] != "darwin"
+                or checks["torch"] != FLOOR["torch"] or data["trainer_version"] != FLOOR["forest-p"]
+                or data["hf"] is not False or data["summary"]["commands"] != 8):
+            raise ValueError("Unexpected minimum-version CLI environment")
+    elif script == "validate_hf_templates":
+        if not data["lora"] or any(data["versions"][k] != version for k, version in FLOOR.items()):
+            raise ValueError("Unexpected minimum-version template environment")
+    elif data["version"] != FLOOR["forest-p"]:
+        raise ValueError("Unexpected minimum-version recovery build")
+
+
 def replay(stage, script, name):
     record = HERE / (name + "-dev54.json")
     raw = record.read_bytes()
     data = json.loads(raw)
-    wheel = CANDIDATES.get(stage, MEASURED)
+    # The CLI receipt identifies its version and recipe, not a wheel digest.
+    wheel = None if script == "validate_cli" else CANDIDATES.get(stage, MEASURED)
     if data.get("wheel_sha256") != wheel:
         raise ValueError(f"Unexpected wheel for {name}")
     result = run(script, "--check", record)
@@ -64,6 +88,8 @@ def replay(stage, script, name):
     device = name.rsplit("-", 1)[1]
     if device in ("cpu", "mps") and data.get("device") != device:
         raise ValueError(f"Wrong device for {name}")
+    if stage == 8:
+        check_floor(script, data)
     return dict(round=stage, sha256=sha256(raw).hexdigest(), wheel_sha256=wheel,
                 validation=result)
 
@@ -72,6 +98,8 @@ def check(wheel=None):
     modules = module_digest(ROOT / "python")
     if modules != MODULES:
         raise ValueError("The Python sources differ from the measured dev54 modules")
+    if sha256((HERE / REQUIREMENTS).read_bytes()).hexdigest() != REQUIREMENTS_SHA256:
+        raise ValueError("Changed reference requirements")
     supplied = None
     if wheel is not None:
         inspected = run("check_wheel", wheel.resolve(strict=True))
@@ -79,6 +107,7 @@ def check(wheel=None):
                         modules=inspected["modules"], measured=inspected["sha256"] == MEASURED)
     records = {name: replay(stage, script, name) for stage, script, name in RECORDS}
     return dict(passed=True, scope="archived results only", trained=False, records=len(records),
+                minimum_versions=FLOOR, requirements_sha256=REQUIREMENTS_SHA256,
                 modules_sha256=modules, measured_wheel_sha256=MEASURED, supplied_wheel=supplied,
                 checks={k: {key: value for key, value in v.items() if key != "validation"}
                         for k, v in records.items()},

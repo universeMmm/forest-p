@@ -1,0 +1,521 @@
+{
+  "protocol": "installed-cli-v1",
+  "trainer_version": "0.5.0.dev54",
+  "device": "cpu",
+  "hf": false,
+  "calls": {
+    "version": {
+      "result": "forest-p 0.5.0.dev54",
+      "wall_s": 6.734139249994769
+    },
+    "doctor": {
+      "result": {
+        "passed": true,
+        "device": "cpu",
+        "stage": "complete",
+        "train": true,
+        "checks": {
+          "python": "3.10.21",
+          "platform": "darwin",
+          "torch": "2.7.0",
+          "device_available": true,
+          "file_store_available": true,
+          "training": {
+            "steps": 4,
+            "resumed_from_step": 2,
+            "validation": 1.2095149755477905,
+            "batch_size": 3,
+            "microbatch_size": 2,
+            "atol": 0.0002,
+            "rtol": 0.0,
+            "continuous_vs_cpu": {
+              "quality_ok": true,
+              "steps": 4,
+              "optimizer_steps": 4,
+              "normalization": "samples",
+              "max_loss_difference": 1.1920928955078125e-07,
+              "validation_difference": 0.0,
+              "max_state_difference": 2.9802322387695312e-08,
+              "max_optimizer_difference": 5.960464477539063e-08,
+              "max_scheduler_difference": null
+            },
+            "resumed_vs_cpu": {
+              "quality_ok": true,
+              "steps": 4,
+              "optimizer_steps": 4,
+              "normalization": "samples",
+              "max_loss_difference": 1.1920928955078125e-07,
+              "validation_difference": 0.0,
+              "max_state_difference": 2.9802322387695312e-08,
+              "max_optimizer_difference": 5.960464477539063e-08,
+              "max_scheduler_difference": null
+            },
+            "resumed_vs_continuous": {
+              "quality_ok": true,
+              "steps": 4,
+              "optimizer_steps": 4,
+              "normalization": "samples",
+              "max_loss_difference": 0.0,
+              "validation_difference": 0.0,
+              "max_state_difference": 0.0,
+              "max_optimizer_difference": 0.0,
+              "max_scheduler_difference": null
+            }
+          }
+        },
+        "trainer_version": "0.5.0.dev54"
+      },
+      "wall_s": 1.3536729580082465
+    },
+    "init": {
+      "result": {
+        "created": "starter.py",
+        "next_command": "plan"
+      },
+      "wall_s": 1.1743073749967152
+    },
+    "starter_train": {
+      "result": {
+        "command": "train",
+        "trainer_version": "0.5.0.dev54",
+        "recipe_sha256": "32b15a9a82090ba09e5e2bcf8f9d2a0954c6895be03457e04f7518cc0f84f15d",
+        "workload": "c06acb945ced0a676a1192a477b22cc3937a9d2eb23f3f0b01b875a2be2055ba",
+        "seed": 17,
+        "steps": 4,
+        "has_check": true,
+        "devices": [
+          "cpu"
+        ],
+        "selection": {
+          "selected_ranks": [
+            1
+          ],
+          "baseline_rank": null,
+          "candidates": [],
+          "reason": "explicit_group",
+          "steps": 4,
+          "roster": [
+            {
+              "rank": 0,
+              "node": 0,
+              "device": "mps"
+            },
+            {
+              "rank": 1,
+              "node": 0,
+              "device": "cpu"
+            }
+          ],
+          "source": "manual",
+          "cache_written": false,
+          "plan": {
+            "local_single_trials": true,
+            "local_trial_order": "registered",
+            "expected_runs": 1,
+            "effective_runs": 1,
+            "cost_source": "step_count",
+            "probe_steps": 4,
+            "budget_seconds": 0.0,
+            "probe_cost_seconds": null,
+            "saving_per_run_seconds": null,
+            "skip_reason": "seconds_budget_exceeded",
+            "completed_candidates": 0,
+            "pruned_candidates": 0,
+            "candidate_count": 1,
+            "overrun_seconds": 0.0
+          },
+          "action": "direct",
+          "calibration_seconds": 0.00020474998746067286,
+          "explanation": {
+            "source": "manual",
+            "reason": "explicit_group",
+            "selected_ranks": [
+              1
+            ],
+            "projected_steps": 4,
+            "fallback_ranks": null,
+            "selection_seconds": 0.00020474998746067286,
+            "reuse_reason": null,
+            "prior_count": 0,
+            "prior_winners": [],
+            "prior_candidates": [],
+            "candidates": [],
+            "vs_fallback": null,
+            "actual": {
+              "elapsed_seconds": 0.0027504580066306517,
+              "training_seconds": 0.001363832998322323,
+              "other_seconds": 0.0013866250083083287,
+              "steps": 4
+            },
+            "error": null,
+            "comparison_status": "no_forecast",
+            "execution": {
+              "mode": "inline",
+              "dispatch_seconds": 7.795800047460943e-05,
+              "callback_seconds": 0.0023457500064978376,
+              "return_seconds": 0.0003267499996582046
+            }
+          }
+        },
+        "validation": 2.234365224838257,
+        "quality_ok": true,
+        "check": {
+          "quality_ok": true,
+          "steps": 4,
+          "optimizer_steps": 4,
+          "normalization": "samples",
+          "max_loss_difference": 2.384185791015625e-07,
+          "validation_difference": 0.0,
+          "max_state_difference": 0.0,
+          "max_optimizer_difference": 1.1920928955078125e-07,
+          "max_scheduler_difference": null
+        },
+        "check_seconds": 0.0005887080042157322,
+        "optimizer_steps": 4,
+        "valid_tokens": null,
+        "resumed_from_step": 0,
+        "protocol": "forest-p-local-v1",
+        "elapsed_seconds": 0.022513542004162446,
+        "sha256": "fd52d5be6a56fc1edd330cef515b9386d8e0058f6ec3eeb409086feaef44797f"
+      },
+      "wall_s": 1.051808333999361
+    },
+    "forecast_plan": {
+      "result": {
+        "command": "plan",
+        "trainer_version": "0.5.0.dev54",
+        "recipe_sha256": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+        "workload": "b7f1a51f1264955b6ff4d2f17ff1dd2c376222ecd9325155cb57de26f4ec8494",
+        "seed": 4417,
+        "steps": 2,
+        "has_check": true,
+        "checkpoint_plan": {
+          "interval": 1,
+          "commits": 2
+        },
+        "preview": {
+          "selected_ranks": [
+            1
+          ],
+          "baseline_rank": null,
+          "candidates": [],
+          "reason": "explicit_group",
+          "steps": 2,
+          "roster": [
+            {
+              "rank": 0,
+              "node": 0,
+              "device": "mps"
+            },
+            {
+              "rank": 1,
+              "node": 0,
+              "device": "cpu"
+            }
+          ],
+          "source": "manual",
+          "cache_written": false,
+          "plan": {
+            "local_single_trials": true,
+            "local_trial_order": "registered",
+            "expected_runs": 1,
+            "effective_runs": 1,
+            "cost_source": "step_count",
+            "probe_steps": 4,
+            "budget_seconds": 0.0,
+            "probe_cost_seconds": null,
+            "saving_per_run_seconds": null,
+            "skip_reason": "seconds_budget_exceeded",
+            "completed_candidates": 0,
+            "pruned_candidates": 0,
+            "candidate_count": 1,
+            "overrun_seconds": 0.0
+          },
+          "action": "direct",
+          "preview": true,
+          "groups": [
+            [
+              1
+            ]
+          ],
+          "fallback_ranks": null,
+          "estimate": {
+            "steps": 2,
+            "max_steps": 2,
+            "expected_runs": 1,
+            "effective_runs": 1,
+            "cache_reuse_assumed": false,
+            "source": "step_count",
+            "would_probe": false,
+            "planned_probe_cost_seconds": 0.0,
+            "probe_cost_seconds": null,
+            "saving_per_run_seconds": null,
+            "net_saving_seconds": null,
+            "minimum_runs": null,
+            "pays_off": null,
+            "profile_source": "none",
+            "profile_count": 0,
+            "candidates": []
+          },
+          "preview_seconds": 7.170799653977156e-05
+        }
+      },
+      "wall_s": 1.0376642499904847
+    },
+    "forecast_train": {
+      "result": {
+        "command": "train",
+        "trainer_version": "0.5.0.dev54",
+        "recipe_sha256": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+        "workload": "b7f1a51f1264955b6ff4d2f17ff1dd2c376222ecd9325155cb57de26f4ec8494",
+        "seed": 4417,
+        "steps": 2,
+        "has_check": true,
+        "devices": [
+          "cpu"
+        ],
+        "selection": {
+          "selected_ranks": [
+            1
+          ],
+          "baseline_rank": null,
+          "candidates": [],
+          "reason": "explicit_group",
+          "steps": 2,
+          "roster": [
+            {
+              "rank": 0,
+              "node": 0,
+              "device": "mps"
+            },
+            {
+              "rank": 1,
+              "node": 0,
+              "device": "cpu"
+            }
+          ],
+          "source": "manual",
+          "cache_written": false,
+          "plan": {
+            "local_single_trials": true,
+            "local_trial_order": "registered",
+            "expected_runs": 1,
+            "effective_runs": 1,
+            "cost_source": "step_count",
+            "probe_steps": 4,
+            "budget_seconds": 0.0,
+            "probe_cost_seconds": null,
+            "saving_per_run_seconds": null,
+            "skip_reason": "seconds_budget_exceeded",
+            "completed_candidates": 0,
+            "pruned_candidates": 0,
+            "candidate_count": 1,
+            "overrun_seconds": 0.0
+          },
+          "action": "direct",
+          "calibration_seconds": 0.00020562499412335455,
+          "explanation": {
+            "source": "manual",
+            "reason": "explicit_group",
+            "selected_ranks": [
+              1
+            ],
+            "projected_steps": 2,
+            "fallback_ranks": null,
+            "selection_seconds": 0.00020562499412335455,
+            "reuse_reason": null,
+            "prior_count": 0,
+            "prior_winners": [],
+            "prior_candidates": [],
+            "candidates": [],
+            "vs_fallback": null,
+            "actual": {
+              "elapsed_seconds": 0.01327912499255035,
+              "training_seconds": 0.00954825000371784,
+              "other_seconds": 0.003730874988832511,
+              "steps": 2
+            },
+            "error": null,
+            "comparison_status": "no_forecast",
+            "execution": {
+              "mode": "inline",
+              "dispatch_seconds": 7.729099888820201e-05,
+              "callback_seconds": 0.012901833993964829,
+              "return_seconds": 0.00029999999969732016
+            }
+          }
+        },
+        "validation": 0.3210558295249939,
+        "quality_ok": true,
+        "check": {
+          "quality_ok": true,
+          "steps": 2,
+          "optimizer_steps": 2,
+          "normalization": "samples",
+          "max_loss_difference": 2.9802322387695312e-08,
+          "validation_difference": 2.9802322387695312e-08,
+          "max_state_difference": 2.9802322387695312e-08,
+          "max_optimizer_difference": 1.1920928955078125e-07,
+          "max_scheduler_difference": null
+        },
+        "check_seconds": 0.0019435420108493418,
+        "optimizer_steps": 2,
+        "valid_tokens": null,
+        "resumed_from_step": 0,
+        "checkpoint_summary": {
+          "interval": 1,
+          "commits": 2,
+          "skipped": {}
+        },
+        "protocol": "forest-p-local-v1",
+        "elapsed_seconds": 0.033248583000386134,
+        "sha256": "b29c43df8473ba8b8fa8a67df97190b5f69dd19588635c7e2a3d5d358712c0a0"
+      },
+      "wall_s": 1.0031806660117581
+    },
+    "forecast_resume": {
+      "result": {
+        "command": "resume",
+        "trainer_version": "0.5.0.dev54",
+        "recipe_sha256": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+        "workload": "b7f1a51f1264955b6ff4d2f17ff1dd2c376222ecd9325155cb57de26f4ec8494",
+        "seed": 4417,
+        "steps": 4,
+        "has_check": true,
+        "devices": [
+          "cpu"
+        ],
+        "selection": {
+          "source": "checkpoint",
+          "action": "direct",
+          "reason": "resume_topology",
+          "selected_ranks": [
+            1
+          ],
+          "baseline_rank": null,
+          "candidates": [],
+          "roster": [
+            {
+              "rank": 0,
+              "node": 0,
+              "device": "mps"
+            },
+            {
+              "rank": 1,
+              "node": 0,
+              "device": "cpu"
+            }
+          ],
+          "steps": 4,
+          "checkpoint_cursor_hint": 2,
+          "checkpoint_skipped_hint": {},
+          "cache_written": false,
+          "remaining_hint": {
+            "steps": 2
+          },
+          "calibration_seconds": 0.0027927499904762954,
+          "plan": {
+            "candidate_count": 0,
+            "completed_candidates": 0,
+            "probe_steps": 0,
+            "skip_reason": "resume_topology"
+          },
+          "explanation": {
+            "source": "checkpoint",
+            "reason": "resume_topology",
+            "selected_ranks": [
+              1
+            ],
+            "projected_steps": 2,
+            "fallback_ranks": null,
+            "selection_seconds": 0.0027927499904762954,
+            "reuse_reason": null,
+            "prior_count": 0,
+            "prior_winners": [],
+            "prior_candidates": [],
+            "candidates": [],
+            "vs_fallback": null,
+            "actual": {
+              "elapsed_seconds": 0.01518612499057781,
+              "training_seconds": 0.008837166999001056,
+              "other_seconds": 0.0063489579915767536,
+              "steps": 2
+            },
+            "error": null,
+            "comparison_status": "no_forecast",
+            "execution": {
+              "mode": "inline",
+              "dispatch_seconds": 7.908399857115e-05,
+              "callback_seconds": 0.014796916002524085,
+              "return_seconds": 0.00031012498948257416
+            }
+          },
+          "completed_steps": 2
+        },
+        "validation": 0.32834044098854065,
+        "quality_ok": true,
+        "check": {
+          "quality_ok": true,
+          "steps": 4,
+          "optimizer_steps": 4,
+          "normalization": "samples",
+          "max_loss_difference": 2.9802322387695312e-08,
+          "validation_difference": 5.960464477539063e-08,
+          "max_state_difference": 2.9802322387695312e-08,
+          "max_optimizer_difference": 1.1920928955078125e-07,
+          "max_scheduler_difference": null
+        },
+        "check_seconds": 0.0025387499917997047,
+        "optimizer_steps": 4,
+        "valid_tokens": null,
+        "resumed_from_step": 2,
+        "checkpoint_summary": {
+          "interval": 1,
+          "commits": 2,
+          "skipped": {}
+        },
+        "protocol": "forest-p-local-v1",
+        "elapsed_seconds": 0.03475666699523572,
+        "sha256": "35c3b3abe043e2ee1234e0dd888fa69fbc683ee0b242654c8f6160940a626b35"
+      },
+      "wall_s": 1.0594092079991242
+    },
+    "forecast_report": {
+      "result": {
+        "command": "resume",
+        "trainer_version": "0.5.0.dev54",
+        "device": "cpu",
+        "source": "checkpoint",
+        "reason": "resume_topology",
+        "steps": 4,
+        "resumed_from_step": 2,
+        "optimizer_steps": 4,
+        "valid_tokens": null,
+        "validation": 0.32834044098854065,
+        "quality_ok": true,
+        "elapsed_seconds": 0.03475666699523572,
+        "checkpoint_summary": {
+          "interval": 1,
+          "commits": 2,
+          "skipped": {}
+        }
+      },
+      "wall_s": 1.020671834005043
+    }
+  },
+  "sources": {
+    "starter": "32b15a9a82090ba09e5e2bcf8f9d2a0954c6895be03457e04f7518cc0f84f15d",
+    "forecast": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9"
+  },
+  "passed": true,
+  "summary": {
+    "commands": 8,
+    "total_wall_s": 14.434853875005501,
+    "first_training_s": 8.087812208003015,
+    "starter_s": 2.226115708996076,
+    "recipes_s": {
+      "forecast": 4.12092595800641
+    }
+  },
+  "sha256": "92f0efd06ceeb193c49d089f9af24862c1fd6aa8484adb63a25ded56f8a97bd0"
+}

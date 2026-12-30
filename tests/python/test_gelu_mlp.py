@@ -96,13 +96,18 @@ class AppleGeluMlpTests(unittest.TestCase):
         for length in (48, 50, 128):
             host = inputs((16, length, 256), 1024)
             device = [v.to("mps") for v in host]
+            supported = _mps_mlp.supports(*device)
             for trainable in ((True, True, True), (True, False, True), (False, True, False)):
                 with self.subTest(length=length, trainable=trainable):
                     with patch.object(_mps_mlp, "kernels_for", wraps=kernels_for) as grids:
                         self.compare_double_reference(forest_p.gelu_mlp, host, device, trainable)
-                    if grids.called:
+                    if supported:
                         expected = length == 128 or (length == 48 and all(trainable))
                         self.assertEqual(grids.call_args.args, (256, expected))
+                    elif grids.called:
+                        # Older torch can probe the forward grid but cannot
+                        # launch a Metal backward when no library is available.
+                        grids.assert_called_once_with(256, length == 128)
 
     def test_frozen_inputs_and_weights(self):
         host = inputs((128, 256), 1024)

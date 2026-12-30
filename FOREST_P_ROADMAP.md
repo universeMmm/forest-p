@@ -1,6 +1,6 @@
 # forest-p 产品方向、开发计划与验收记录
 
-2026-12-30 · 持续开发中。开发顺序与状态以下面的执行表为准。后半部分保留竞品研究、早期实测与提案，便于核对每项决策的依据。历史引用中的 `docs/measurements` 和 `ARCHITECTURE.md` 仅在完整工作区提供，各轮验收数据保留在对应的交付包内。第六轮队列和第七轮非周期计划的记录随当前源码提供。
+2026-12-30 · 持续开发中。开发顺序与状态以下面的执行表为准。后半部分保留竞品研究、早期实测与提案，便于核对每项决策的依据。历史引用中的 `docs/measurements` 和 `ARCHITECTURE.md` 仅在完整工作区提供，各轮验收数据保留在对应的交付包内。第六轮队列、第七轮非周期计划和第八轮安装与依赖复核的记录随当前源码提供。
 
 **首批用户**是有现成 PyTorch 脚本、手边有 Mac 和另一台工作站、会反复微调或做对照实验的个人与小团队。先限定模型能在每个入选设备上容纳一个完整副本，设备属于同一信任域。首次使用就应回答哪台机器跑、为什么、预计多久完成、额外机器是否值得开机。
 
@@ -16,20 +16,22 @@
 | P1.1 已支持跨步数的试跑预算、根节点费用、周期变长和选择解释。本机目标可计入启动时间，分别预留各候选费用。dev42 支持双设备只试一台、开始前核算目标时间和变长批次复放。dev43 支持按时钟或投影下限在同步窗口边界结束试跑。dev54 增加[有限批次表、非周期试跑和剩余步数预览](benchmarks/FINITE_PLAN.md)，补充[同前缀、不同后半程和线程预算对照](benchmarks/FINITE_SWITCH.md)。软预算仍可能超时或触发较慢的回退 | 根据一次性预算、预计重复次数、数据位置与候选成本决定是否试跑，看到选择理由 | 回放历史计时，核对单设备基线、试跑预算、慢成员剔除与指定根。留出种子交错实测 64、128、256、320、384、512、640、768、1024 步和变长任务 |
 | P1.2 已支持本地历史、直接复用、过期与负载失效、分段计时和正式训练循环反馈。同进程历史按执行方式与精度设置隔离。可比的手动运行可参与正式历史。历史库不可读、时钟异常或连续实耗明显落后时限制旧证据复用。同设备实耗可限制提前接受。dev41 可用同长度手动对照选择直接回退设备，普通缓存也受重复实耗反证约束。dev43 分开记录验证用时，未完成的试跑不能参与校准或推荐。dev44 可按手动观察区间决定回退，连续两次正式回退不再保持最低收益时撤销偏好。dev54 将手动区间和完整校准复用接入命令行。区间规则和首批调整仍为可选项 | 复用独立训练实耗或多轮完整校准，配置或链路变化后隔离旧记录，可显式检查主机 CPU 负载 | 只记录摘要和必要指标。验证失败、过期、预测偏差、硬件和网络变化。首批分片与通信策略逐项做消融对照 |
 | P1.3 通用训练入口支持分段计时。dev45 将单设备预览、训练、恢复和结果收集收进 [TrainingJob.local](README.md#从自己的脚本选择一台设备)。dev46 加入[同进程多种子训练](benchmarks/LOCAL_SERIES.md)和按种子恢复。dev49 提供[安装后命令行自检与脚本接入](README.md#命令行训练与恢复)。dev50 支持[完整权重导出及独立推理](README.md#导出权重用于推理)，dev54 单次本地训练可在历史入库前核对质量。独立使用者验收待做 | 从包内通用训练入口复用同一份模型工厂、优化器、批次、损失、计数和验证函数 | 用原生 Transformer 与外部模型两份独立脚本对照整批。试跑不污染正式权重、样本顺序、优化器或随机状态。单设备和集群共享训练逻辑 |
-| P1.4 小配置和预训练 Qwen 已验证。dev54 增加[安装后模板、按索引读取与独立恢复验收](benchmarks/HF_TEMPLATES.md) | 通过可选依赖接入 Hugging Face 模型 | BERT 分类、GPT-2 和 Qwen2 因果语言模型小配置离线前反向，覆盖标签错位、padding、全掩码、梯度累积与模型返回值。验证 PEFT Q/V LoRA 保存及重载。区分随机配置与预训练权重 |
+| P1.4 小配置和预训练 Qwen 已验证。dev54 增加[安装后模板、按索引读取与独立恢复验收](benchmarks/HF_TEMPLATES.md)，已在[最低训练依赖组合](benchmarks/DEV54_COMPAT.md)上复测四个随机配置 | 通过可选依赖接入 Hugging Face 模型 | BERT 分类、GPT-2 和 Qwen2 因果语言模型小配置离线前反向，覆盖标签错位、padding、全掩码、梯度累积与模型返回值。验证 PEFT Q/V LoRA 保存及重载。区分随机配置与预训练权重 |
 | P2.1 预训练模型六组本机对照完成。dev54 增加[随机 Qwen2 LoRA 三进程传输对照](benchmarks/REQUIRED_HOSTS.md)。dev50 [从命令行保存 Q/V 适配器与精简断点](examples/qwen_job.py)。[双 Mac 六组](benchmarks/QWEN_MACS.md)质量通过，速度未达标，Mac 与 CUDA 组合待验 | 对 Qwen2.5-0.5B 做短文本 LoRA，明确是否值得跨机 | 固定基座、Q/V 秩 8，验证训练前后参数摘要、重载、实际上下行字节、同步时间与验证质量。先对照全量和现有差分编码，再启用可校验的必要状态同步 |
 | P2.2 dev54 已补[按必需组恢复与回退原因](benchmarks/REQUIRED_HOSTS.md)。dev51 已加强[冻结基座恢复检查并实测恢复耗时](benchmarks/QWEN_RESUME_COST.md)。已测单机自动恢复路由、预训练 Qwen 同拓扑及缩机恢复，另已验证[三机合成任务进程退出后恢复](benchmarks/CLUSTER_RECOVERY.md)和[双 Mac Qwen 训练连接中断、缩机与损坏回退](benchmarks/QWEN_LINK.md)。dev52 已验证[同一任务的写入保护和 SSH 训练连接断开后自动接管](benchmarks/QWEN_SSH.md)。[两条 SSH 连接同时中断后重连恢复](benchmarks/QWEN_RECONNECT.md)已通过三组双 Mac 对照。[重连前独立续训](benchmarks/QWEN_ISOLATED.md)已实测，原任务保持待核对。dev53 新增[通用原控制机恢复入口](benchmarks/RESUME_ROOT.md)，限旧进程已退出、未受 SSH 监督的静态任务。[dev53 双 Mac 同版续训对照](benchmarks/QWEN_ROOT.md)已完成。整机故障、物理网络长时间不可达与跨平台复测待验 | 辅助机缺席时能启动，失败后能安全恢复 | 必需节点持有协调服务，从已提交边界恢复模型、优化器、学习率、随机状态、数据游标和有效 token。注入缺席、进程中断、损坏检查点，先同拓扑再换拓扑 |
 | P2.3 小配置 CPU 已验证 | 知道可迁移到哪些其他模型 | 选取有代表性的 Llama、DeepSeek 小配置或本地权重核对注意力、路由、权重共享与回退。不对未经验证的架构、量化、QLoRA 或 Hugging Face Trainer 声称兼容 |
 | P3 dev54 增加[安装后双种子命令与逐份导出核对](benchmarks/EXPERIMENT_CLI.md)和[按批续跑、手动起步与计时隔离](benchmarks/PAIR_QUEUE.md)。已接入[多种子调度与显式确认](benchmarks/SEED_SCHEDULING.md)、[从空历史开始调度](benchmarks/SERIES_START.md)、[三机实测](benchmarks/FLEET.md)、[dev51 双 Mac Qwen 分工对照](benchmarks/QWEN_MAC_QUEUE.md)和[从空历史交付适配器](benchmarks/QWEN_COLD.md)，不同负载和设备的稳定收益待验 | 为一组实验选择固定单设备、联合、独立或混合安排，显式执行 | [Qwen 五路对照与重跑](benchmarks/EXPERIMENT_VALIDATION.md)、[历史复用](benchmarks/HISTORY_VALIDATION.md)、[CPU 竞争](benchmarks/LOAD_VALIDATION.md)、[负载分档](benchmarks/LOAD_PROFILES.md)、[长短任务混排](benchmarks/QUEUE_VALIDATION.md)、[批次间采样](benchmarks/BATCH_VALIDATION.md)、[备用分工](benchmarks/FALLBACK_VALIDATION.md)、[连续微调](benchmarks/SERIES_VALIDATION.md)、[同进程调度](benchmarks/SCHEDULING_VALIDATION.md)及[负载复测与有效期](benchmarks/CPU_RECHECK.md)核对全部实验完工时间、质量、失败、重试、显式覆盖与资源约束。[近期与过期对照](benchmarks/RECENCY_VALIDATION.md)及[重复分工对照](benchmarks/PAYBACK_VALIDATION.md)均已完成两组。[整组复用](benchmarks/REUSE_VALIDATION.md)覆盖六组。[同分工重复与确认](benchmarks/CONFIRMATION_VALIDATION.md)覆盖 104 次原生 Transformer 训练。独立验证了一次自然波动后的恢复，需扩大样本和验证物理多机 |
-| 交付验收 [dev54 两种构建各通过完整回归](benchmarks/DEV54.md)，本机已核对同包回执，[两台 Mac](README.md#两台-mac-联合训练)已核对基础联训和[自动选择](benchmarks/MAC_ROUTES.md)，[三机联训和辅助进程恢复](benchmarks/CLUSTER_RECOVERY.md)已验，外部用户与 CUDA 待验 | 在干净环境按 README 安装、训练、复测和恢复 | 基础包、torch、ddp、hf、lora、load 安装矩阵，[单机安装与恢复实测](benchmarks/validate_platform.py)、[同一 wheel 的跨环境核对](benchmarks/check_platform_receipts.py)，完整回归，硬件覆盖表、可复现命令、迁移与限制说明。以两份外部脚本及真实使用反馈检验接入成本 |
+| 交付验收 [dev54 两种构建各通过完整回归](benchmarks/DEV54.md)，本机已核对同包回执与[五个 Python 基础环境](benchmarks/DEV54_COMPAT.md)，[两台 Mac](README.md#两台-mac-联合训练)已核对基础联训和[自动选择](benchmarks/MAC_ROUTES.md)，[三机联训和辅助进程恢复](benchmarks/CLUSTER_RECOVERY.md)已验，外部用户与 CUDA 待验 | 在干净环境按 README 安装、训练、复测和恢复 | 基础包、torch、ddp、hf、lora、load 安装矩阵，[单机安装与恢复实测](benchmarks/validate_platform.py)、[同一 wheel 的跨环境核对](benchmarks/check_platform_receipts.py)，完整回归，硬件覆盖表、可复现命令、迁移与限制说明。以两份外部脚本及真实使用反馈检验接入成本 |
 
 ### 本轮结论与下一轮优先级
 
-**交付复核**　仅有源码时，从[首次安装前核对源码](README.md#首次安装前核对源码)开始。一次检查覆盖 dev54 的九份公开记录，区分各阶段候选包、实际计时所用的通用 wheel 和本地重新构建的 wheel。团队包另附的第五轮存档包含当时的完整安装矩阵与安装回执。独立用户验收仍待进行。
+**交付复核**　仅有源码时，从[首次安装前核对源码](README.md#首次安装前核对源码)开始。一次检查覆盖 dev54 的 15 份公开记录，区分各阶段候选包、实际计时所用的通用 wheel 和本地重新构建的 wheel。团队包另附的第五轮存档包含当时的完整安装矩阵与安装回执。独立用户验收仍待进行。
 
-**本轮进度**　[相同前缀、不同后半程](benchmarks/FINITE_SWITCH.md)覆盖 CPU 与 MPS 各自占优及两者接近的任务。共 196 次留出训练。28 组对照中，零预算、手动区间和强制试跑分别有 13、27、15 组与最快合格固定对照选用同种设备。已有手动计时时，18 组用时不超过最快固定对照的 1.05 倍，最差一次多用 77.57%。四种条件单独采集合计用时 34.379 秒，算入这笔开销后，四种条件下的区间方案都比零预算用时更长。四组更换后半程的旧断点均在预览和正式恢复时被拒绝，原计划从第 6 步继续到第 24 步。
+**第八轮进度**　[安装与依赖复核](benchmarks/DEV54_COMPAT.md)修复了 3.10、3.11 复算旧试跑计时的精度差异。CPython 3.10 至 3.14 均在本机基础安装后复核 40 份历史记录和 15 份 dev54 记录。另用 3.10.21 与 PyTorch 2.7.0、Transformers 4.51.0、PEFT 0.17.0，在 CPU 和 MPS 验证模板、重载与必需组恢复。尚未用该组合验证预训练权重、实体多机或长上下文。
 
-**远程交付进度**　阶段成果提交至[开发分支](https://github.com/universeMmm/forest-p/tree/milestone/adaptive-training-dev54)。[引擎与安装包源码](https://github.com/universeMmm/forest-p/commit/39515acbc3c69c00bd295e77db6ec46cfb5cc940)和[可续跑队列](https://github.com/universeMmm/forest-p/commit/27b48c792a91626599e63dbf457c53d3c40f46d9)均已提交。每次提交后核对远端分支数量，达到 5 个时将已验收的阶段成果合入默认主分支。
+**第七轮进度**　[相同前缀、不同后半程](benchmarks/FINITE_SWITCH.md)覆盖 CPU 与 MPS 各自占优及两者接近的任务。共 196 次留出训练。28 组对照中，零预算、手动区间和强制试跑分别有 13、27、15 组与最快合格固定对照选用同种设备。已有手动计时时，18 组用时不超过最快固定对照的 1.05 倍，最差一次多用 77.57%。四种条件单独采集合计用时 34.379 秒，算入这笔开销后，四种条件下的区间方案都比零预算用时更长。四组更换后半程的旧断点均在预览和正式恢复时被拒绝，原计划从第 6 步继续到第 24 步。
+
+**远程交付进度**　阶段成果提交至[开发分支](https://github.com/universeMmm/forest-p/tree/milestone/adaptive-training-dev54)。[引擎与安装包源码](https://github.com/universeMmm/forest-p/commit/39515acbc3c69c00bd295e77db6ec46cfb5cc940)、[可续跑队列](https://github.com/universeMmm/forest-p/commit/27b48c792a91626599e63dbf457c53d3c40f46d9)和[非周期计划对照](https://github.com/universeMmm/forest-p/commit/03e1a64f5e9ade1da008c7131e99b9c55d831efd)均已提交。每次提交后核对远端分支数量，达到 5 个时将已验收的阶段成果合入默认主分支。
 
 [第六轮按批交付](benchmarks/PAIR_QUEUE.md)使用第五轮的最终通用 wheel。示例在批次间复查历史、导出和提交进度，支持手动安排初始工作与显式重试。修改仅限示例、验收和文档，原有手动与默认学习入口保持不变。
 
@@ -312,7 +314,9 @@
 
 - 2026-12-30 UTC · dev54 第六轮。[按批交付和进程中断验收](benchmarks/PAIR_QUEUE.md)使用已封存的通用 wheel，另附队列补充包。八对预训练 Qwen2.5-0.5B 种子各跑六条路径，96 份 LoRA 适配器全部在 CPU 独立重载。固定安排总用时最短的是独立并发，为 104.732 秒。默认学习 105.015 秒，手动四批后学习 105.965 秒。逐批相对最快固定安排，用时差中位数与最差值分别为 +0.91% / +6.24%、+2.05% / +9.09%。CPU 故障演练中导出后中断，普通续跑被拒绝，显式重试保留旧目录并得到逐张量一致的权重。第六轮增加 25 项队列测试，通用版与原生扩展版各执行 2,567 项 Python 回归，分别通过 2,534 和 2,550 项，跳过 33 和 17 项，均无失败。限本机短程，保留默认策略，物理多机、长队列与独立使用者验证待做。
 
-- 2026-12-30 UTC · dev54 第七轮。[同前缀历史隔离和七路对照](benchmarks/FINITE_SWITCH.md)在同一台 M5 上完成 196 次留出训练。已有手动记录时，28 组相对最快固定方案的用时差中位数为 +3.78%，最差 +77.57%。短、长序列在 2 线程时的中位数分别为 −0.42% 和 +2.30%，在 4 线程时为 +5.44% 和 +5.45%。专门采集在四种条件下都没能回本。24 次预览没有改写历史，四组恢复各继续训练剩余 18 步并通过整批核对。限静态合成输入。增加 15 项测试，通用版与原生扩展版各执行 2,582 项，分别通过 2,549 和 2,565 项，跳过 33 和 17 项，均无失败。CPython 3.10 到 3.14 已核对九份新记录。3.10 和 3.11 回放旧的试跑窗口记录时出现浮点差异，需单独修复。
+- 2026-12-30 UTC · dev54 第七轮。[同前缀历史隔离和七路对照](benchmarks/FINITE_SWITCH.md)在同一台 M5 上完成 196 次留出训练。已有手动记录时，28 组相对最快固定方案的用时差中位数为 +3.78%，最差 +77.57%。短、长序列在 2 线程时的中位数分别为 −0.42% 和 +2.30%，在 4 线程时为 +5.44% 和 +5.45%。专门采集在四种条件下都没能回本。24 次预览没有改写历史，四组恢复各继续训练剩余 18 步并通过整批核对。限静态合成输入。增加 15 项测试，通用版与原生扩展版各执行 2,582 项，分别通过 2,549 和 2,565 项，跳过 33 和 17 项，均无失败。CPython 3.10 到 3.14 已核对九份新记录。3.10 和 3.11 回放旧的试跑窗口记录时出现浮点差异，后续已在第八轮修复。
+
+- 2026-12-30 UTC · dev54 第八轮。[Python 与最低训练依赖复核](benchmarks/DEV54_COMPAT.md)使用第五轮封存的通用 wheel。五个基础环境均离线通过 40 份旧记录和 15 份 dev54 记录。3.10.21 与 PyTorch 2.7.0、Transformers 4.51.0、PEFT 0.17.0 的 CPU、MPS 四模板均通过整批参考、重载和分段恢复，最大参考差 7.153 × 10⁻⁷ 以内。三进程的权重下行从约 395 KB 降至约 30 KB，梯度上行基本不变。仅实测同机 CPU 与 MPS。新增 8 项测试，三组各执行 2,590 个方法。最低版本组合 2,515 个通过、75 个含跳过项。3.13.14 通用和扩展版分别通过 2,557 和 2,573 项，跳过 33 和 17 项。均无失败。首次诊断的 6 项错误或失败已逐项复核，未修改训练门槛。外部使用者、物理多机与 CUDA 仍待验。
 
 ## 一、哪些能力能形成长期优势
 

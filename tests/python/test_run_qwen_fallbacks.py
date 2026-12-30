@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from benchmarks import run_qwen_fallbacks as study
+import benchmarks
+from benchmarks import run_qwen_fallbacks as study, run_qwen_history
 
 
 class AdaptiveDispatchTests(unittest.TestCase):
@@ -148,8 +149,16 @@ class FallbackStudyTests(unittest.TestCase):
                             model_digest=lambda _: "digest", prepare=lambda *_: {}, read_report=lambda *_: {},
                             phase_seconds=lambda *_: None, eligible=lambda *_: True,
                             write_json_atomic=lambda path, data, **kw: self.saved.append(deepcopy(data))), \
-                patch("benchmarks.run_qwen_history.compare_runs", side_effect=compare), redirect_stdout(StringIO()):
+                patch.object(run_qwen_history, "compare_runs", side_effect=compare), redirect_stdout(StringIO()):
             return study.measure(args)
+
+    def test_comparison_uses_the_module_imported_by_the_study(self):
+        # Archive replay tests can reimport this submodule under an isolated
+        # sys.modules. Python 3.10 resolves dotted patches via the package.
+        stale = SimpleNamespace(compare_runs=Mock(side_effect=AssertionError))
+        with patch.object(benchmarks, "run_qwen_history", stale):
+            self.assertTrue(self.simulate()["complete"])
+        stale.compare_runs.assert_not_called()
 
     def test_full_queue_preserves_controls_pressure_windows_and_exact_launch_budgets(self):
         data = self.simulate()

@@ -6,6 +6,7 @@ from datetime import timedelta
 import json
 import os
 from pathlib import Path
+from shutil import copytree
 import subprocess
 import sys
 import tempfile
@@ -56,8 +57,9 @@ class Store:
 m=register_cluster(Store(),prefix='fresh',node_rank=0,num_nodes=1)
 assert m.world_size==1 and m.local_ranks[0].device=='cpu' and 'torch' not in sys.modules
 """
-        src = str(Path(cluster.__file__).resolve().parents[1])
-        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, src], check=True, timeout=40)
+        with tempfile.TemporaryDirectory() as tmp:
+            copytree(Path(cluster.__file__).resolve().parent, Path(tmp) / "forest_p")
+            subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, tmp], check=True, timeout=40)
 
 
 @unittest.skipUnless(torch is not None and torch.distributed.is_available(), "requires a real PyTorch Store")

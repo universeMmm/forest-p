@@ -2,8 +2,8 @@
 
 import json
 import os
-import os
 from pathlib import Path
+from shutil import copytree
 import subprocess
 import sys
 import tempfile
@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 sys.path.insert(0, sys.argv[1])
 import forest_p
+assert "torch" not in sys.modules
 parent_report = forest_p.environment
 pid = os.fork()
 if pid == 0:
@@ -41,13 +42,16 @@ _, status = os.waitpid(pid, 0)
 assert os.waitstatus_to_exitcode(status) == 0
 assert forest_p.environment == parent_report
 """
-        package_path = str(Path(forest_p.__file__).resolve().parent.parent)
-        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, package_path],
-                       timeout=30, check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            copytree(Path(forest_p.__file__).resolve().parent, Path(tmp) / "forest_p")
+            subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, tmp],
+                           timeout=30, check=True)
 
     def inspect(self, stub=None):
-        package_path = str(Path(forest_p.__file__).resolve().parent.parent)
         with tempfile.TemporaryDirectory() as tmp:
+            # Adding the installed package's parent would also re-enable all
+            # of site-packages, including the real torch, even under -I -S.
+            copytree(Path(forest_p.__file__).resolve().parent, Path(tmp) / "forest_p")
             if stub is not None:
                 (Path(tmp) / "torch.py").write_text(stub, encoding="utf-8")
             program = """
@@ -90,8 +94,8 @@ sys.setprofile(None)
 assert sorted(calls) == sorted(probes), ('Inspection and selection repeated startup detection', calls)
 print(json.dumps(inventory))
 """
-            run = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, tmp, package_path],
-                                 capture_output=True, text=True)
+            run = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, tmp],
+                                 capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             return json.loads(run.stdout)
 

@@ -4,7 +4,7 @@ forest-p 帮助个人和小团队用已有 Mac、NVIDIA GPU 和 CPU 训练 PyTor
 
 当前开发版为 `0.5.0.dev54`，尚未发布到公共软件包仓库。可以直接从源码安装，也可以安装已验收的 wheel，用命令行生成脚本、训练、恢复和导出模型。
 
-本版在单台 Mac 的 CPU 和 MPS 上复核。第五轮封存的安装包、第六轮的[队列示例](#按批续跑独立实验)和第七轮的[两种批次计划对照](benchmarks/FINITE_SWITCH.md)使用同一份通用 wheel。团队包的 `source` 为完整项目，`release` 保留原始安装包和回执。详见[交付与验证边界](benchmarks/DEV54.md)。双 Mac 的 Qwen 联训和 SSH 中断实测使用历史版本。Linux 和 Windows CUDA、整机掉线与稳定的多机提速仍待验证。
+本版在单台 Mac 的 CPU 和 MPS 上复核。第五轮封存的通用 wheel 用于第六轮的[队列示例](#按批续跑独立实验)、第七轮的[两种批次计划对照](benchmarks/FINITE_SWITCH.md)和第八轮的[最低训练依赖复测](benchmarks/DEV54_COMPAT.md)。团队包的 `source` 为完整项目，`release` 保留原始安装包和回执。详见[交付与验证边界](benchmarks/DEV54.md)。双 Mac 的 Qwen 联训和 SSH 中断实测使用历史版本。Linux 和 Windows CUDA、整机掉线与稳定的多机提速仍待验证。
 
 [第一次运行](#第一次运行) · [命令行训练与恢复](#命令行训练与恢复) · [非周期批次与历史](#非周期批次与历史) · [多机缩机恢复](#多机任务缩到原控制机) · [导出与推理](#导出权重用于推理) · [接入已有训练](#接入自己的训练脚本) · [实验分工](#选择串行并发或联合训练) · [多批训练如何选设备](#从空历史开始选设备) · [Transformers](#接入-transformers) · [断点恢复](#断点恢复) · [连接检查](#开始前检查远程设备) · [多节点](#多节点) · [验收记录](#验证与性能对照) · [路线图](FOREST_P_ROADMAP.md#执行计划)
 
@@ -26,9 +26,9 @@ forest-p 帮助个人和小团队用已有 Mac、NVIDIA GPU 和 CPU 训练 PyTor
 python3 -IBS benchmarks/check_dev54.py
 ```
 
-`passed=true`、`records=9` 表示 118 个 Python 模块与实测版本的内容摘要一致，随源码保存的九份记录也全部通过[各自的验收程序](benchmarks/check_dev54.py)。它们覆盖两组变长任务、两种设备上的 Transformers 模板与必需主机恢复、双种子分工、Qwen 队列和队列中断恢复。团队包内另有 `release/check_bundle.py`，可复核第五轮安装包和相应回执。
+`passed=true`、`records=15` 表示 118 个 Python 模块与实测版本的内容摘要一致，随源码保存的 15 份记录也全部通过[各自的验收程序](benchmarks/check_dev54.py)。它们覆盖两组变长任务、两种设备上的 Transformers 模板与必需主机恢复、双种子分工、Qwen 队列和队列中断恢复。其中六份来自第八轮，覆盖 PyTorch 2.7.0 下的训练命令、四个模板和三进程恢复。团队包内另有 `release/check_bundle.py`，可复核第五轮安装包和相应回执。
 
-有 wheel 时可追加 `--wheel 路径` 核对模块、入口和依赖声明。`supplied_wheel.measured` 仅在文件与第六、七轮实测的通用 wheel 完全一致时为真。自行重建时包说明和许可证等元数据可能不同。回放无法验证你手边的设备，安装后请继续做训练自检。
+有 wheel 时可追加 `--wheel 路径` 核对模块、入口和依赖声明。`supplied_wheel.measured` 仅在文件与第六至八轮实测的通用 wheel 完全一致时为真。自行重建时包说明和许可证等元数据可能不同。回放无法验证你手边的设备，安装后请继续做训练自检。
 
 ## 第一次运行
 
@@ -42,6 +42,8 @@ forest-p doctor --device cpu --train
 从源码根目录安装时，第一行换成 `python -m pip install ".[torch]"`。若 shell 找不到 `forest-p`，用同一个解释器执行 `python -m forest_p doctor --device cpu --train`。只查看硬件用 `forest-p devices` 或原有的 `python -m forest_p`。仅安装基础包也能查看设备。
 
 **成功标志**是 `passed` 为 `true`，`stage` 为 `complete`。自检用一个小型 Transformer 训练四步，另从第二步断点接续到第四步，核对两次结果和独立整批 CPU 参考。临时快照随自检清理。去掉 `--train` 只检查环境。要验证其他设备，明确指定 `--device mps` 或 `--device cuda:0`。指定设备不可用时返回非零退出码。
+
+**需要固定环境时**，先对照[第八轮安装矩阵与复测命令](benchmarks/DEV54_COMPAT.md)。在一台 Apple M5 上，标准 CPython 3.10 至 3.14 的五个干净基础环境均可安装并离线复核。训练另测了 CPython 3.10.21 搭配 PyTorch 2.7.0、Transformers 4.51.0 和 PEFT 0.17.0，以及 3.13.14 的[交付环境](benchmarks/DEV54.md)。基础包可安装不代表任意解释器和第三方依赖的组合都能训练。
 
 ### 命令行训练与恢复
 
@@ -1286,7 +1288,9 @@ print(plan["selected"], plan["plans"][plan["selected"]]["makespan_seconds"])
 
 ## 验证与性能对照
 
-第七轮增加 15 项记录写入和离线核对测试。通用版和原生扩展版各执行 2,582 项 Python 回归，分别通过 2,549 和 2,565 项，跳过 33 和 17 项，均无失败。共同的 17 个跳过项需要 CUDA 或 Linux 共享内存。在仓库根目录执行 `python3 -IBS benchmarks/check_dev54.py`，可离线复核[随源码提供的九份记录](#首次安装前核对源码)。
+第八轮修复[跨版本复核](benchmarks/DEV54_COMPAT.md)，增加 8 项测试。CPython 3.10.21 和最低训练依赖的通用版共执行 2,590 个测试方法，2,515 个通过，75 个含跳过项，无失败。CPython 3.13.14 的通用版和原生扩展版各执行相同的 2,590 项，分别通过 2,557 和 2,573 项，跳过 33 和 17 项，均无失败。在仓库根目录运行 `python3 -IBS benchmarks/check_dev54.py`，可离线复核[随源码提供的 15 份记录](#首次安装前核对源码)。
+
+第七轮增加 15 项记录写入和离线核对测试。通用版和原生扩展版各执行 2,582 项 Python 回归，分别通过 2,549 和 2,565 项，跳过 33 和 17 项，均无失败。共同的 17 个跳过项需要 CUDA 或 Linux 共享内存。
 
 第六轮增加 25 项队列测试，通用版与原生扩展版各执行 2,567 项 Python 回归，分别通过 2,534 和 2,550 项，跳过 33 和 17 项，均无失败。队列补充包中的 `VALIDATION.json` 记录两种构建的跳过原因和实验结果。
 

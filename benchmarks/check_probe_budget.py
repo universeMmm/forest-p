@@ -1,6 +1,7 @@
 """Replay TinyDecoder probe admission and end-to-end timings from an offline report."""
 import argparse
 import json
+import math
 from pathlib import Path
 from statistics import median
 import sys
@@ -80,6 +81,30 @@ def _trace(actual, plan, policy, duration, *, groups=None):
     return profiles
 
 
+def _matching_profiles(profiles, timing, checksum):
+    """Recover the collector's float summation without relaxing any byte comparisons."""
+    if _digest(profiles) == checksum:
+        return profiles
+
+    # The collector subtracted sum(step_seconds) from the measured duration.
+    # Across Python versions this can differ by one or more rounding units.
+    # Reconstruct the whole profile with one rule, never mix rules per rank.
+    def sequential(values):
+        total = 0.
+        for value in values:
+            total += value
+        return total
+
+    for total in (math.fsum, sequential):
+        rebuilt = []
+        for row, record in zip(profiles, timing, strict=True):
+            setup = max(1.e-9, record["modeled_seconds"] - total(row["step_seconds"]))
+            rebuilt.append(dict(row, setup_seconds=setup))
+        if _digest(rebuilt) == checksum:
+            return rebuilt
+    raise ValueError("Unexpected cached profile")
+
+
 def _feedback(row, decision, profiles, previous, reused):
     from benchmarks.check_calibration_agreement import _stored
     from benchmarks.check_profile_reuse import _same
@@ -150,7 +175,7 @@ def _rebuild(row, method, policy, accelerator, keys, *, costs=(), reused=None, s
     from benchmarks.check_calibration_agreement import _history
     from benchmarks.check_profile_reuse import GROUPS, _same
     from benchmarks.run_cpu_switch import _profiles
-    from forest_p._device_selection import _apply_cost_history, _guard_start, _probe_plan, _score
+    from forest_p._device_selection import _apply_cost_history, _guard_start, _probe_plan, _score, _validated
     from forest_p._selection_history import _independent_profiles
 
     actual, duration = row["device_selection"], row["selection_s"]
@@ -174,6 +199,9 @@ def _rebuild(row, method, policy, accelerator, keys, *, costs=(), reused=None, s
     if reused is not None:
         decision, source = _score(policy, _profiles(reused["device_selection"])), "cache"
     elif measured:
+        if row.get("cache") is not None:
+            raw = _matching_profiles(raw, plan["probe_timing"], row["cache"]["profiles_sha256"])
+            _validated(raw, groups, policy.repeats, policy.probe_window_steps)
         decision, source = _score(policy, raw), "measured"
     else:
         source = "budget"

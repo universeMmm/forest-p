@@ -67,6 +67,10 @@ include benchmarks/FINITE_SWITCH.md benchmarks/finite-switch-m5-dev54.json
 include benchmarks/HF_TEMPLATES.md benchmarks/hf-templates-cpu-dev54.json benchmarks/hf-templates-mps-dev54.json
 include benchmarks/REQUIRED_HOSTS.md benchmarks/required-cpu-dev54.json benchmarks/required-mps-dev54.json
 include benchmarks/DEV54.md
+include benchmarks/DEV54_COMPAT.md benchmarks/requirements-darwin-arm64-py310-lora.txt
+include benchmarks/minimum-cli-cpu-dev54.json benchmarks/minimum-cli-mps-dev54.json
+include benchmarks/minimum-templates-cpu-dev54.json benchmarks/minimum-templates-mps-dev54.json
+include benchmarks/minimum-required-cpu-dev54.json benchmarks/minimum-required-mps-dev54.json
 include benchmarks/PAIR_QUEUE.md benchmarks/pair-queue-m5-dev54.json benchmarks/queue-recovery-cpu-dev54.json
 include benchmarks/EXPERIMENT_CLI.md benchmarks/experiment-cli-m5-dev54.json
 include benchmarks/RESUME_ROOT.md

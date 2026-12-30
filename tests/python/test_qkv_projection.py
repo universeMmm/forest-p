@@ -36,9 +36,31 @@ class ProjectionTests(unittest.TestCase):
             self.assertTrue(torch.equal(a, b))
 
     @unittest.skipUnless(torch is not None and torch.backends.mps.is_available(), "requires MPS")
+    def test_missing_device_name_preserves_native_output_and_gradients(self):
+        from forest_p import _mps_qkv
+
+        x = torch.randn(16, 128, 256, device="mps", requires_grad=True)
+        w = torch.randn(768, 256, device="mps", requires_grad=True)
+        expected = F.linear(x, w)
+        _mps_qkv._kernel.cache_clear()
+        try:
+            with patch.object(torch.backends.mps, "get_name", create=True, side_effect=AttributeError):
+                self.assertIsNone(_mps_qkv._kernel())
+                actual = forest_p.qkv_projection(x, w)
+        finally:
+            _mps_qkv._kernel.cache_clear()
+        self.assertIs(type(actual.grad_fn), type(expected.grad_fn))
+        self.assertTrue(torch.equal(actual, expected))
+        dy = torch.randn_like(actual)
+        torch.testing.assert_close(torch.autograd.grad(actual, (x, w), dy),
+                                   torch.autograd.grad(expected, (x, w), dy))
+
+    @unittest.skipUnless(torch is not None and torch.backends.mps.is_available(), "requires MPS")
     def test_eligible_forward_and_unsupported_mps_runtime_contexts(self):
         from forest_p import _mps_qkv
 
+        if not hasattr(torch.backends.mps, "get_name") or not hasattr(torch.mps, "compile_shader"):
+            self.skipTest("requires torch MPS device naming and shader compilation")
         if torch.backends.mps.get_name() != "Apple M5":
             self.skipTest("requires Apple M5")
         x = torch.randn(16, 128, 256, device="mps", requires_grad=True)
