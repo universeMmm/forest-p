@@ -66,6 +66,7 @@ include benchmarks/FINITE_PLAN.md benchmarks/finite-m5-dev54.json
 include benchmarks/HF_TEMPLATES.md benchmarks/hf-templates-cpu-dev54.json benchmarks/hf-templates-mps-dev54.json
 include benchmarks/REQUIRED_HOSTS.md benchmarks/required-cpu-dev54.json benchmarks/required-mps-dev54.json
 include benchmarks/DEV54.md
+include benchmarks/PAIR_QUEUE.md benchmarks/pair-queue-m5-dev54.json benchmarks/queue-recovery-cpu-dev54.json
 include benchmarks/EXPERIMENT_CLI.md benchmarks/experiment-cli-m5-dev54.json
 include benchmarks/RESUME_ROOT.md
 include benchmarks/QWEN_ROOT.md benchmarks/qwen-root-dev53.json benchmarks/qwen-root-cpu.json benchmarks/qwen-root-mps.json

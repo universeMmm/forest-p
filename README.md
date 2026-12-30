@@ -2,7 +2,7 @@
 
 forest-p 帮助个人和小团队用已有 Mac、NVIDIA GPU 和 CPU 训练 PyTorch 模型。可在单设备上学习算子路径，或让多个设备按实测速率和通信开销共同分担一个训练批次。多项独立实验也可以分配给不同设备同时运行。各入选设备需要能容纳完整模型副本。
 
-当前开发版为 `0.5.0.dev54`，尚未对外发布。安装 wheel 后，可用命令行生成脚本、训练、恢复和导出模型。完整示例和测试在源码包中。dev54 已在本机 CPU 与 MPS 上复核，参见[交付与验证边界](benchmarks/DEV54.md)。双 Mac 的 Qwen 联训和 SSH 中断实测使用历史版本。Linux 和 Windows CUDA、整机掉线与稳定的多机提速仍待验证。
+当前开发版为 `0.5.0.dev54`，尚未对外发布。安装 wheel 后，可用命令行生成脚本、训练、恢复和导出模型。第五轮的完整包附当时的源码和测试，第六轮的[按批续跑示例](#按批续跑独立实验)在当前源码和单独的队列补充包中，两者使用同一个通用 wheel。dev54 已在本机 CPU 与 MPS 上复核，参见[交付与验证边界](benchmarks/DEV54.md)。双 Mac 的 Qwen 联训和 SSH 中断实测使用历史版本。Linux 和 Windows CUDA、整机掉线与稳定的多机提速仍待验证。
 
 [第一次运行](#第一次运行) · [命令行训练与恢复](#命令行训练与恢复) · [非周期批次与历史](#非周期批次与历史) · [多机缩机恢复](#多机任务缩到原控制机) · [导出与推理](#导出权重用于推理) · [接入已有训练](#接入自己的训练脚本) · [实验分工](#选择串行并发或联合训练) · [多批训练如何选设备](#从空历史开始选设备) · [Transformers](#接入-transformers) · [断点恢复](#断点恢复) · [连接检查](#开始前检查远程设备) · [多节点](#多节点) · [验收记录](#验证与性能对照) · [路线图](FOREST_P_ROADMAP.md#执行计划)
 
@@ -11,7 +11,8 @@ forest-p 帮助个人和小团队用已有 Mac、NVIDIA GPU 和 CPU 训练 PyTor
 | 你的任务 | 建议从这里开始 | 已有依据 |
 |---|---|---|
 | 一次短文本微调 | 先用一台 Mac | [六组 Qwen 对照](benchmarks/QWEN_MACS.md)中，双机耗时比各组最快单机多 40.71%（中位数） |
-| 多个独立种子 | 两台能独立容纳模型的 Mac 各跑一份 | [dev51 四组历史分工](benchmarks/QWEN_MAC_QUEUE.md)比最快单机串行节省 47.95%（中位数）。收集八次对照本身用了 219.49 秒 |
+| 只有一台 Mac，想分批交付多份模型 | 先用[按批续跑](#按批续跑独立实验)保存每对种子的输出 | [八批 Qwen 对照](benchmarks/PAIR_QUEUE.md)中，固定安排总用时最短的是独立并发。先安排四批串行与并发再学习，相对默认学习的总用时差为 +0.90% |
+| 有两台 Mac，需要多个独立种子 | 两台都能容纳模型时各跑一份 | [dev51 四组历史分工](benchmarks/QWEN_MAC_QUEUE.md)比最快单机串行节省 47.95%（中位数）。收集八次对照本身用了 219.49 秒 |
 | 没有历史且要连续交付多批适配器 | 显式开启[双机学习模式](benchmarks/QWEN_COLD.md) | 前两批积累计时，后两批复用。四批八份适配器共用 58.51 秒，比最快固定单机串行节省 49.33%。尚未验证未知设备组合的收益 |
 | 有 Linux 辅助机 | 查看[三机联训与恢复](#三机联训与恢复)和[三机任务分配](#三台主机如何分工) | dev50 的 M5、M4 与 Ubuntu CPU 记录只覆盖合成任务 |
 
@@ -306,9 +307,27 @@ forest-p report pair.json --verify-export models
 
 默认按具体种子隔离。数据规模和检查不受种子影响时，从第一批起都加 `--interchangeable`，后续可换新种子复用计时。有一台可见加速器时每次加 `--accelerator mps` 或 `--accelerator cuda:0`。手动选择用 `--run cpu`、`--run accelerator`、`--run parallel` 或 `--run joint`。独立并行时第一个种子在加速器、第二个种子在单独 CPU 进程。联合训练时两台设备共同训练一个种子，再运行下一个。`--run auto` 需要已有合格计划。每次导出使用新目录和新回执名。
 
-[六组同质量留出对照](benchmarks/EXPERIMENT_CLI.md)均选择 CPU 串行，相对最快固定方案的命令耗时差距中位数 +0.36%，最差 +12.24%。单独采集计时的额外成本没有回收。对于 [Qwen 微调脚本](examples/qwen_job.py)，可改用 `--export adapter`，再用 `python examples/verify_qwen_experiments.py pair.json models` 重建本地基座并逐个核对适配器。需要设置 `FOREST_P_QWEN_DIR`。
+[候选包六组时序预测对照](benchmarks/EXPERIMENT_CLI.md)均选择 CPU 串行，相对最快固定方案的命令耗时差距中位数 +0.36%，最差 +12.24%。[最终 wheel 复测](benchmarks/DEV54.md#最终通用-wheel-的独立复测)为 +1.04% 和 +9.14%。单独采集计时的额外成本没有回收。对于 [Qwen 微调脚本](examples/qwen_job.py)，可改用 `--export adapter`，再用 `python examples/verify_qwen_experiments.py pair.json models` 重建本地基座并逐个核对适配器。需要设置 `FOREST_P_QWEN_DIR`。
 
-**其他源码示例。**
+#### 按批续跑独立实验
+
+在当前源码或 `forest-p-0.5.0.dev54-queue.zip` 的解压目录中，安装 dev54 通用 wheel 和 `torch` 依赖。用[队列脚本](examples/pair_queue.py)先交付两个种子，关闭进程后继续。每次使用相同的脚本、版本、线程数、工作量标识和完整种子列表。以下四个种子的训练规模和质量检查相同，显式允许共享计时。
+
+```sh
+python -IB examples/pair_queue.py examples/forecast.py --queue study --workload forecast-v1 --seeds 17 18 19 20 --interchangeable
+python -IB examples/pair_queue.py examples/forecast.py --queue study --workload forecast-v1 --seeds 17 18 19 20 --interchangeable --run --max-pairs 1
+python -IB examples/pair_queue.py examples/forecast.py --queue study --workload forecast-v1 --seeds 17 18 19 20 --interchangeable --run --resume
+```
+
+第一条命令只查看进度。第二、三条各交付一批。完成后再次执行第三条会核对全部导出并报告 `submitted=0`。通过结果中的 `pairs[].folder` 找到每批的 `receipt.json`、`models` 和封存的 `history`。只有已提交的批次能为下一批提供计时。输入、基座、辅助代码或环境变更时，更新 `--workload` 或 `--environment`，使用新目录。
+
+进程意外退出后，先运行第一条命令。若 `pending` 非空，请确认旧工作进程都已停止并备份整个队列。确需重算时给第三条命令加 `--retry-uncommitted`，整对种子将写入新目录。旧尝试保留供核对。已提交文件损坏时会拒绝续跑，需要可信备份。单模型的逐步恢复使用 [train 和 resume](#命令行训练与恢复)。
+
+有可用的 Apple GPU 时，可以在新队列的每次调用中加上 `--accelerator mps`。若已有明确的初始分工，可用 `--first cpu parallel parallel cpu` 指定前四批，提供至少五对种子观察后续学习。每批都交付模型，初始四批的耗时也计入总时间。详见[八批预训练对照和中断复测](benchmarks/PAIR_QUEUE.md)。
+
+在一台 M5 上，后四批默认学习选择独立并发 0 次，手动起步后选择 4 次。逐批相对最快固定分工，两种路径的用时差中位数与最差值分别为 +0.91% / +6.24% 和 +2.05% / +9.09%。每条路径有 16 份适配器通过独立重载。短程样本不足以证明稳定提速，默认策略保持不变。
+
+#### 更多分工示例
 
 同一模型换两个种子，怎样让两个结果都更早出来？先用一组真实任务记录耗时，再查看下一组的候选。以下示例只需要 CPU 和 `torch`，在源码目录中执行。随机状态、模型和优化器按种子重建，每个结果都与整批 CPU 训练核对。
 
@@ -1249,7 +1268,9 @@ print(plan["selected"], plan["plans"][plan["selected"]]["makespan_seconds"])
 
 ## 验证与性能对照
 
-dev54 通用与原生扩展两种构建各执行 2,542 项 Python 回归，分别通过 2,509 和 2,525 项，跳过 33 和 17 项，均无失败。[交付复核](benchmarks/DEV54.md)列出安装、同包检查、实测与迁移步骤。完整包的 `receipts` 目录保留最终构建的记录。
+第六轮增加 25 项队列测试，通用版与原生扩展版各执行 2,567 项 Python 回归，分别通过 2,534 和 2,550 项，跳过 33 和 17 项，均无失败。队列补充包中的 `VALIDATION.json` 记录两种构建的跳过原因和实验结果。
+
+第五轮封包时，dev54 通用与原生扩展两种构建各执行 2,542 项 Python 回归，分别通过 2,509 和 2,525 项，跳过 33 和 17 项，均无失败。[交付复核](benchmarks/DEV54.md)列出安装、同包检查、实测与迁移步骤。完整包的 `receipts` 目录保留最终构建的记录。
 
 历史上，dev53 两种构建各运行 2,466 项 Python 回归，比 dev52 上次验收各增加 24 项。通用版通过 2,433 项、跳过 33 项，Apple Silicon 原生扩展版通过 2,449 项、跳过 17 项。两版均无失败。跳过项涉及 CUDA、Linux 共享内存和可选原生编解码器。该历史版本交付包内的 `receipts/resume-root.json` 记录 CPU、MPS 辅助进程退出演示和三个 Qwen 旧断点的本地续训。解开随包源码后进入源码目录，运行 `python -IBS benchmarks/validate_resume_root.py --check ../receipts/resume-root.json` 即可离线复算。另见[重跑步骤和验证边界](benchmarks/RESUME_ROOT.md)。
 

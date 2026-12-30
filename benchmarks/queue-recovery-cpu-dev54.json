@@ -1,0 +1,167 @@
+{
+  "protocol": "queue-abort-after-export-v1",
+  "passed": true,
+  "seeds": [
+    66101,
+    66102,
+    66103,
+    66104
+  ],
+  "device": "cpu",
+  "trainer_version": "0.5.0.dev54",
+  "wheel_sha256": "58f89c295155cb35dde34e40f435b00915b582c2352c4105e37cae9e4a946eb5",
+  "sources": {
+    "pair_queue.py": "8290ddb40a2831c2db6813d006b706f07b39d3e159d811cf16d2c4db25ffe819",
+    "forecast.py": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+    "validate_queue_recovery.py": "f0dac42c26f26946fdedb54581ac0873e8cc52be9635d9a1bc8fe7915688403e"
+  },
+  "commands": {
+    "start": {
+      "seconds": 1.0761378329916624,
+      "exit": 0
+    },
+    "fault": {
+      "seconds": 0.9232426249946002,
+      "exit": 73
+    },
+    "inspect": {
+      "seconds": 1.0345972499926575,
+      "exit": 0
+    },
+    "refuse": {
+      "seconds": 0.9903927080013091,
+      "exit": 1
+    },
+    "retry": {
+      "seconds": 1.0344231659983052,
+      "exit": 0
+    },
+    "repeat": {
+      "seconds": 1.009510332994978,
+      "exit": 0
+    },
+    "damaged": {
+      "seconds": 0.9697782919974998,
+      "exit": 1
+    }
+  },
+  "progress": {
+    "start": [
+      0,
+      1,
+      1
+    ],
+    "inspect": [
+      1,
+      0,
+      1
+    ],
+    "retry": [
+      1,
+      1,
+      2
+    ],
+    "repeat": [
+      2,
+      0,
+      2
+    ]
+  },
+  "unchanged": {
+    "refusal": [
+      "f7d69da435dbda4ae9a9260147a5f27c69edd20f42e0f3a5b58c52925812a90b",
+      "f7d69da435dbda4ae9a9260147a5f27c69edd20f42e0f3a5b58c52925812a90b"
+    ],
+    "repeat": [
+      "5b0ee15f3b6c92cddb22ae8fe8457ecabda640e69f535d800ac80038ecae5622",
+      "5b0ee15f3b6c92cddb22ae8fe8457ecabda640e69f535d800ac80038ecae5622"
+    ],
+    "prior": [
+      "61d12c5d28dfec868c87d7f934b0257af6ec5c0d95e09ceb13bbf7f557625228",
+      "61d12c5d28dfec868c87d7f934b0257af6ec5c0d95e09ceb13bbf7f557625228"
+    ],
+    "abandoned": [
+      "2c55a774559c97f99068d9b68e0574604afbbfd34ca5a80cf518c7741b148aab",
+      "2c55a774559c97f99068d9b68e0574604afbbfd34ca5a80cf518c7741b148aab"
+    ],
+    "damaged": [
+      "086d44042807cbd14aa94f5ade23e93630cabc1a3052170bc00e023b4a412cfe",
+      "086d44042807cbd14aa94f5ade23e93630cabc1a3052170bc00e023b4a412cfe"
+    ]
+  },
+  "tasks": [
+    [
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "06f60bfbb200d042f90c40580962213c4a9072757176e8112f2aa34c35463e48",
+        "seed": 66101,
+        "updates": 4,
+        "validation": 0.3340359330177307,
+        "reload": 0.3340359330177307
+      },
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "7b2de505f07d18c5bcf421ddd97af17c1497ac61929614090ae6b9fd074d0805",
+        "seed": 66102,
+        "updates": 4,
+        "validation": 0.4042852222919464,
+        "reload": 0.4042852222919464
+      }
+    ],
+    [
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "84e73df3b6e277386eb26a738f35a02ca02a38d29369f1bbde5ed367bd4e18e5",
+        "seed": 66103,
+        "updates": 4,
+        "validation": 0.3464047312736511,
+        "reload": 0.3464047312736511
+      },
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "bc8258e3a1cb4ea6e57236e1bd1586d421b8fbacf9b5b3b61e775ce10b6eecc9",
+        "seed": 66104,
+        "updates": 4,
+        "validation": 0.43257376551628113,
+        "reload": 0.43257376551628113
+      }
+    ],
+    [
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "84e73df3b6e277386eb26a738f35a02ca02a38d29369f1bbde5ed367bd4e18e5",
+        "seed": 66103,
+        "updates": 4,
+        "validation": 0.3464047312736511,
+        "reload": 0.3464047312736511
+      },
+      {
+        "quality_ok": true,
+        "export_verified": true,
+        "export_sha256": "bc8258e3a1cb4ea6e57236e1bd1586d421b8fbacf9b5b3b61e775ce10b6eecc9",
+        "seed": 66104,
+        "updates": 4,
+        "validation": 0.43257376551628113,
+        "reload": 0.43257376551628113
+      }
+    ]
+  ],
+  "actions": [
+    "first",
+    "confirm",
+    "confirm"
+  ],
+  "attempts": [
+    "c6ff7e53322823c2295d6ac68e69c1d709f25bfde7936726301173cff8301b36",
+    "cc0ba12a5b5572a0331ddb5f618815ae93b72c1653b8758a03359bd5740fc6d5",
+    "f151056552f2a6bea20f9661a0ebcfc69a4949f056ca5873def0ad77a2bb3eb2"
+  ],
+  "different_directories": true,
+  "same_retrained_tensors": true,
+  "sha256": "e4853a3c2e7b729cc162933958c3f6f9017a90f7e8b57dc51b0e05600426a900"
+}
