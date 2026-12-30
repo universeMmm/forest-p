@@ -63,6 +63,7 @@ include benchmarks/QWEN_ISOLATED.md benchmarks/qwen-isolated-dev52.json
 include benchmarks/qwen-isolated-cpu.json benchmarks/qwen-isolated-mps.json
 include benchmarks/fixtures/qwen_ssh_session_dev52.txt benchmarks/fixtures/qwen_ssh_example_dev52.txt
 include benchmarks/FINITE_PLAN.md benchmarks/finite-m5-dev54.json
+include benchmarks/FINITE_SWITCH.md benchmarks/finite-switch-m5-dev54.json
 include benchmarks/HF_TEMPLATES.md benchmarks/hf-templates-cpu-dev54.json benchmarks/hf-templates-mps-dev54.json
 include benchmarks/REQUIRED_HOSTS.md benchmarks/required-cpu-dev54.json benchmarks/required-mps-dev54.json
 include benchmarks/DEV54.md
