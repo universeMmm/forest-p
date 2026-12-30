@@ -1,0 +1,116 @@
+{
+  "kind": "qwen-root-reload-v1",
+  "device": "cpu",
+  "versions": {
+    "forest-p": "0.5.0.dev53",
+    "torch": "2.15.0",
+    "transformers": "4.57.6",
+    "peft": "0.18.1",
+    "safetensors": "0.8.0"
+  },
+  "count": 9,
+  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+  "tolerance": 0.0002,
+  "max_gap": 0.00013212076822899377,
+  "deliveries": [
+    {
+      "seed": 96001,
+      "phase": "reference",
+      "adapter_sha256": "01630ffa6c1a5ae78b0b0a5e67d6c43a5a80d3810d571c0fc38e60ee713e8c00",
+      "sha256": "5e84359f712e745bb6ce3ff796e2a6139540b7ace70aee0ca9ce24a06550de7c",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.5716617431640625,
+      "validation_tokens": 375,
+      "validation_loss": 4.571531331380208,
+      "gap": 0.00013041178385453378
+    },
+    {
+      "seed": 96001,
+      "phase": "same",
+      "adapter_sha256": "01630ffa6c1a5ae78b0b0a5e67d6c43a5a80d3810d571c0fc38e60ee713e8c00",
+      "sha256": "5e84359f712e745bb6ce3ff796e2a6139540b7ace70aee0ca9ce24a06550de7c",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.5716617431640625,
+      "validation_tokens": 375,
+      "validation_loss": 4.571531331380208,
+      "gap": 0.00013041178385453378
+    },
+    {
+      "seed": 96001,
+      "phase": "shrink",
+      "adapter_sha256": "7af868d014ac6651c52db1279f8ac80c086c9571da6225f6508af2df154018da",
+      "sha256": "bcd0c7051bf9aa55aaad25e79108c1300265324f0502d79831fa1f7d8f22552b",
+      "config_sha256": "410262a61464adce47aafbbc901c7ba252b21b0a4bf169e3a6a706f274a1f83a",
+      "reported_loss": 4.571661539713542,
+      "validation_tokens": 375,
+      "validation_loss": 4.5715311279296875,
+      "gap": 0.00013041178385453378
+    },
+    {
+      "seed": 96002,
+      "phase": "reference",
+      "adapter_sha256": "6bcc667cc5a97a6d87b7d6103424dafaef8c89298fc2193c4c6e378ea497ffb0",
+      "sha256": "05a3006fe6c6c57d53603c3600dcd03a23c34a781ec7e5eda613dce63dfabe95",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.582410725911458,
+      "validation_tokens": 375,
+      "validation_loss": 4.582278605143229,
+      "gap": 0.00013212076822899377
+    },
+    {
+      "seed": 96002,
+      "phase": "same",
+      "adapter_sha256": "6bcc667cc5a97a6d87b7d6103424dafaef8c89298fc2193c4c6e378ea497ffb0",
+      "sha256": "05a3006fe6c6c57d53603c3600dcd03a23c34a781ec7e5eda613dce63dfabe95",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.582410725911458,
+      "validation_tokens": 375,
+      "validation_loss": 4.582278605143229,
+      "gap": 0.00013212076822899377
+    },
+    {
+      "seed": 96002,
+      "phase": "shrink",
+      "adapter_sha256": "6f23d463bcda3741599a34e73e8a56210106f5c327a3e0f8db931e2e5c3e5af1",
+      "sha256": "81a158ffd762d4275cf5a8c49c3b46b0d9adb4d0fbe4292366125bb160ee5072",
+      "config_sha256": "410262a61464adce47aafbbc901c7ba252b21b0a4bf169e3a6a706f274a1f83a",
+      "reported_loss": 4.582410400390625,
+      "validation_tokens": 375,
+      "validation_loss": 4.582278889973958,
+      "gap": 0.0001315104166668135
+    },
+    {
+      "seed": 96003,
+      "phase": "reference",
+      "adapter_sha256": "8d52293c7ecce4f37f3d27080d449ec09a8e94174d1a44a4972f6b64dbcabd2e",
+      "sha256": "04d4d3fe99b326a268294dc88763697e705929bf5960604ddcbc985471a1447d",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.5715952962239585,
+      "validation_tokens": 375,
+      "validation_loss": 4.5714638671875,
+      "gap": 0.0001314290364584636
+    },
+    {
+      "seed": 96003,
+      "phase": "same",
+      "adapter_sha256": "8d52293c7ecce4f37f3d27080d449ec09a8e94174d1a44a4972f6b64dbcabd2e",
+      "sha256": "04d4d3fe99b326a268294dc88763697e705929bf5960604ddcbc985471a1447d",
+      "config_sha256": "d3493a37a9de286f9d421f35a8df040b90b490fe453e90143bb62519ada6f4ca",
+      "reported_loss": 4.5715952962239585,
+      "validation_tokens": 375,
+      "validation_loss": 4.5714638671875,
+      "gap": 0.0001314290364584636
+    },
+    {
+      "seed": 96003,
+      "phase": "shrink",
+      "adapter_sha256": "9ac3a0fc06bbeee8434c1a1c1c5e54b439d98f66ce8283a1afb618415f34a3ca",
+      "sha256": "a2fd9272b99b1810724910f05b39245ce4b2c640bad98d79bd27029693fafe69",
+      "config_sha256": "410262a61464adce47aafbbc901c7ba252b21b0a4bf169e3a6a706f274a1f83a",
+      "reported_loss": 4.571595133463542,
+      "validation_tokens": 375,
+      "validation_loss": 4.571463704427083,
+      "gap": 0.0001314290364584636
+    }
+  ]
+}

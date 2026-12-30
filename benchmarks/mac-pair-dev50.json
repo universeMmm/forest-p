@@ -1,0 +1,954 @@
+{
+  "date": "2026-12-25",
+  "version": "0.5.0.dev50",
+  "wheel_sha256": "6ea1de190186be6740a791b7235173a59fb7665334712d2ef1dbff7a459c483c",
+  "scope": "Two separate Macs. SSH reverse tunnel to rank 0. Fixed devices, synthetic data. No speed comparison. Hostnames and private connection settings removed.",
+  "startup": "First linear run recovered from a connection reset. Later launches waited for the local listener.",
+  "forecast_sha256": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+  "helper_self_checks": {
+    "cpu": {
+      "passed": true,
+      "device": "cpu",
+      "stage": "complete",
+      "train": true,
+      "checks": {
+        "python": "3.13.14",
+        "platform": "darwin",
+        "torch": "2.15.0",
+        "device_available": true,
+        "file_store_available": true,
+        "training": {
+          "steps": 4,
+          "resumed_from_step": 2,
+          "validation": 1.2095149755477905,
+          "batch_size": 3,
+          "microbatch_size": 2,
+          "atol": 0.0002,
+          "rtol": 0.0,
+          "continuous_vs_cpu": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 1.1920928955078125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 2.9802322387695312e-08,
+            "max_optimizer_difference": 5.960464477539063e-08,
+            "max_scheduler_difference": null
+          },
+          "resumed_vs_cpu": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 1.1920928955078125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 2.9802322387695312e-08,
+            "max_optimizer_difference": 5.960464477539063e-08,
+            "max_scheduler_difference": null
+          },
+          "resumed_vs_continuous": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 0.0,
+            "validation_difference": 0.0,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          }
+        }
+      },
+      "trainer_version": "0.5.0.dev50"
+    },
+    "mps": {
+      "passed": true,
+      "device": "mps",
+      "stage": "complete",
+      "train": true,
+      "checks": {
+        "python": "3.13.14",
+        "platform": "darwin",
+        "torch": "2.15.0",
+        "device_available": true,
+        "file_store_available": true,
+        "training": {
+          "steps": 4,
+          "resumed_from_step": 2,
+          "validation": 1.20951509475708,
+          "batch_size": 3,
+          "microbatch_size": 2,
+          "atol": 0.0002,
+          "rtol": 0.0,
+          "continuous_vs_cpu": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 1.1920928955078125e-07,
+            "validation_difference": 1.1920928955078125e-07,
+            "max_state_difference": 5.960464477539063e-08,
+            "max_optimizer_difference": 1.1920928955078125e-07,
+            "max_scheduler_difference": null
+          },
+          "resumed_vs_cpu": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 1.1920928955078125e-07,
+            "validation_difference": 1.1920928955078125e-07,
+            "max_state_difference": 5.960464477539063e-08,
+            "max_optimizer_difference": 1.1920928955078125e-07,
+            "max_scheduler_difference": null
+          },
+          "resumed_vs_continuous": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 0.0,
+            "validation_difference": 0.0,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          }
+        }
+      },
+      "trainer_version": "0.5.0.dev50"
+    }
+  },
+  "runs": [
+    {
+      "task": "linear",
+      "devices": [
+        "mps",
+        "mps"
+      ],
+      "selected": [
+        0,
+        2
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "device": "mps",
+          "chip": "Apple M5",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        },
+        {
+          "node": 1,
+          "device": "mps",
+          "chip": "Apple M4",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task": "linear",
+      "devices": [
+        "mps",
+        "mps"
+      ],
+      "selected": [
+        0,
+        2
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "device": "mps",
+          "chip": "Apple M5",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        },
+        {
+          "node": 1,
+          "device": "mps",
+          "chip": "Apple M4",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task": "linear",
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "selected": [
+        0,
+        3
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "device": "mps",
+          "chip": "Apple M5",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        },
+        {
+          "node": 1,
+          "device": "cpu",
+          "chip": "Apple M4",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task": "linear",
+      "devices": [
+        "cpu",
+        "mps"
+      ],
+      "selected": [
+        1,
+        2
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "device": "cpu",
+          "chip": "Apple M5",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                0,
+                8
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        },
+        {
+          "node": 1,
+          "device": "mps",
+          "chip": "Apple M4",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "samples": 32,
+          "history": [
+            {
+              "step": 1,
+              "loss": 2.5,
+              "weights": [
+                0.25,
+                0.5
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 1.40625,
+              "weights": [
+                0.4375,
+                0.875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 3,
+              "loss": 0.791015625,
+              "weights": [
+                0.578125,
+                1.15625
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            },
+            {
+              "step": 4,
+              "loss": 0.4449462890625,
+              "weights": [
+                0.68359375,
+                1.3671875
+              ],
+              "shard": [
+                8,
+                16
+              ],
+              "max_difference": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task": "transformer",
+      "devices": [
+        "mps",
+        "mps"
+      ],
+      "selected": [
+        0,
+        2
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "chip": "Apple M5",
+          "device": "mps",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "indices": [
+            [
+              0,
+              1,
+              2,
+              3
+            ],
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2,
+              3
+            ],
+            [
+              0,
+              1,
+              2
+            ]
+          ],
+          "samples": 14,
+          "weights": "4cdba4123d7e5a9c26ae81df91d0be27dbdac7fd372bbd04bd72d133523142cd",
+          "allocations": [
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "losses": [
+            0.43185670993157793,
+            0.5486492003713336,
+            0.39404488461358206,
+            0.2873591993536268
+          ],
+          "validation": 0.3283403813838959,
+          "reference": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 7.7698911915558e-08,
+            "validation_difference": 5.960464477539063e-08,
+            "max_state_difference": 2.9802322387695312e-08,
+            "max_optimizer_difference": 8.940696716308594e-08,
+            "max_scheduler_difference": null
+          }
+        },
+        {
+          "node": 1,
+          "chip": "Apple M4",
+          "device": "mps",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "indices": [
+            [
+              4,
+              5,
+              6
+            ],
+            [
+              3,
+              4,
+              5,
+              6
+            ],
+            [
+              4,
+              5,
+              6
+            ],
+            [
+              3,
+              4,
+              5,
+              6
+            ]
+          ],
+          "samples": 14,
+          "weights": "4cdba4123d7e5a9c26ae81df91d0be27dbdac7fd372bbd04bd72d133523142cd",
+          "allocations": [
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "losses": [
+            0.43185670993157793,
+            0.5486492003713336,
+            0.39404488461358206,
+            0.2873591993536268
+          ],
+          "validation": null,
+          "reference": null
+        }
+      ]
+    },
+    {
+      "task": "transformer",
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "selected": [
+        0,
+        3
+      ],
+      "workers": [
+        {
+          "node": 0,
+          "chip": "Apple M5",
+          "device": "mps",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "indices": [
+            [
+              0,
+              1,
+              2,
+              3
+            ],
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2,
+              3
+            ],
+            [
+              0,
+              1,
+              2
+            ]
+          ],
+          "samples": 14,
+          "weights": "06ad5ce4accecfc45fd7793a01648d9270ed34977222adf0fe002fd06803d2c3",
+          "allocations": [
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "losses": [
+            0.43185670035226004,
+            0.5486492131437574,
+            0.39404483352388653,
+            0.28735922064099995
+          ],
+          "validation": 0.3283403813838959,
+          "reference": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 4,
+            "normalization": "samples",
+            "max_loss_difference": 6.811959402108769e-08,
+            "validation_difference": 5.960464477539063e-08,
+            "max_state_difference": 2.9802322387695312e-08,
+            "max_optimizer_difference": 8.940696716308594e-08,
+            "max_scheduler_difference": null
+          }
+        },
+        {
+          "node": 1,
+          "chip": "Apple M4",
+          "device": "cpu",
+          "forest_p": "0.5.0.dev50",
+          "pytorch": "2.15.0",
+          "indices": [
+            [
+              4,
+              5,
+              6
+            ],
+            [
+              3,
+              4,
+              5,
+              6
+            ],
+            [
+              4,
+              5,
+              6
+            ],
+            [
+              3,
+              4,
+              5,
+              6
+            ]
+          ],
+          "samples": 14,
+          "weights": "06ad5ce4accecfc45fd7793a01648d9270ed34977222adf0fe002fd06803d2c3",
+          "allocations": [
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "losses": [
+            0.43185670035226004,
+            0.5486492131437574,
+            0.39404483352388653,
+            0.28735922064099995
+          ],
+          "validation": null,
+          "reference": null
+        }
+      ]
+    }
+  ]
+}

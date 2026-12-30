@@ -1,0 +1,5049 @@
+{
+  "kind": "qwen-reconnect-dev52",
+  "inputs": {
+    "versions": {
+      "forest-p": "0.5.0.dev52",
+      "torch": "2.15.0",
+      "transformers": "4.57.6",
+      "peft": "0.18.1",
+      "safetensors": "0.8.0"
+    },
+    "engine": "0cbd034ed6bc5bb80c8ac4fb1df2af5196e71dcbb5cdaebdc5cc6dd6cfc6c6cc",
+    "files": {
+      "benchmarks/qwen_cluster.py": "de8a26c5191ca45fae681762d05026c9d83c025c36444c3d7aafb80425286fde",
+      "benchmarks/__init__.py": "38aa48131129330156b083be95026f7099f1b491d5f4abc1d88d9311a8d788f0",
+      "benchmarks/_payload_meter.py": "9b2874de79bb3dbbafd843c2027b956d8376a46c618b1cf6d6c1169e76376c22",
+      "benchmarks/qwen_phases.py": "699b1b54c388ce304d289aee62bc7afcdb9a65170768ebaddef76620c264410d",
+      "benchmarks/qwen_weights.py": "f5bf96871e0341af173cad1d74635731e4786ee050707eeada98d8730a1fcb50",
+      "examples/finetune_qwen.py": "26e8433949f358753e9b93beed717fcb0f8c077da03b05bc3f3cb41921b14ea7",
+      "fixture/train.txt": "6aa9a81822693d6c3864c220fcd2150159b6c8be66d40b274394fbbf29fedb8f",
+      "fixture/validation.txt": "105362dd8e7b5b1dfaa05a211207bf1ee7750f2d59ec9d6bc37305497e9e7470"
+    }
+  },
+  "sources": {
+    "benchmarks/qwen_ssh_session.py": "7bf9044c7970137eadb5451b5cbb5482769ab00ed959cd97d14b2d94c9e723a8",
+    "benchmarks/run_qwen_ssh.py": "a684ae0a50030b1c9b4a9cd94b629b09fed8b1cfe5645b0106f5c59fda571b19",
+    "examples/qwen_ssh.py": "d8c749b190b1804ab88f7097705a57a5c20669ea32406747efb64674ac0bf259",
+    "examples/qwen_recover.py": "1214f2bb392fe6185f2a5512b8a0faa5338d9bc44108eef1240f22629cc936df",
+    "benchmarks/qwen_mac_worker.py": "a7cca7d05fd4de238f71fe43886d59e53673d08980b7aba33dcc715d06aa1511",
+    "benchmarks/qwen_delivery.py": "4a818095f8ebe546ddc5bb195fd35ac9ff5f2b5136be69c876d0f0c373b2c5dc",
+    "benchmarks/run_mac_forecast.py": "01f9716b597491aafdbfc2e03c09a67ae4ea0185e589d855de4413e17cc88920",
+    "benchmarks/run_qwen_macs.py": "76e9dbf831a8f90250f747151f80ea2b0b1a12e30a1c52230eaf128561ba7f2d",
+    "benchmarks/run_qwen_reconnect.py": "7728d8e493bcd4eb8d3acd801164b0e7c78b1623b00fb96931a5fb646e711d94"
+  },
+  "trials": [
+    {
+      "seed": 95802,
+      "order": [
+        "reference",
+        "same",
+        "shrink"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 22.614470000000438,
+          "confirmed_seconds": 22.625044792002882,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "9ce9b623ad6a89469687598bef6b7ca78a42e07547a5f87829812563a2caf2e0",
+              "sha256": "9ce9b623ad6a89469687598bef6b7ca78a42e07547a5f87829812563a2caf2e0",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "d43f558db8899a830b15511b6308e6a79e559fdb94fbc46d50580d6afe7fa0ed",
+              "sha256": "d43f558db8899a830b15511b6308e6a79e559fdb94fbc46d50580d6afe7fa0ed",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "ce1f9513ab7eeef6de93ae93b3828b3d54c478b2a6299e4895c2e7146d559ca1",
+              "sha256": "ce1f9513ab7eeef6de93ae93b3828b3d54c478b2a6299e4895c2e7146d559ca1",
+              "bytes": 6842677,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "0c3f90acdc79ff6c778a5914c6c712203329cbb952b4bc844571c676b2be3fc8",
+              "sha256": "0c3f90acdc79ff6c778a5914c6c712203329cbb952b4bc844571c676b2be3fc8",
+              "bytes": 6846197,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 24.97143566700106,
+          "resumed_from_step": 0,
+          "validation_loss": 4.565065104166667
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "db897f7bf5080c33b911db1adc6eba6ee88b32c42fec4b618bcb8b484b861dda",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76a9f195787fb3a1a76a8a9d741d33cc2cb08f702ec192b9c40cef0a70c2ddf3",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95802,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.786836607266316,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652950580303486,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.843371409290242,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804197717885502,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076726185191761,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.330143784031724,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.246772221156529,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267740955091503,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46448413745777,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.976118839148319,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.57868673949115,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.099351006585199,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466222302667026,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.340465824778487,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0866535533558235,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.573356091136664,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.598355934836648,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.887863621567234,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.24231009647764,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.055867955304574,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.276363732679835,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.369153946165055,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.350587515995421,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.406940351213728,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.331245624913579,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.4079933604974855,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7608591715494795,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.088285929361979,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.73808119032118,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.326118303381878,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.0846441359747026,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846197,
+            "checkpoint_sha256": "0c3f90acdc79ff6c778a5914c6c712203329cbb952b4bc844571c676b2be3fc8",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 10.799919083001441,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.6742422919996898,
+          "validation_loss": 4.565065104166667,
+          "validation_seconds": 0.38310166700102855,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3237194169996656,
+              "trajectory_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.015683958772569895,
+              "gradient_upload_bytes": 69296187,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2877243331167847,
+              "trajectory_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+              "weight_store_seconds": 4.54003150574863,
+              "weights_download_bytes": 69213347
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 22.167041874999995
+        },
+        "split": {
+          "sha256": "d43f558db8899a830b15511b6308e6a79e559fdb94fbc46d50580d6afe7fa0ed",
+          "seed": 95802,
+          "step": 16,
+          "adapter": "b2a4a242031ba310fea947cae8e112c53a330dd3397c9055bff08c612fc1e808",
+          "content": {
+            "model": "97ef1e46f8b3dc891010c9ddad30dda95d3f4ce5abafab87469511d9bc3c6676",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "04e94831f0e7f431bdaa2fe266205470e0e927bd07c2dc9ba3d0fd79f89a8580",
+            "rng": "2cff775fc65000fb69a61a88409632d2a60a9a6f8b230d7be06b35fad600db8e"
+          },
+          "history_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "0c3f90acdc79ff6c778a5914c6c712203329cbb952b4bc844571c676b2be3fc8",
+          "seed": 95802,
+          "step": 32,
+          "adapter": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+          "content": {
+            "model": "1616428789bcbddc5a0741e81b392d4dadf1961ad01884f19511f540249ccfec",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "5ad9afccccf87e7c166950a110ff10bfac50e3988a8345185f36b5c8ddaa8eac",
+            "rng": "2cff775fc65000fb69a61a88409632d2a60a9a6f8b230d7be06b35fad600db8e"
+          },
+          "history_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 16.095836082997266,
+          "confirmed_seconds": 16.107095125000342,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "sha256": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "sha256": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "sha256": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "sha256": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "faea6c2bcee2f5e1c7eacf173985a19921a196524e66211610db2df5fca67cf7",
+              "sha256": "faea6c2bcee2f5e1c7eacf173985a19921a196524e66211610db2df5fca67cf7",
+              "bytes": 6843061,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "94a69243819b553d03f6927b0f7208d6d7eefecbd3db5ebeceeb061a0ef93037",
+              "sha256": "94a69243819b553d03f6927b0f7208d6d7eefecbd3db5ebeceeb061a0ef93037",
+              "bytes": 6847285,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 20.920256375000463,
+          "resumed_from_step": 16,
+          "validation_loss": 4.565065104166667
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "db897f7bf5080c33b911db1adc6eba6ee88b32c42fec4b618bcb8b484b861dda",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76a9f195787fb3a1a76a8a9d741d33cc2cb08f702ec192b9c40cef0a70c2ddf3",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95802,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.786836607266316,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652950580303486,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.843371409290242,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804197717885502,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076726185191761,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.330143784031724,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.246772221156529,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267740955091503,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46448413745777,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.976118839148319,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.57868673949115,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.099351006585199,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466222302667026,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.340465824778487,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0866535533558235,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.573356091136664,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.598355934836648,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.887863621567234,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.24231009647764,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.055867955304574,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.276363732679835,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.369153946165055,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.350587515995421,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.406940351213728,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.331245624913579,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.4079933604974855,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7608591715494795,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.088285929361979,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.73808119032118,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.326118303381878,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.0846441359747026,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847285,
+            "checkpoint_sha256": "94a69243819b553d03f6927b0f7208d6d7eefecbd3db5ebeceeb061a0ef93037",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.641826500002935,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4549385829959647,
+          "validation_loss": 4.565065104166667,
+          "validation_seconds": 0.37276804199791513,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3698703339978238,
+              "trajectory_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.007880210410803556,
+              "gradient_upload_bytes": 34648084,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3205202501267195,
+              "trajectory_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+              "weight_store_seconds": 2.5479691280052066,
+              "weights_download_bytes": 34606664
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 15.747117250000883
+        },
+        "split": {
+          "sha256": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+          "seed": 95802,
+          "step": 16,
+          "adapter": "b2a4a242031ba310fea947cae8e112c53a330dd3397c9055bff08c612fc1e808",
+          "content": {
+            "model": "97ef1e46f8b3dc891010c9ddad30dda95d3f4ce5abafab87469511d9bc3c6676",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "04e94831f0e7f431bdaa2fe266205470e0e927bd07c2dc9ba3d0fd79f89a8580",
+            "rng": "2cff775fc65000fb69a61a88409632d2a60a9a6f8b230d7be06b35fad600db8e"
+          },
+          "history_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "94a69243819b553d03f6927b0f7208d6d7eefecbd3db5ebeceeb061a0ef93037",
+          "seed": 95802,
+          "step": 32,
+          "adapter": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+          "content": {
+            "model": "1616428789bcbddc5a0741e81b392d4dadf1961ad01884f19511f540249ccfec",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "5ad9afccccf87e7c166950a110ff10bfac50e3988a8345185f36b5c8ddaa8eac",
+            "rng": "2cff775fc65000fb69a61a88409632d2a60a9a6f8b230d7be06b35fad600db8e"
+          },
+          "history_sha256": "72b11468ed8680fa6530a086c66f27da1b756d85521d64d4bec073edeb9f579a",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.278879124998639,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.317561457995907,
+          "stop_seconds": 14.326896792001207,
+          "exit_seconds": 19.602317457996833,
+          "confirmed_seconds": 19.61317891699582,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "sha256": "6b4226d1480f1054db83a203e23dc92c08ea0f371eabbb969e35c810ca822b4f",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "sha256": "9b0cc7c8c7bea78ac4f7ac1425cd9090f23b4d29094f4d24215f47e5be548912",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "c0928538314f2555247e27f3857314835277e293088411890da90e6ad1463164",
+          "seconds": 2.533015875000274
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 10.164256999996724,
+          "before": [
+            {
+              "step": 8,
+              "expected": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "sha256": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "sha256": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "sha256": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "sha256": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "5749cfcbc3b6905355b7003f8a0e99a07dbaa7ccf79c0abf66a132aaf320781a",
+              "sha256": "5749cfcbc3b6905355b7003f8a0e99a07dbaa7ccf79c0abf66a132aaf320781a",
+              "bytes": 6829049,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "5216c5cadcd7fb5abeb63d03c103831541b832503efd33081929a7d11747ab64",
+              "sha256": "5216c5cadcd7fb5abeb63d03c103831541b832503efd33081929a7d11747ab64",
+              "bytes": 6830585,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 13.392277790997468,
+          "resumed_from_step": 16,
+          "validation_loss": 4.565064453125
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "cece3c76fdfd5c83596ca966d03e135fe59cb7f9bfe9b421734d8290bbaa14b0",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76a9f195787fb3a1a76a8a9d741d33cc2cb08f702ec192b9c40cef0a70c2ddf3",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95802,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.786836607266316,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652950580303486,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.843371409290242,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804197717885502,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076726185191761,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.330143784031724,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.246772221156529,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267740955091503,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46448413745777,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.976118839148319,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.57868673949115,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.099351006585199,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466222302667026,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.340465824778487,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0866535533558235,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.573356091136664,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.598355379971591,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.887864546342329,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.2423095703125,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.055869282155797,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.276363732679835,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.369154188368055,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.35058698983028,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.406939261300224,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.331244814712389,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.407992308167206,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.760858444940476,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.088284505208334,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.73808092948718,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.32612012780231,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.0846441359747026,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830585,
+            "checkpoint_sha256": "5216c5cadcd7fb5abeb63d03c103831541b832503efd33081929a7d11747ab64",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.335484582996287,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4301339579978958,
+          "validation_loss": 4.565064453125,
+          "validation_seconds": 0.3498262080029235,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "169fef45fe182bc2e31f583ebb40bb6229a058e989bd61e0c6542c5d6b4959b2",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.005153875004907604,
+              "trajectory_sha256": "5b1aaa1c0c1fe3fab221eb8fe90af210d30cc2cc7daba7c26d7d5f35b4b99e4d",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 9.901373417000286
+        },
+        "split": {
+          "sha256": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+          "seed": 95802,
+          "step": 16,
+          "adapter": "b2a4a242031ba310fea947cae8e112c53a330dd3397c9055bff08c612fc1e808",
+          "content": {
+            "model": "97ef1e46f8b3dc891010c9ddad30dda95d3f4ce5abafab87469511d9bc3c6676",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "04e94831f0e7f431bdaa2fe266205470e0e927bd07c2dc9ba3d0fd79f89a8580",
+            "rng": "2cff775fc65000fb69a61a88409632d2a60a9a6f8b230d7be06b35fad600db8e"
+          },
+          "history_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "5216c5cadcd7fb5abeb63d03c103831541b832503efd33081929a7d11747ab64",
+          "seed": 95802,
+          "step": 32,
+          "adapter": "169fef45fe182bc2e31f583ebb40bb6229a058e989bd61e0c6542c5d6b4959b2",
+          "content": {
+            "model": "ffa972a2529460a768f93c4139cbfe100301e3f5f739c5fc86a59f0e9e0edbcb",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "7789ddbba3840a28307f4915393c17bf4ba8301a1a49f17f5a779ed2217dafc6",
+            "rng": "8061fff6158ea9d8cf383dd0f1148f5dddd6202b754999d158bec544908b6c67"
+          },
+          "history_sha256": "5b1aaa1c0c1fe3fab221eb8fe90af210d30cc2cc7daba7c26d7d5f35b4b99e4d",
+          "prefix_sha256": "b91334ab3b19da112050ac6f89be4fb6dfbd0d96038c0b107292500b9ae9e273",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.11490225000307,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.151265250002325,
+          "stop_seconds": 14.160268750005343,
+          "exit_seconds": 19.504442917001143,
+          "confirmed_seconds": 19.51589504200092,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "sha256": "9cab6e24109f86e4ff4e9e5f88abe9bed35afd411e02ef002e6a7d6d6ad6c8ce",
+              "bytes": 6841013,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "sha256": "e959ab7b6197a956fa5dcb7c6bc8dadeba81fb344e981b6930d8c75d25fe8e58",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "d98f5878699797f377a2b6aaf07319dfade1d5119db281556f99f56f9b73ced3",
+          "seconds": 2.191673917004664
+        }
+      }
+    },
+    {
+      "seed": 95803,
+      "order": [
+        "same",
+        "shrink",
+        "reference"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 19.557005375005247,
+          "confirmed_seconds": 19.567067542004224,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "f33ebca689d8ae23f25f7de0ef6e8d84e5667e3f9f07fb0882e5f60d6c5580a5",
+              "sha256": "f33ebca689d8ae23f25f7de0ef6e8d84e5667e3f9f07fb0882e5f60d6c5580a5",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "932d6b0a5f9ee0e8eeafa627751fa50fab928773921ed7fdc5b071c734155498",
+              "sha256": "932d6b0a5f9ee0e8eeafa627751fa50fab928773921ed7fdc5b071c734155498",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "2f5ec4b253ba48d34711f33c0cc14f12eda916e9448d373c507aed943ee27bd8",
+              "sha256": "2f5ec4b253ba48d34711f33c0cc14f12eda916e9448d373c507aed943ee27bd8",
+              "bytes": 6842613,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "54c673811e649bc640545a0b042033ca2f2f05010cbc0fbb3449809a695e248c",
+              "sha256": "54c673811e649bc640545a0b042033ca2f2f05010cbc0fbb3449809a695e248c",
+              "bytes": 6846197,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 21.91078099999868,
+          "resumed_from_step": 0,
+          "validation_loss": 4.580001180013021
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "940e73ed015042e41a4a5821252335b75eb7ef4247bb32cd6481a64f3ce99d90",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76d712346a8b531e620fb5970707a7d1ceede0c9772025fc5641455dc960f8ea",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95803,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.788056770257191,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652074725811298,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846711356684847,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.80497591612769,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078467629172585,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.339388298265861,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253063201904297,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266332547958583,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464991114161036,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.993642171223958,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.581856246543142,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.104770557300465,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469764446390086,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.348916960925591,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.096830888227983,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.581472047617738,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.606213101473721,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.8964284261067705,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2495877496127425,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.06346263056216,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2823820294074295,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.377382066514757,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3695349857724946,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.405772617885044,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337655936722207,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.417682165387033,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.768506246899801,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.089801635742187,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.739347539396367,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337680319081182,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.091581798735119,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846197,
+            "checkpoint_sha256": "54c673811e649bc640545a0b042033ca2f2f05010cbc0fbb3449809a695e248c",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 10.732096667001315,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.43726895799773047,
+          "validation_loss": 4.580001180013021,
+          "validation_seconds": 0.3719960410016938,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2756962909988943,
+              "trajectory_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.014363917987793684,
+              "gradient_upload_bytes": 69296194,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2427260419353843,
+              "trajectory_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+              "weight_store_seconds": 4.599970082053915,
+              "weights_download_bytes": 69213352
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 19.256944749999093
+        },
+        "split": {
+          "sha256": "932d6b0a5f9ee0e8eeafa627751fa50fab928773921ed7fdc5b071c734155498",
+          "seed": 95803,
+          "step": 16,
+          "adapter": "29e9fa413374299954a460edf47fabc79ec4fe4f42a3c581d8c5f7222d186682",
+          "content": {
+            "model": "b186a0c3feb4f5dd4f9290f0cb129782ede17b762a53d9f140794a00d2380cff",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "7c9bd2e9ec1ed598c8b6d45797e8fcd05f4cc174ae6eef0dd40fe63ea5d97c04",
+            "rng": "caed834beec4be7613a921ecb7d03cd3a5beabda79fc7ab527ce29e5e17553d9"
+          },
+          "history_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "54c673811e649bc640545a0b042033ca2f2f05010cbc0fbb3449809a695e248c",
+          "seed": 95803,
+          "step": 32,
+          "adapter": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+          "content": {
+            "model": "a1419dfcdc11748ab6d01b21bb1e6ae8326090834785e3aaae57462e57510b84",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "c5f45cb8adf1fd16e02589361ab5eebb9145e249aa7c2d3a9f2966af05556a81",
+            "rng": "caed834beec4be7613a921ecb7d03cd3a5beabda79fc7ab527ce29e5e17553d9"
+          },
+          "history_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 15.815247915998043,
+          "confirmed_seconds": 15.826002415997209,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "sha256": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "sha256": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "sha256": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "sha256": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "8ee3ffadf6b531deb9895cd885f7ed4d1c5276e65a44a8d1e9bb541f62ae2c64",
+              "sha256": "8ee3ffadf6b531deb9895cd885f7ed4d1c5276e65a44a8d1e9bb541f62ae2c64",
+              "bytes": 6842997,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "f0bdbe64cf7815c327ef211d1c13fd285bfdab033d39a9ad1312c5b1a39f8eac",
+              "sha256": "f0bdbe64cf7815c327ef211d1c13fd285bfdab033d39a9ad1312c5b1a39f8eac",
+              "bytes": 6847285,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 20.41770833299961,
+          "resumed_from_step": 16,
+          "validation_loss": 4.580001180013021
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "940e73ed015042e41a4a5821252335b75eb7ef4247bb32cd6481a64f3ce99d90",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76d712346a8b531e620fb5970707a7d1ceede0c9772025fc5641455dc960f8ea",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95803,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.788056770257191,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652074725811298,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846711356684847,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.80497591612769,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078467629172585,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.339388298265861,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253063201904297,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266332547958583,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464991114161036,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.993642171223958,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.581856246543142,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.104770557300465,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469764446390086,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.348916960925591,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.096830888227983,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.581472047617738,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.606213101473721,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.8964284261067705,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2495877496127425,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.06346263056216,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2823820294074295,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.377382066514757,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3695349857724946,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.405772617885044,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337655936722207,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.417682165387033,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.768506246899801,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.089801635742187,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.739347539396367,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337680319081182,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.091581798735119,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847285,
+            "checkpoint_sha256": "f0bdbe64cf7815c327ef211d1c13fd285bfdab033d39a9ad1312c5b1a39f8eac",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.517975540999032,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.46691433300293284,
+          "validation_loss": 4.580001180013021,
+          "validation_seconds": 0.36754370799462777,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3442620829955558,
+              "trajectory_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.00790145993232727,
+              "gradient_upload_bytes": 34648095,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2925767919514328,
+              "trajectory_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+              "weight_store_seconds": 2.415295625803992,
+              "weights_download_bytes": 34606677
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 15.535986584000057
+        },
+        "split": {
+          "sha256": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+          "seed": 95803,
+          "step": 16,
+          "adapter": "29e9fa413374299954a460edf47fabc79ec4fe4f42a3c581d8c5f7222d186682",
+          "content": {
+            "model": "b186a0c3feb4f5dd4f9290f0cb129782ede17b762a53d9f140794a00d2380cff",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "7c9bd2e9ec1ed598c8b6d45797e8fcd05f4cc174ae6eef0dd40fe63ea5d97c04",
+            "rng": "caed834beec4be7613a921ecb7d03cd3a5beabda79fc7ab527ce29e5e17553d9"
+          },
+          "history_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "f0bdbe64cf7815c327ef211d1c13fd285bfdab033d39a9ad1312c5b1a39f8eac",
+          "seed": 95803,
+          "step": 32,
+          "adapter": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+          "content": {
+            "model": "a1419dfcdc11748ab6d01b21bb1e6ae8326090834785e3aaae57462e57510b84",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "c5f45cb8adf1fd16e02589361ab5eebb9145e249aa7c2d3a9f2966af05556a81",
+            "rng": "caed834beec4be7613a921ecb7d03cd3a5beabda79fc7ab527ce29e5e17553d9"
+          },
+          "history_sha256": "e5006ad94dec2ca1a98fdc8befa98ad380249b424f00a462bdca71de740ae1da",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 12.927519917000609,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 12.959130208997522,
+          "stop_seconds": 13.97536287499679,
+          "exit_seconds": 19.113876458999584,
+          "confirmed_seconds": 19.12794729199959,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "sha256": "770b50220803bed6f239eef51ac4cad1703553bae8245ba320adf817559542c5",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "sha256": "73433c67b6afebae9267f122007d272af30cbd53646dd152201921df5743645f",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "dde530bb2ac3ffcd2d83a659254addba214e5c2303239c48737325039e6ca969",
+          "seconds": 2.1799047500026063
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 10.91716862499743,
+          "before": [
+            {
+              "step": 8,
+              "expected": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "sha256": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "sha256": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "sha256": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "sha256": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "bytes": 6841717,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "647c43d48ed65849e919cd87877d28210d5008ebc74f4c9e84fb8743c74cd649",
+              "sha256": "647c43d48ed65849e919cd87877d28210d5008ebc74f4c9e84fb8743c74cd649",
+              "bytes": 6829049,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "2426e3a21bf6ac57a8c89e3be21544e06214f152dbc679735cf47e045445ddd6",
+              "sha256": "2426e3a21bf6ac57a8c89e3be21544e06214f152dbc679735cf47e045445ddd6",
+              "bytes": 6830585,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 14.262387333001243,
+          "resumed_from_step": 16,
+          "validation_loss": 4.580001057942709
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "0f0bfc1475103433d03e4ae448579ddeba5b59d87e65d5d457e23e934d8ca62a",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "76d712346a8b531e620fb5970707a7d1ceede0c9772025fc5641455dc960f8ea",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95803,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.788056770257191,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652074725811298,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846711356684847,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.80497591612769,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078467629172585,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.339388298265861,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253063201904297,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266332547958583,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464991114161036,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.993642171223958,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.581856246543142,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.104770557300465,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469764446390086,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.348916960925591,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.096830888227983,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.581472047617738,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.60621337890625,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.896429350881865,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.249586960365033,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.063463736271513,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.282381453604068,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.377383277529762,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.3695352488550645,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.405773053850447,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.337655666655144,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.417683217717313,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.768506246899801,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.08980224609375,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.739345452724359,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.3376813142196,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.091582767547123,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830585,
+            "checkpoint_sha256": "2426e3a21bf6ac57a8c89e3be21544e06214f152dbc679735cf47e045445ddd6",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.3679858749965206,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.5858889160008403,
+          "validation_loss": 4.580001057942709,
+          "validation_seconds": 0.3529913750026026,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "37e2f9a6750458396c062d6ac705e2e760b2032c7a9a6d59d4c09f41da3ce98f",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.005462916000396945,
+              "trajectory_sha256": "b99eb41a008e2ac4e5050c0167129ff1da8d501ef3e07be0eda2878098b3eddd",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 10.688790334002988
+        },
+        "split": {
+          "sha256": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+          "seed": 95803,
+          "step": 16,
+          "adapter": "29e9fa413374299954a460edf47fabc79ec4fe4f42a3c581d8c5f7222d186682",
+          "content": {
+            "model": "b186a0c3feb4f5dd4f9290f0cb129782ede17b762a53d9f140794a00d2380cff",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "7c9bd2e9ec1ed598c8b6d45797e8fcd05f4cc174ae6eef0dd40fe63ea5d97c04",
+            "rng": "caed834beec4be7613a921ecb7d03cd3a5beabda79fc7ab527ce29e5e17553d9"
+          },
+          "history_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "2426e3a21bf6ac57a8c89e3be21544e06214f152dbc679735cf47e045445ddd6",
+          "seed": 95803,
+          "step": 32,
+          "adapter": "37e2f9a6750458396c062d6ac705e2e760b2032c7a9a6d59d4c09f41da3ce98f",
+          "content": {
+            "model": "c7e3761f33eda093d12ee7d19d65dbc2305875c235beaf783aa7c0154a523b6e",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "836895eca39a759b7b4a734ebe6d5aa91a1d98db71dd1a529c7002108ebaa8e5",
+            "rng": "7a91d0e6359c5876ea0ec67518bdd1db54383d231c5d6c2d239b3fbb1b49b2e8"
+          },
+          "history_sha256": "b99eb41a008e2ac4e5050c0167129ff1da8d501ef3e07be0eda2878098b3eddd",
+          "prefix_sha256": "041167a3c5cc3c2b4285abc607eb672d189183053e1b905c95027f088f16013f",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 12.934737999996287,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 12.971088874997804,
+          "stop_seconds": 13.97837058299774,
+          "exit_seconds": 19.353891708000447,
+          "confirmed_seconds": 19.365292665999732,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "sha256": "acda8b03cb73d90a79e42a750201e327bf10ce1852c602ee62eec4104cba6ccf",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "sha256": "007e142c239740d9dc3062ecd161c842aaf4022eaf79f5bcb9ad866e1bf1988e",
+              "bytes": 6841717,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "0ec84a83f0ef104e3e172781bb5a022149b767f06c5e1340f5a94757e74ace0c",
+          "seconds": 2.2570563339977525
+        }
+      }
+    },
+    {
+      "seed": 95804,
+      "order": [
+        "shrink",
+        "reference",
+        "same"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 20.940571791994444,
+          "confirmed_seconds": 20.950442499997735,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "98a932706e1ef2087e6c48aaa78daefc5ff285ab2fe5282c0e97f88fe28b5390",
+              "sha256": "98a932706e1ef2087e6c48aaa78daefc5ff285ab2fe5282c0e97f88fe28b5390",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "6aa0a8add5057528cb84c1d699b8ef565f44e21552aca3caeeae1d877cb53095",
+              "sha256": "6aa0a8add5057528cb84c1d699b8ef565f44e21552aca3caeeae1d877cb53095",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "44585f373951b0aa7c5fb3808d5083fbe9a854539b8e72d27e047df41cf27156",
+              "sha256": "44585f373951b0aa7c5fb3808d5083fbe9a854539b8e72d27e047df41cf27156",
+              "bytes": 6842613,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "2e65848e9d8aa11e906bd2fe4cd3cd97ed071c4d96d807e35d733342743cc20b",
+              "sha256": "2e65848e9d8aa11e906bd2fe4cd3cd97ed071c4d96d807e35d733342743cc20b",
+              "bytes": 6846133,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 23.178888459005975,
+          "resumed_from_step": 0,
+          "validation_loss": 4.57725313313802
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "b6d362bf2ad4bd9db9e979ada9c9aa99242276f5c31e83be8d21f3cee762ff22",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "d95e297213e48636520f72fdca7110ed472a45f87b2cee6fac6b73a5e20ce031",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95804,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7871246337890625,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652929217998798,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84676116367556,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.805109993356173,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078081165660511,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.335873459324692,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.251283918108259,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267890407614512,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46796973975929,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983920473040956,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578909274751106,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.103944726892419,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.468815507559941,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.343569685773152,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.091972489790483,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.580660537934639,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.601801646839489,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.888366005637429,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.24530002988618,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.062514374221581,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.285896445220372,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.370775979662699,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.355024140456627,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.401480974469866,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.335838655454922,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.414546571928879,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.76225086999318,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.097038777669271,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7376526400574255,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.338172746741253,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.09029775952536,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846133,
+            "checkpoint_sha256": "2e65848e9d8aa11e906bd2fe4cd3cd97ed071c4d96d807e35d733342743cc20b",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 11.887483291997341,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.423691083000449,
+          "validation_loss": 4.57725313313802,
+          "validation_seconds": 0.36941674999980023,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2822017920043436,
+              "trajectory_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.015357081312686205,
+              "gradient_upload_bytes": 69296189,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2440009170677513,
+              "trajectory_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+              "weight_store_seconds": 5.561007459182292,
+              "weights_download_bytes": 69213343
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 20.626638458001253
+        },
+        "split": {
+          "sha256": "6aa0a8add5057528cb84c1d699b8ef565f44e21552aca3caeeae1d877cb53095",
+          "seed": 95804,
+          "step": 16,
+          "adapter": "6a14f80c317e557814bd70be44c2ba46ccdd72c4305277fbb6a90b4d9d8c3c8f",
+          "content": {
+            "model": "5bff92fd6aa1b3715604127dd4b88a9eb8ea88ef0775d5087c4faeee9678b35b",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "1ec19dde85af42c5d1003602cb75abd6933acaa3181dea80a4d133eaf5cbb13d",
+            "rng": "6772d95fd0dc4f06bdbaf688af09a91de7f88c05ea44cb8ea15a6d0466e8682a"
+          },
+          "history_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "2e65848e9d8aa11e906bd2fe4cd3cd97ed071c4d96d807e35d733342743cc20b",
+          "seed": 95804,
+          "step": 32,
+          "adapter": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+          "content": {
+            "model": "3cc08215b490548ae98766bba970251fe8658cab6e0328e64fbc46ac2ddd6325",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "d70e42510f7fc4a27f42e26f5b552770e20f9cd4246060572eac32f086ae1eee",
+            "rng": "6772d95fd0dc4f06bdbaf688af09a91de7f88c05ea44cb8ea15a6d0466e8682a"
+          },
+          "history_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 16.33938570800092,
+          "confirmed_seconds": 16.350462292000884,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "sha256": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "sha256": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "sha256": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "sha256": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "8b31e342e1ef43e5d5ce1d1a8c2237961404232c22492ef44d1cb923bba606c9",
+              "sha256": "8b31e342e1ef43e5d5ce1d1a8c2237961404232c22492ef44d1cb923bba606c9",
+              "bytes": 6842997,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "c0ee58264d1cc17cab674d4eb659e740052aca4cf2e48c1738c79aca15ff2ce5",
+              "sha256": "c0ee58264d1cc17cab674d4eb659e740052aca4cf2e48c1738c79aca15ff2ce5",
+              "bytes": 6847221,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 20.925155333003204,
+          "resumed_from_step": 16,
+          "validation_loss": 4.57725313313802
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "b6d362bf2ad4bd9db9e979ada9c9aa99242276f5c31e83be8d21f3cee762ff22",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "d95e297213e48636520f72fdca7110ed472a45f87b2cee6fac6b73a5e20ce031",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95804,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7871246337890625,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652929217998798,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84676116367556,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.805109993356173,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078081165660511,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.335873459324692,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.251283918108259,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267890407614512,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46796973975929,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983920473040956,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578909274751106,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.103944726892419,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.468815507559941,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.343569685773152,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.091972489790483,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.580660537934639,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.601801646839489,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.888366005637429,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.24530002988618,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.062514374221581,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.285896445220372,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.370775979662699,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.355024140456627,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.401480974469866,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.335838655454922,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.414546571928879,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.76225086999318,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.097038777669271,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7376526400574255,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.338172746741253,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.09029775952536,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847221,
+            "checkpoint_sha256": "c0ee58264d1cc17cab674d4eb659e740052aca4cf2e48c1738c79aca15ff2ce5",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.4203031249999185,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.5486944999938714,
+          "validation_loss": 4.57725313313802,
+          "validation_seconds": 0.39315841600182466,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.4124794999952428,
+              "trajectory_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.008450420340523124,
+              "gradient_upload_bytes": 34648085,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.335945124970749,
+              "trajectory_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+              "weight_store_seconds": 2.3585522065404803,
+              "weights_download_bytes": 34606671
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 15.931370999998762
+        },
+        "split": {
+          "sha256": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+          "seed": 95804,
+          "step": 16,
+          "adapter": "6a14f80c317e557814bd70be44c2ba46ccdd72c4305277fbb6a90b4d9d8c3c8f",
+          "content": {
+            "model": "5bff92fd6aa1b3715604127dd4b88a9eb8ea88ef0775d5087c4faeee9678b35b",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "1ec19dde85af42c5d1003602cb75abd6933acaa3181dea80a4d133eaf5cbb13d",
+            "rng": "6772d95fd0dc4f06bdbaf688af09a91de7f88c05ea44cb8ea15a6d0466e8682a"
+          },
+          "history_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "c0ee58264d1cc17cab674d4eb659e740052aca4cf2e48c1738c79aca15ff2ce5",
+          "seed": 95804,
+          "step": 32,
+          "adapter": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+          "content": {
+            "model": "3cc08215b490548ae98766bba970251fe8658cab6e0328e64fbc46ac2ddd6325",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "d70e42510f7fc4a27f42e26f5b552770e20f9cd4246060572eac32f086ae1eee",
+            "rng": "6772d95fd0dc4f06bdbaf688af09a91de7f88c05ea44cb8ea15a6d0466e8682a"
+          },
+          "history_sha256": "2009211960bc3c051f0d76d20a7f566117e4ac89055bb69f253b8bf944fc29b2",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.295435667001584,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.331809958996018,
+          "stop_seconds": 14.346958916998119,
+          "exit_seconds": 19.46636225000111,
+          "confirmed_seconds": 19.47806566699728,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "sha256": "4a6b2c793d8b71e0a6da2078ed9143a4c030f50f2bc06ff87f07a4a6ac7f53d2",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "sha256": "a759d87b165ff0dbbe828f2ac5989229334da823163c0d64c443f5d8ee1cfb20",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "9026c4c778386d7568e677c6af833abb34829268a8ba4787127e66b701c65d4d",
+          "seconds": 2.315709375005099
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 10.966369791000034,
+          "before": [
+            {
+              "step": 8,
+              "expected": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "sha256": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "sha256": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "sha256": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "sha256": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "d9564cb449b9bd81b421d1a84b62f855999f98fc7ad24a5d32faeda81a7d056a",
+              "sha256": "d9564cb449b9bd81b421d1a84b62f855999f98fc7ad24a5d32faeda81a7d056a",
+              "bytes": 6829049,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "7f93835260b2da760bedbd39a9bca72bc9f05e44cea41f194190253ea376ebc0",
+              "sha256": "7f93835260b2da760bedbd39a9bca72bc9f05e44cea41f194190253ea376ebc0",
+              "bytes": 6830585,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 14.27595250000013,
+          "resumed_from_step": 16,
+          "validation_loss": 4.5772527262369795
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "3bda0165dda4620666474245a9c02f7e0c1f5b9f7519fd58ee5e942df004ad6a",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "d95e297213e48636520f72fdca7110ed472a45f87b2cee6fac6b73a5e20ce031",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95804,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.7871246337890625,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652929217998798,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84676116367556,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.805109993356173,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.078081165660511,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.335873459324692,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.251283918108259,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.267890407614512,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.46796973975929,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983920473040956,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578909274751106,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.103944726892419,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.468815507559941,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.343569685773152,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.091972489790483,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.580660537934639,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.601801091974432,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.888367161606297,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.245298714473329,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.062515479930933,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.28589558151533,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.370775495256696,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.355024666621767,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.40147966657366,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.335837035052545,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.414547273482399,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.76225111219618,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.09703857421875,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.737652118389423,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.338174239448879,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.090298122829861,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830585,
+            "checkpoint_sha256": "7f93835260b2da760bedbd39a9bca72bc9f05e44cea41f194190253ea376ebc0",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.415739542004303,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.5575878750023548,
+          "validation_loss": 4.5772527262369795,
+          "validation_seconds": 0.3602299159974791,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "3fa803ce2b5aae439692e488fa95523a53430f33914db38b9eb33d051923aaf9",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.005625082994811237,
+              "trajectory_sha256": "f5ef10a13d136a62eaabd9ce5102704cef706e83fae5fd739734d6a6a8306c82",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 10.71798687500268
+        },
+        "split": {
+          "sha256": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+          "seed": 95804,
+          "step": 16,
+          "adapter": "6a14f80c317e557814bd70be44c2ba46ccdd72c4305277fbb6a90b4d9d8c3c8f",
+          "content": {
+            "model": "5bff92fd6aa1b3715604127dd4b88a9eb8ea88ef0775d5087c4faeee9678b35b",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "1ec19dde85af42c5d1003602cb75abd6933acaa3181dea80a4d133eaf5cbb13d",
+            "rng": "6772d95fd0dc4f06bdbaf688af09a91de7f88c05ea44cb8ea15a6d0466e8682a"
+          },
+          "history_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "7f93835260b2da760bedbd39a9bca72bc9f05e44cea41f194190253ea376ebc0",
+          "seed": 95804,
+          "step": 32,
+          "adapter": "3fa803ce2b5aae439692e488fa95523a53430f33914db38b9eb33d051923aaf9",
+          "content": {
+            "model": "0f3e57164c2ce1d685c06f3cf82938d103c995187888e20efb73586f897fd1e8",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "16b6b87ed141ef6a87845fc1eb5661858d28db34fca63c8db083ab204b6bc71c",
+            "rng": "443668e83c33f73f65d1bc773f416ac48abedd53d55f6b25ed6ee94e9e70dd8d"
+          },
+          "history_sha256": "f5ef10a13d136a62eaabd9ce5102704cef706e83fae5fd739734d6a6a8306c82",
+          "prefix_sha256": "525fd52020169b9638faa19f1ea7123641e2f36112b75a1ff6c73abdaf779506",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 14.082489458000055,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 14.118864416996075,
+          "stop_seconds": 15.120231207998586,
+          "exit_seconds": 20.440722583000024,
+          "confirmed_seconds": 20.452182207998703,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "sha256": "ccfe81d3439c8e2084e7a1822d6784e0de5aa9d2ffbb1522416605c43754a17f",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "sha256": "d01e3bfda83fc92ca9ad5234ea15c38b70bb7d1230c6c2e1d1a1c4986322675b",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "c54119c08deb86a777cf16fcfcbcbcb32dfcd6099033a8062224deab59659912",
+          "seconds": 2.217980041001283
+        }
+      }
+    }
+  ]
+}

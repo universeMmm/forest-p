@@ -1,0 +1,1469 @@
+{
+  "schema": 1,
+  "date": "2026-12-25",
+  "hosts": [
+    "Apple M5 (MPS)",
+    "Apple M4 (MPS)",
+    "Intel Core Ultra 7 265 (CPU)"
+  ],
+  "wheel": "0.5.0.dev50",
+  "wheel_sha256": "6ea1de190186be6740a791b7235173a59fb7665334712d2ef1dbff7a459c483c",
+  "runs": [
+    {
+      "phases": [
+        {
+          "phase": "reference",
+          "wall_s": 4.7741326250106795,
+          "workers": [
+            {
+              "indices": [
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [
+                  3,
+                  4
+                ],
+                [
+                  2,
+                  3,
+                  4
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "cpu",
+              "torch": "2.10.0+cpu",
+              "python": "3.10.12",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "cee07ac36cee3f19d7cca22359d28c14d2349681e868a558dd5a561b210ca735",
+            "4": "44d6542846eb8d007b746a3a06e7f6ec2f7067f67301bc066c4c6114934108b7"
+          }
+        },
+        {
+          "phase": "fault",
+          "wall_s": 4.219433249993017,
+          "workers": [
+            {
+              "failed_node": 2
+            },
+            {
+              "failed_node": 2
+            },
+            {
+              "before_step": 3,
+              "indices": [
+                [
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ],
+                [],
+                []
+              ],
+              "failed_node": 2
+            }
+          ],
+          "snapshots": {
+            "2": "b6e0dbd61b607066fccc31259263b682580372f60762ebe9fbdc7c56773d011a"
+          }
+        },
+        {
+          "phase": "same",
+          "wall_s": 4.540813415995217,
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "cpu",
+              "torch": "2.10.0+cpu",
+              "python": "3.10.12",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "b6e0dbd61b607066fccc31259263b682580372f60762ebe9fbdc7c56773d011a",
+            "4": "c3f4946650549389ed50c4940a82550d0abdc29d5e96cfba5ce588b3e7a43b40"
+          }
+        },
+        {
+          "phase": "strict",
+          "wall_s": 4.088303749987972,
+          "workers": [
+            {
+              "rejected": true,
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ]
+            },
+            {
+              "rejected": true,
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ]
+            }
+          ],
+          "snapshots": {
+            "2": "b6e0dbd61b607066fccc31259263b682580372f60762ebe9fbdc7c56773d011a"
+          }
+        },
+        {
+          "phase": "shrink",
+          "wall_s": 4.306187707989011,
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.4901161193847656e-07,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  3,
+                  4,
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "b6e0dbd61b607066fccc31259263b682580372f60762ebe9fbdc7c56773d011a",
+            "4": "bf42299e5fc454bee794c8837dd4b76369b2cd9db4fae1ac51087b8d0d742851"
+          }
+        },
+        {
+          "phase": "repeat",
+          "wall_s": 4.166972708000685,
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 4,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.4901161193847656e-07,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 4,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "b6e0dbd61b607066fccc31259263b682580372f60762ebe9fbdc7c56773d011a",
+            "4": "bf42299e5fc454bee794c8837dd4b76369b2cd9db4fae1ac51087b8d0d742851"
+          }
+        }
+      ]
+    },
+    {
+      "phases": [
+        {
+          "phase": "reference",
+          "workers": [
+            {
+              "indices": [
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [
+                  3,
+                  4
+                ],
+                [
+                  2,
+                  3,
+                  4
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 0,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "cpu",
+              "torch": "2.10.0+cpu",
+              "python": "3.10.12",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "1c6c51a38583a7f09c58d65028998aa1c832f6602bf68f7b949b0be3fbd123a5",
+            "4": "5b23b31397a01ec23a0dfdc031a70891f810d630f6f7572485fa08addd1d939e"
+          },
+          "wall_s": 4.825048084006994
+        },
+        {
+          "phase": "fault",
+          "workers": [
+            {
+              "failed_node": 2
+            },
+            {
+              "failed_node": 2
+            },
+            {
+              "before_step": 3,
+              "indices": [
+                [
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ],
+                [],
+                []
+              ],
+              "failed_node": 2
+            }
+          ],
+          "snapshots": {
+            "2": "cc8c97dff9bef74af2951343b323ee4ed66ea3a3899e7fa5e580613bb6d8a2b4"
+          },
+          "wall_s": 4.116741791993263
+        },
+        {
+          "phase": "same",
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  3,
+                  2,
+                  2
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.28735920786857605
+              ],
+              "samples": [
+                10,
+                9,
+                9
+              ],
+              "retired": [],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "ccbff71a5f0218038308f29e9f82ab661727a4d0ec88f860869caa69fae9fdda",
+              "validation": null,
+              "check": null,
+              "device": "cpu",
+              "torch": "2.10.0+cpu",
+              "python": "3.10.12",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "cc8c97dff9bef74af2951343b323ee4ed66ea3a3899e7fa5e580613bb6d8a2b4",
+            "4": "ca5f79f0d042ea05a8179471d02f8455d02dece164787799dcd1ff5afa620795"
+          },
+          "wall_s": 4.383924375011702
+        },
+        {
+          "phase": "strict",
+          "workers": [
+            {
+              "rejected": true,
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ]
+            },
+            {
+              "rejected": true,
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ]
+            }
+          ],
+          "snapshots": {
+            "2": "cc8c97dff9bef74af2951343b323ee4ed66ea3a3899e7fa5e580613bb6d8a2b4"
+          },
+          "wall_s": 3.662468834008905
+        },
+        {
+          "phase": "shrink",
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.4901161193847656e-07,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [
+                  4,
+                  5,
+                  6
+                ],
+                [
+                  3,
+                  4,
+                  5,
+                  6
+                ]
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 2,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "cc8c97dff9bef74af2951343b323ee4ed66ea3a3899e7fa5e580613bb6d8a2b4",
+            "4": "ec140c155b93b89a7c589c4962bfc62ede8de001ee587c7fcfa0a70e2a7be27b"
+          },
+          "wall_s": 4.290716875009821
+        },
+        {
+          "phase": "repeat",
+          "workers": [
+            {
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 4,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": 0.3283403813838959,
+              "check": {
+                "quality_ok": true,
+                "steps": 4,
+                "optimizer_steps": 4,
+                "normalization": "samples",
+                "max_loss_difference": 5.1089695474182406e-08,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.4901161193847656e-07,
+                "max_scheduler_difference": null
+              },
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            },
+            {
+              "indices": [
+                [],
+                [],
+                [],
+                []
+              ],
+              "allocations": [
+                [
+                  3,
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3,
+                  2
+                ],
+                [
+                  4,
+                  3
+                ],
+                [
+                  3,
+                  4
+                ]
+              ],
+              "losses": [
+                0.4318566790648869,
+                0.5486492429460798,
+                0.39404486758368357,
+                0.2873591993536268
+              ],
+              "samples": [
+                12,
+                12
+              ],
+              "retired": [
+                4
+              ],
+              "cursor": 4,
+              "updates": 4,
+              "digest": "78b9c4f7c966a43a9a1ddbb5d51aecb1a4aea4e4df407d14744c7bb1364f8be8",
+              "validation": null,
+              "check": null,
+              "device": "mps",
+              "torch": "2.15.0",
+              "python": "3.13.14",
+              "package": "0.5.0.dev50"
+            }
+          ],
+          "snapshots": {
+            "2": "cc8c97dff9bef74af2951343b323ee4ed66ea3a3899e7fa5e580613bb6d8a2b4",
+            "4": "ec140c155b93b89a7c589c4962bfc62ede8de001ee587c7fcfa0a70e2a7be27b"
+          },
+          "wall_s": 4.202303999991273
+        }
+      ]
+    }
+  ],
+  "files": {
+    "benchmarks/cluster_recovery.py": "e49e814c2fdd99e2d689d7a07b0891360530c4d01eb6337e0715c7c31c214aee",
+    "examples/forecast.py": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9"
+  }
+}

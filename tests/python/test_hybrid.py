@@ -288,6 +288,7 @@ class HybridTests(unittest.TestCase):
         trainer = HybridTrainer.__new__(HybridTrainer)
         trainer.torch = torch
         trainer.model = params
+        trainer._frozen_base = None
         trainer._parameter_ids = tuple(map(id, params))
         trainer._schema = trainer._current_schema()
         trainer.world_size = 3

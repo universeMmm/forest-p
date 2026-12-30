@@ -1,3 +1,97 @@
 include csrc/residual_rms_norm.cu
 include csrc/exponent_rice.c
 include csrc/exact_gradient_planes.c
+include python/forest_p_prepare.py
+include FOREST_P_ROADMAP.md FOREST_P_REVIEW.md EXPERIMENT_GUIDE.md DEVICE_SELECTION.md
+include examples/*.py examples/cluster.json
+include examples/data/forest-train.txt examples/data/forest-valid.txt
+include benchmarks/*.py benchmarks/P0_VALIDATION.md benchmarks/DELIVERY_VALIDATION.md
+include benchmarks/selection-320-m5.json benchmarks/delivery-m5.json
+include benchmarks/ADAPTIVE_VALIDATION.md benchmarks/adaptive-m5.json
+include benchmarks/QWEN_VALIDATION.md benchmarks/qwen-m5.json
+include benchmarks/EXPERIMENT_VALIDATION.md benchmarks/experiment-m5.json benchmarks/experiment-installed-m5.json
+include benchmarks/HISTORY_VALIDATION.md benchmarks/history-m5.json
+include benchmarks/PROFILE_VALIDATION.md benchmarks/profiles-m5.json
+include benchmarks/LOAD_VALIDATION.md benchmarks/cpu-load-m5.json benchmarks/qwen-load-m5.json
+include benchmarks/CPU_SWITCH_VALIDATION.md benchmarks/cpu-switch-m5.json
+include benchmarks/CALIBRATION_AGREEMENT.md benchmarks/calibration-agreement-m5.json
+include benchmarks/LOAD_AGREEMENT.md benchmarks/load-agreement-m5.json
+include benchmarks/PROBE_BUDGET.md benchmarks/probe-budget-m5.json
+include benchmarks/PROBE_HISTORY.md benchmarks/probe-history-m5.json
+include benchmarks/STEP_CYCLE.md benchmarks/step-cycle-m5.json
+include benchmarks/PROBE_BOUNDARY.md benchmarks/probe-boundary-m5.json
+include benchmarks/LAUNCH_COST.md benchmarks/launch-cost-m5.json
+include benchmarks/PROBE_WINDOWS.md benchmarks/probe-windows-m5.json
+include benchmarks/PROBE_PAYBACK.md benchmarks/probe-payback-m5.json
+include benchmarks/HISTORY_SHIFT.md benchmarks/history-shift-m5.json
+include benchmarks/EXPECTED_STEPS.md benchmarks/expected-steps-m5.json
+include benchmarks/TRAINING_SHIFT.md benchmarks/training-shift-m5.json
+include benchmarks/PREVIEW.md benchmarks/preview-m5.json
+include benchmarks/REPEAT_TRAINING.md benchmarks/repeat-training-m5.json
+include benchmarks/ROBUST_PROBE.md benchmarks/robust-probe-m5.json
+include benchmarks/DIRECT_REUSE.md benchmarks/direct-reuse-m5.json benchmarks/direct-short-m5.json
+include benchmarks/EXPLAINED_SELECTION.md benchmarks/explained-selection-m5.json
+include benchmarks/ROOT_COSTS.md
+include benchmarks/OBSERVED_PAYBACK.md
+include benchmarks/TRAINING_CONTEXT.md
+include benchmarks/SINGLE_LAUNCH.md
+include benchmarks/LOCAL_TRIALS.md
+include benchmarks/TRIAL_ORDER.md
+include benchmarks/LOCAL_BUDGET.md
+include benchmarks/LOCAL_FALLBACK.md
+include benchmarks/CHALLENGE_BUDGET.md
+include benchmarks/PROBE_CUTOFF.md
+include benchmarks/MANUAL_HISTORY.md
+include benchmarks/LOCAL_ENTRY.md
+include benchmarks/LOCAL_SERIES.md
+include benchmarks/SEED_SCHEDULING.md
+include benchmarks/SERIES_START.md
+include benchmarks/mac-pair-dev50.json
+include benchmarks/MAC_ROUTES.md benchmarks/mac-routes-dev50.json
+include benchmarks/CLUSTER_RECOVERY.md benchmarks/cluster-recovery-dev50.json
+include benchmarks/FLEET.md benchmarks/fleet-dev50.json benchmarks/fleet-commands-dev50.json
+include benchmarks/prior-reuse-m5.json
+include benchmarks/QWEN_PREFLIGHT.md
+include benchmarks/QWEN_MACS.md benchmarks/qwen-macs-dev50.json
+include benchmarks/QWEN_MAC_QUEUE.md benchmarks/qwen-mac-queue-dev51.json
+include benchmarks/QWEN_COLD.md benchmarks/qwen-cold-dev51.json
+include benchmarks/QWEN_LINK.md benchmarks/qwen-link-dev51.json
+include benchmarks/QWEN_SSH.md benchmarks/qwen-ssh-dev52.json benchmarks/checkpoint-writer-dev52.json
+include benchmarks/QWEN_RECONNECT.md benchmarks/qwen-reconnect-dev52.json
+include benchmarks/qwen-reconnect-cpu.json benchmarks/qwen-reconnect-mps.json
+include benchmarks/QWEN_ISOLATED.md benchmarks/qwen-isolated-dev52.json
+include benchmarks/qwen-isolated-cpu.json benchmarks/qwen-isolated-mps.json
+include benchmarks/fixtures/qwen_ssh_session_dev52.txt benchmarks/fixtures/qwen_ssh_example_dev52.txt
+include benchmarks/FINITE_PLAN.md benchmarks/finite-m5-dev54.json
+include benchmarks/HF_TEMPLATES.md benchmarks/hf-templates-cpu-dev54.json benchmarks/hf-templates-mps-dev54.json
+include benchmarks/REQUIRED_HOSTS.md benchmarks/required-cpu-dev54.json benchmarks/required-mps-dev54.json
+include benchmarks/DEV54.md
+include benchmarks/EXPERIMENT_CLI.md benchmarks/experiment-cli-m5-dev54.json
+include benchmarks/RESUME_ROOT.md
+include benchmarks/QWEN_ROOT.md benchmarks/qwen-root-dev53.json benchmarks/qwen-root-cpu.json benchmarks/qwen-root-mps.json
+include benchmarks/QWEN_RESUME_COST.md benchmarks/qwen-resume-cost-m5.json
+include benchmarks/LOAD_PROFILES.md benchmarks/qwen-profiles-m5.json
+include benchmarks/QUEUE_VALIDATION.md benchmarks/qwen-queue-m5.json
+include benchmarks/BATCH_VALIDATION.md benchmarks/qwen-boundaries-m5.json
+include benchmarks/FALLBACK_VALIDATION.md benchmarks/qwen-fallbacks-m5.json
+include benchmarks/SERIES_VALIDATION.md benchmarks/qwen-series-m5.json
+include benchmarks/qwen-series-pilot-m5.json
+include benchmarks/SCHEDULING_VALIDATION.md benchmarks/qwen-scheduling-m5.json
+include benchmarks/qwen-scheduling-limit-m5.json
+include benchmarks/qwen-scheduling-matched-m5.json
+include benchmarks/CPU_RECHECK.md benchmarks/cpu-recheck-m5.json
+include benchmarks/RECENCY_VALIDATION.md benchmarks/qwen-recency-m5.json
+include benchmarks/PAYBACK_VALIDATION.md benchmarks/qwen-payback-m5.json
+include benchmarks/INTEGRATION_GUIDE.md
+include benchmarks/REUSE_VALIDATION.md benchmarks/qwen-reuse-m5.json
+include benchmarks/CONFIRMATION_VALIDATION.md benchmarks/confirmation-m5.json benchmarks/confirmation-recovery-m5.json
+include assets/readme/*.png
+recursive-include tests/python *.py
+include Cargo.toml Cargo.lock examples/*.rs
+recursive-include src *.rs *.wgsl
+recursive-include tests *.rs
+include cluster/Cargo.toml cluster/Cargo.lock cluster/build.rs
+recursive-include cluster/src *.rs
+recursive-include cluster/proto *.proto
+recursive-include cluster/tests *.rs
+recursive-include docs/fixtures *.json

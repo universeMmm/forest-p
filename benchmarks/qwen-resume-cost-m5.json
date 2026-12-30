@@ -1,0 +1,4879 @@
+{
+  "kind": "qwen-resume-comparison-v1",
+  "initial": {
+    "environments": {
+      "before": {
+        "version": "0.5.0.dev50",
+        "dependency_count": 28,
+        "packages_sha256": "e27fdd03d473a63fc4c3958fcb3ec8c6a4435ad374debd7171ac733d84392568",
+        "bytecode_count": 1684,
+        "bytecode_paths_sha256": "366edc7f6c26624b022d686a6607981b7d0ca32714c42f871eb1225fc0ae3ee6"
+      },
+      "after": {
+        "version": "0.5.0.dev51",
+        "dependency_count": 28,
+        "packages_sha256": "e27fdd03d473a63fc4c3958fcb3ec8c6a4435ad374debd7171ac733d84392568",
+        "bytecode_count": 0,
+        "bytecode_paths_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    "study": {
+      "kind": "qwen-resume-cost-v1",
+      "device": "mps",
+      "trials": [
+        {
+          "seed": 95101,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95101,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202003030215993,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.146978105817523,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "6e64aea18134f25e1f9ef46953a774c756c0857ced4d6dd904745acafe560188",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "dd9665e47ac0d378459987d4279237e0514ccfeb034e646e859b68863068c8b3",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4bc0ad70b7761ad1e744213c773350e3cf68b9ce3fa7caa60e57b15be60287a2",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.541100165995886,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8016741669998737
+              ],
+              "command_seconds": 7.968668625006103,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "520e42391b60d0ccd2c007f8f170faccff866afc132a58204727ca06ef1467c9",
+              "checkpoint_bytes": 6826681
+            },
+            "before": {
+              "label": "before",
+              "seed": 95101,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202003030215993,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967220851353237,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852164268493652,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031185695103237,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "6e64aea18134f25e1f9ef46953a774c756c0857ced4d6dd904745acafe560188",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8ff7e4e5c52048fbb9448199ebca0ba2f9a2b9ea6731b2c48ffac8cdf2261a4f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4bc0ad70b7761ad1e744213c773350e3cf68b9ce3fa7caa60e57b15be60287a2",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.195328083005734,
+              "digest_count": 2,
+              "digest_seconds": [
+                1.0699692089983728,
+                0.8367463329923339
+              ],
+              "command_seconds": 7.380155582999578,
+              "input_checkpoint_sha256": "520e42391b60d0ccd2c007f8f170faccff866afc132a58204727ca06ef1467c9",
+              "checkpoint_sha256": "2e0c4074209bbb6c70a249835fc1c50a066700745db6f62e4d59998e82919ea5",
+              "checkpoint_bytes": 6826937
+            },
+            "after": {
+              "label": "after",
+              "seed": 95101,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202003030215993,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967220851353237,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852164268493652,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031185695103237,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "6e64aea18134f25e1f9ef46953a774c756c0857ced4d6dd904745acafe560188",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8ff7e4e5c52048fbb9448199ebca0ba2f9a2b9ea6731b2c48ffac8cdf2261a4f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4bc0ad70b7761ad1e744213c773350e3cf68b9ce3fa7caa60e57b15be60287a2",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.130069916005596,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8727427919948241
+              ],
+              "command_seconds": 10.881024500005879,
+              "input_checkpoint_sha256": "520e42391b60d0ccd2c007f8f170faccff866afc132a58204727ca06ef1467c9",
+              "checkpoint_sha256": "63af65990a70fbc19ea4a4e48e2121c51398a40c03b05fdfef76d4f15143b874",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95101,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202003030215993,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967220851353237,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852164268493652,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031185695103237,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "6e64aea18134f25e1f9ef46953a774c756c0857ced4d6dd904745acafe560188",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8ff7e4e5c52048fbb9448199ebca0ba2f9a2b9ea6731b2c48ffac8cdf2261a4f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4bc0ad70b7761ad1e744213c773350e3cf68b9ce3fa7caa60e57b15be60287a2",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.9898337079939665,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7687333750072867
+              ],
+              "command_seconds": 9.387166874992545,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "6366029782cee0e6e04de7466b59008937a763403c7f66ae3436a2de231546fa",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        },
+        {
+          "seed": 95102,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95102,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202105802648208,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.147096361432757,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "8551668af4a6150cd8d62a0861df45fec7b5271cf12431b509abcd5c1bdc6fa9",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "4106ac58f816c9b906c5813f3b5a3a04f17a8cc4565665640ed09e6d20f0b1b1",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "296ee63d95cf7bb1e2e80792119cc3a4083e81f7741207f36bddc21101f2dc49",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.0264470409892965,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8115975830005482
+              ],
+              "command_seconds": 6.642497334003565,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "011154f40910287c4543e7cf8763bf2932827a8aedf1472d2fc83646bc13170c",
+              "checkpoint_bytes": 6826745
+            },
+            "after": {
+              "label": "after",
+              "seed": 95102,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202105802648208,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.972315107073102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.850727081298828,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.033182416643415,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "8551668af4a6150cd8d62a0861df45fec7b5271cf12431b509abcd5c1bdc6fa9",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "fb8de3914ee3c16a029a56ba6cd9cc51dc48b82312455ccbf90841a041db5402",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "296ee63d95cf7bb1e2e80792119cc3a4083e81f7741207f36bddc21101f2dc49",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.975472207996063,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7563616669940529
+              ],
+              "command_seconds": 8.36629275001178,
+              "input_checkpoint_sha256": "011154f40910287c4543e7cf8763bf2932827a8aedf1472d2fc83646bc13170c",
+              "checkpoint_sha256": "5f6a773fe385fdf2344684d47be1bd20067817bc41784245363500ae1684509a",
+              "checkpoint_bytes": 6827001
+            },
+            "before": {
+              "label": "before",
+              "seed": 95102,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202105802648208,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.972315107073102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.850727081298828,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.033182416643415,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "8551668af4a6150cd8d62a0861df45fec7b5271cf12431b509abcd5c1bdc6fa9",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "fb8de3914ee3c16a029a56ba6cd9cc51dc48b82312455ccbf90841a041db5402",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "296ee63d95cf7bb1e2e80792119cc3a4083e81f7741207f36bddc21101f2dc49",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.9200620420015184,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8226872499944875,
+                0.8235739160008961
+              ],
+              "command_seconds": 7.358894374992815,
+              "input_checkpoint_sha256": "011154f40910287c4543e7cf8763bf2932827a8aedf1472d2fc83646bc13170c",
+              "checkpoint_sha256": "2655e0425b37dd7c05f5d60c8e10dbbbcb0b718b9c33d66e14b0f02f804ca43f",
+              "checkpoint_bytes": 6827001
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95102,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.202105802648208,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.972315107073102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.850727081298828,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.033182416643415,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "8551668af4a6150cd8d62a0861df45fec7b5271cf12431b509abcd5c1bdc6fa9",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "fb8de3914ee3c16a029a56ba6cd9cc51dc48b82312455ccbf90841a041db5402",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "296ee63d95cf7bb1e2e80792119cc3a4083e81f7741207f36bddc21101f2dc49",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.5523323340021307,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7885672499978682
+              ],
+              "command_seconds": 9.099013541999739,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "db85bd1765040a3ec5981a9947fe23670b3c5edfa114a0e5b6e1f6cf85ce2e65",
+              "checkpoint_bytes": 6826873
+            }
+          }
+        },
+        {
+          "seed": 95103,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95103,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.196842866785386,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.140038626534598,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d6590f33b3dc5726a921874383491b9078e3f5d79bdd74ecfc5d7151ce8ccfd8",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "f37a5ca7ba9c6d21024baf2d71a492d8477325078f245655332403a170a05fc8",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "7c0371b440b186ff81d724389472b0e4e896c4388db07c88882b47bc9e5e6169",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.126425292008207,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.874851166998269
+              ],
+              "command_seconds": 6.649471750002704,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "5ed718ed0c9c213b64ec5667eb203568d6f83063061bb074bac49c0d494d922b",
+              "checkpoint_bytes": 6826681
+            },
+            "before": {
+              "label": "before",
+              "seed": 95103,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.196842866785386,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.964641026088169,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848109245300293,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0218963623046875,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d6590f33b3dc5726a921874383491b9078e3f5d79bdd74ecfc5d7151ce8ccfd8",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8f6b6ada5b0aa4739356c6fdb309a864c274f2e2b2046874df526cb65776e22a",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "7c0371b440b186ff81d724389472b0e4e896c4388db07c88882b47bc9e5e6169",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.9976004590134835,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8611672080005519,
+                0.8473680000024615
+              ],
+              "command_seconds": 7.003966125004808,
+              "input_checkpoint_sha256": "5ed718ed0c9c213b64ec5667eb203568d6f83063061bb074bac49c0d494d922b",
+              "checkpoint_sha256": "6b7f66fd94cfd5da87206305903a6e0881ded7d8e2c2965cac6d8144c59ef2b2",
+              "checkpoint_bytes": 6826937
+            },
+            "after": {
+              "label": "after",
+              "seed": 95103,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.196842866785386,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.964641026088169,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848109245300293,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0218963623046875,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d6590f33b3dc5726a921874383491b9078e3f5d79bdd74ecfc5d7151ce8ccfd8",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8f6b6ada5b0aa4739356c6fdb309a864c274f2e2b2046874df526cb65776e22a",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "7c0371b440b186ff81d724389472b0e4e896c4388db07c88882b47bc9e5e6169",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.48982962500304,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8024213329917984
+              ],
+              "command_seconds": 9.1517245839932,
+              "input_checkpoint_sha256": "5ed718ed0c9c213b64ec5667eb203568d6f83063061bb074bac49c0d494d922b",
+              "checkpoint_sha256": "f82db876806a237260ff0b6ffeb54b01d94a4195eab0ad81747cb5be9bd7c798",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95103,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.196842866785386,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.964641026088169,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848109245300293,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0218963623046875,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d6590f33b3dc5726a921874383491b9078e3f5d79bdd74ecfc5d7151ce8ccfd8",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8f6b6ada5b0aa4739356c6fdb309a864c274f2e2b2046874df526cb65776e22a",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "7c0371b440b186ff81d724389472b0e4e896c4388db07c88882b47bc9e5e6169",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.3615276249911403,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7906986250018235
+              ],
+              "command_seconds": 8.288749499988626,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "a0945ff23ed74f52f2d4dbeda8055efc7311c1835e45864a89b2d0162453f8e4",
+              "checkpoint_bytes": 6826873
+            }
+          }
+        },
+        {
+          "seed": 95104,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95104,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195912080652573,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.133791242327009,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "7f472c4a6b3d563b72c1fa98afcbd821a29f426649863bb20b1aa90ff6c85bfb",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8a2eea55536f73becfbfe55c1358f395b1a50d99c6327593f085a62575677fc2",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "df0e4e11c7909a77ae7e937925c26ff2405152ad8892f980e68db85647132d35",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.0653360830037855,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8451922079984797
+              ],
+              "command_seconds": 6.704528624992236,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "c213451615fbecd7d3fc71e3cbf8d303e997ed120a99dd3aefb7714e58f039b4",
+              "checkpoint_bytes": 6826681
+            },
+            "after": {
+              "label": "after",
+              "seed": 95104,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195912080652573,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9723052978515625,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848045825958252,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.011511121477399,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "7f472c4a6b3d563b72c1fa98afcbd821a29f426649863bb20b1aa90ff6c85bfb",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "1e768339eafd364c6ff15b6a79aa296c142bce726a2acd1cf1186126bf3cac28",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "df0e4e11c7909a77ae7e937925c26ff2405152ad8892f980e68db85647132d35",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.0414381659938954,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7966650830057915
+              ],
+              "command_seconds": 8.394047499998123,
+              "input_checkpoint_sha256": "c213451615fbecd7d3fc71e3cbf8d303e997ed120a99dd3aefb7714e58f039b4",
+              "checkpoint_sha256": "f71e6319cf1295301cc2f23ce44c33e3a8a71c7b1c07307b5d65aaebd4b60f5b",
+              "checkpoint_bytes": 6826937
+            },
+            "before": {
+              "label": "before",
+              "seed": 95104,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195912080652573,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9723052978515625,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848045825958252,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.011511121477399,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "7f472c4a6b3d563b72c1fa98afcbd821a29f426649863bb20b1aa90ff6c85bfb",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "1e768339eafd364c6ff15b6a79aa296c142bce726a2acd1cf1186126bf3cac28",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "df0e4e11c7909a77ae7e937925c26ff2405152ad8892f980e68db85647132d35",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.248767667013453,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.9325967500044499,
+                0.8387554590008222
+              ],
+              "command_seconds": 7.968031333992258,
+              "input_checkpoint_sha256": "c213451615fbecd7d3fc71e3cbf8d303e997ed120a99dd3aefb7714e58f039b4",
+              "checkpoint_sha256": "34dda001de055407c2b4da8ff937b19fcd9b3a212a4a2cab975b32022718000d",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95104,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195912080652573,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9723052978515625,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848045825958252,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.011511121477399,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "7f472c4a6b3d563b72c1fa98afcbd821a29f426649863bb20b1aa90ff6c85bfb",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "1e768339eafd364c6ff15b6a79aa296c142bce726a2acd1cf1186126bf3cac28",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "df0e4e11c7909a77ae7e937925c26ff2405152ad8892f980e68db85647132d35",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.906261916999938,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7936267089971807
+              ],
+              "command_seconds": 9.352333750008256,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "ab26c0a1903a14174c3d30a2369299ab193a598a86737fdd9b1051a258049e3c",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        },
+        {
+          "seed": 95105,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95105,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197969324448529,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.146192278180804,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "73b3064c02003e3317161f36092dcec3c9d36f180fa61dcdf3c6c720b4a4b31b",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "89dd747a5c5264f46d96c3cb394573da7946374c77d8df0e00ff85dd0db77542",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "f62be6387881e193e48dddcc24178e43fdfb9136b4d41ce67058f81f0b596daa",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.4301560419989983,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8514620000059949
+              ],
+              "command_seconds": 7.1699737500021,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "ec1009c678d466a43876422605034257854e8963077c61cbbb19135aa53943f3",
+              "checkpoint_bytes": 6826681
+            },
+            "before": {
+              "label": "before",
+              "seed": 95105,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197969324448529,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.966245923723493,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848177433013916,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030071258544922,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "73b3064c02003e3317161f36092dcec3c9d36f180fa61dcdf3c6c720b4a4b31b",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "432d6eefc9f2e09025b8821b45b8554c233bf0d9b9242624f4d0fa70d7d192d5",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "f62be6387881e193e48dddcc24178e43fdfb9136b4d41ce67058f81f0b596daa",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.092087707991595,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8557538339955499,
+                0.8613837080047233
+              ],
+              "command_seconds": 7.29346866699052,
+              "input_checkpoint_sha256": "ec1009c678d466a43876422605034257854e8963077c61cbbb19135aa53943f3",
+              "checkpoint_sha256": "09891205af5a70a82ed9a599134e9ef26d8416c8f10dc9c42b090e94f0bca85b",
+              "checkpoint_bytes": 6826937
+            },
+            "after": {
+              "label": "after",
+              "seed": 95105,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197969324448529,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.966245923723493,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848177433013916,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030071258544922,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "73b3064c02003e3317161f36092dcec3c9d36f180fa61dcdf3c6c720b4a4b31b",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "432d6eefc9f2e09025b8821b45b8554c233bf0d9b9242624f4d0fa70d7d192d5",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "f62be6387881e193e48dddcc24178e43fdfb9136b4d41ce67058f81f0b596daa",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.363828959001694,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8037808329972904
+              ],
+              "command_seconds": 8.917029917007312,
+              "input_checkpoint_sha256": "ec1009c678d466a43876422605034257854e8963077c61cbbb19135aa53943f3",
+              "checkpoint_sha256": "2bdea4ac892529926ef4ed1fa0c1b9843cb54a225154d60098501589c731ee95",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95105,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197969324448529,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.966245923723493,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848177433013916,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030071258544922,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "73b3064c02003e3317161f36092dcec3c9d36f180fa61dcdf3c6c720b4a4b31b",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "432d6eefc9f2e09025b8821b45b8554c233bf0d9b9242624f4d0fa70d7d192d5",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "f62be6387881e193e48dddcc24178e43fdfb9136b4d41ce67058f81f0b596daa",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.354059707999113,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7936129580048146
+              ],
+              "command_seconds": 8.314373875007732,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "9ef99ccb1687e0f8dbaead393e99ae794d114fd85719bb1b2b36614fc73adbc5",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        },
+        {
+          "seed": 95106,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95106,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.203361960018382,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.1446396963936945,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "b2ef06cce5351c126dbd19e9cbf63f71b958759a0d012eb2a79c4c1c469071a0",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "0866cde5448b17815aa37fa0e3f860027a59c4e153d8c023580c84db6f58f5b4",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4e7f208784dcfb1830195ebb00aaaed7a24f974e4f18ae74556540df6b6a9f4a",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.129397374999826,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8303037500008941
+              ],
+              "command_seconds": 6.774369374994421,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "e669ea69b28358f80523d5f5af456cecf892376e21ab0fa3788d31fee65f26d5",
+              "checkpoint_bytes": 6826745
+            },
+            "after": {
+              "label": "after",
+              "seed": 95106,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.203361960018382,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.968573434012277,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.849059104919434,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030000959123884,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "b2ef06cce5351c126dbd19e9cbf63f71b958759a0d012eb2a79c4c1c469071a0",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "b316338311f328c4e17c8afb759e48f1cba27b32f8c0dce2d837813658180ac7",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4e7f208784dcfb1830195ebb00aaaed7a24f974e4f18ae74556540df6b6a9f4a",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.9795952499989653,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8027876249980181
+              ],
+              "command_seconds": 8.38919345800241,
+              "input_checkpoint_sha256": "e669ea69b28358f80523d5f5af456cecf892376e21ab0fa3788d31fee65f26d5",
+              "checkpoint_sha256": "6422bb2c6b069f88133d3b78e026c412fba2f6996b9879f663c2ccba738ed481",
+              "checkpoint_bytes": 6827001
+            },
+            "before": {
+              "label": "before",
+              "seed": 95106,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.203361960018382,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.968573434012277,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.849059104919434,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030000959123884,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "b2ef06cce5351c126dbd19e9cbf63f71b958759a0d012eb2a79c4c1c469071a0",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "b316338311f328c4e17c8afb759e48f1cba27b32f8c0dce2d837813658180ac7",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4e7f208784dcfb1830195ebb00aaaed7a24f974e4f18ae74556540df6b6a9f4a",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.8716966659994796,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8374167500005569,
+                0.8198071660008281
+              ],
+              "command_seconds": 7.143240292003611,
+              "input_checkpoint_sha256": "e669ea69b28358f80523d5f5af456cecf892376e21ab0fa3788d31fee65f26d5",
+              "checkpoint_sha256": "420e94952fd931add97ec4029720488d2733437b3800e3ad36150f2caa796960",
+              "checkpoint_bytes": 6827001
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95106,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.203361960018382,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.968573434012277,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.849059104919434,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.030000959123884,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "b2ef06cce5351c126dbd19e9cbf63f71b958759a0d012eb2a79c4c1c469071a0",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "b316338311f328c4e17c8afb759e48f1cba27b32f8c0dce2d837813658180ac7",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "4e7f208784dcfb1830195ebb00aaaed7a24f974e4f18ae74556540df6b6a9f4a",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.2381422920007026,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7896358330035582
+              ],
+              "command_seconds": 8.43424045899883,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "06c428508b6872b4d6ea5c66a8a7d898d5ccfe8116c5a7f5b2f0d2964a90dc50",
+              "checkpoint_bytes": 6826873
+            }
+          }
+        }
+      ],
+      "recipe_sha256": "b08c16d5de2257d094c7cc8bbc89f386927bf845722bb36df5a9e1f318126e5d",
+      "runner_sha256": "74377a05eb9d0ff39fb0f86684b8a7ead53c272a9d5f394f83c6362c935b5a6a"
+    }
+  },
+  "matched": {
+    "environments": {
+      "before": {
+        "version": "0.5.0.dev50",
+        "dependency_count": 28,
+        "packages_sha256": "e27fdd03d473a63fc4c3958fcb3ec8c6a4435ad374debd7171ac733d84392568",
+        "bytecode_count": 2288,
+        "bytecode_paths_sha256": "7a85c0c8f7bdf91123ee9729b2e5cc4516b0abe94b200339fbe4522664410cc9"
+      },
+      "after": {
+        "version": "0.5.0.dev51",
+        "dependency_count": 28,
+        "packages_sha256": "e27fdd03d473a63fc4c3958fcb3ec8c6a4435ad374debd7171ac733d84392568",
+        "bytecode_count": 2288,
+        "bytecode_paths_sha256": "7a85c0c8f7bdf91123ee9729b2e5cc4516b0abe94b200339fbe4522664410cc9"
+      }
+    },
+    "study": {
+      "kind": "qwen-resume-cost-v1",
+      "device": "mps",
+      "trials": [
+        {
+          "seed": 95201,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95201,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.201169182272518,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.154904501778739,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "46c3b97ccd8038bb3ee5f372a746445cc57767c0c2a8d8f20efb43e0d89c6fde",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "b122725194645c2c8d37fcbe32fc0c21c8b1325726041eb95f89bc5916ea5f34",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "3ceea387ddb926d5f23137714819fa65c8bec68468f5df4653fb93489cd03745",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.341998500007321,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8324000419961521
+              ],
+              "command_seconds": 6.139689791001729,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "3eebe7371295db0685ad56dc4efecbe48e7ac3c8040cbd762a44170ee4eb863c",
+              "checkpoint_bytes": 6826681
+            },
+            "before": {
+              "label": "before",
+              "seed": 95201,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.201169182272518,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967241559709821,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848712921142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.043740953717913,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "46c3b97ccd8038bb3ee5f372a746445cc57767c0c2a8d8f20efb43e0d89c6fde",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "df14756fc54ed9d56b2c3c474ccff9a551d3f30e1b51a45509c1942277815600",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "3ceea387ddb926d5f23137714819fa65c8bec68468f5df4653fb93489cd03745",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.142314625001745,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.877274792001117,
+                0.7951612909964751
+              ],
+              "command_seconds": 6.821888041013153,
+              "input_checkpoint_sha256": "3eebe7371295db0685ad56dc4efecbe48e7ac3c8040cbd762a44170ee4eb863c",
+              "checkpoint_sha256": "be2c95e7a0e522680aa19cc2dfc7cc457024b9d7aaf485dbf8bf07a4029a96da",
+              "checkpoint_bytes": 6826937
+            },
+            "after": {
+              "label": "after",
+              "seed": 95201,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.201169182272518,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967241559709821,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848712921142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.043740953717913,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "46c3b97ccd8038bb3ee5f372a746445cc57767c0c2a8d8f20efb43e0d89c6fde",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "df14756fc54ed9d56b2c3c474ccff9a551d3f30e1b51a45509c1942277815600",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "3ceea387ddb926d5f23137714819fa65c8bec68468f5df4653fb93489cd03745",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.5171103329921607,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8566175840096548
+              ],
+              "command_seconds": 6.748734124994371,
+              "input_checkpoint_sha256": "3eebe7371295db0685ad56dc4efecbe48e7ac3c8040cbd762a44170ee4eb863c",
+              "checkpoint_sha256": "f940ced7cc0363342a4301028e0763c3667db8c88999b64d90158e483554cb78",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95201,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.201169182272518,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.967241559709821,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.848712921142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.043740953717913,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "46c3b97ccd8038bb3ee5f372a746445cc57767c0c2a8d8f20efb43e0d89c6fde",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "df14756fc54ed9d56b2c3c474ccff9a551d3f30e1b51a45509c1942277815600",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "3ceea387ddb926d5f23137714819fa65c8bec68468f5df4653fb93489cd03745",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.168197709004744,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7655927500018151
+              ],
+              "command_seconds": 6.299175958003616,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "7742369f227a4a876d40e306a62111959ba8e3ab8adb8be179e955b24f7e2334",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        },
+        {
+          "seed": 95202,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95202,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197169584386489,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.149443490164621,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d8b4e0a58d12a1070d5b5593010a57a2d5f742c228e21965587b3fe4f78d5e0a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "b77c39090e019e360277bfbeea5375815e27377a1b69aa1a62f4aa1893881e56",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "a3f11e5c72b805ce0bdadb46e0c331f8437c295c7431bff6f5a72806c4c2d599",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.8139762920036446,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8193068749969825
+              ],
+              "command_seconds": 6.079208625000319,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "4a18b17905023be01acd14388f24bff0dd8cb61106bbfca682735fc5ec548a90",
+              "checkpoint_bytes": 6826745
+            },
+            "after": {
+              "label": "after",
+              "seed": 95202,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197169584386489,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9697080339704245,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852093696594238,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0355121067592075,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d8b4e0a58d12a1070d5b5593010a57a2d5f742c228e21965587b3fe4f78d5e0a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "9f939cfe0d9170f47acc3760704ff21ee0f6ad87b2ad720753f1acf743e8de3f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "a3f11e5c72b805ce0bdadb46e0c331f8437c295c7431bff6f5a72806c4c2d599",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.857912374995067,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8700003330013715
+              ],
+              "command_seconds": 5.925465000007534,
+              "input_checkpoint_sha256": "4a18b17905023be01acd14388f24bff0dd8cb61106bbfca682735fc5ec548a90",
+              "checkpoint_sha256": "bf6625a162ed55228bcfc63678a497b9bbff16d9a1e858f1b9b62e523f6cce7e",
+              "checkpoint_bytes": 6827001
+            },
+            "before": {
+              "label": "before",
+              "seed": 95202,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197169584386489,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9697080339704245,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852093696594238,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0355121067592075,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d8b4e0a58d12a1070d5b5593010a57a2d5f742c228e21965587b3fe4f78d5e0a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "9f939cfe0d9170f47acc3760704ff21ee0f6ad87b2ad720753f1acf743e8de3f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "a3f11e5c72b805ce0bdadb46e0c331f8437c295c7431bff6f5a72806c4c2d599",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 4.564535875004367,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8242947079997975,
+                0.8170760000066366
+              ],
+              "command_seconds": 7.377976999996463,
+              "input_checkpoint_sha256": "4a18b17905023be01acd14388f24bff0dd8cb61106bbfca682735fc5ec548a90",
+              "checkpoint_sha256": "10e0a1aaffe09d32a2f53c544090ff660331c923ba8227f848bdb0fd55677c3c",
+              "checkpoint_bytes": 6827001
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95202,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197169584386489,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.9697080339704245,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852093696594238,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0355121067592075,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "d8b4e0a58d12a1070d5b5593010a57a2d5f742c228e21965587b3fe4f78d5e0a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "9f939cfe0d9170f47acc3760704ff21ee0f6ad87b2ad720753f1acf743e8de3f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "a3f11e5c72b805ce0bdadb46e0c331f8437c295c7431bff6f5a72806c4c2d599",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.248915333999321,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.760034375009127
+              ],
+              "command_seconds": 6.353069167002104,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "3b2a01f5f71bf910577db31806a0c4f3638e2e2ede2c1ec51c911c051af26c4d",
+              "checkpoint_bytes": 6826873
+            }
+          }
+        },
+        {
+          "seed": 95203,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95203,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195452521829044,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.14252689906529,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "747a38081ae8b9decffa71a0900b94ef039688dd66ed64fa4f7acd94bc8400fa",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "8f96a407560fb697707d4b7b5ee53cfacb1c6c3d312d2103b10b6a42e5bd4eff",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "968a2a5a3398cc9c4e5a37a9a19ce2ac0cd4f437454cabb61de7003392f68508",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.645352958003059,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8395826670021052
+              ],
+              "command_seconds": 5.629547832999378,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "8ac88a1b5f375e00b3dc4c246c95abb71d5d243cc804086093a4f61782af64c2",
+              "checkpoint_bytes": 6826681
+            },
+            "before": {
+              "label": "before",
+              "seed": 95203,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195452521829044,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.973264966692243,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8468475341796875,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.022433689662388,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "747a38081ae8b9decffa71a0900b94ef039688dd66ed64fa4f7acd94bc8400fa",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "0fed3a41fd2e01ef065ca3650db02a0c0816a4ed949ec7cd9a287e1d4cc41e4e",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "968a2a5a3398cc9c4e5a37a9a19ce2ac0cd4f437454cabb61de7003392f68508",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.9813931249955203,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8658984999929089,
+                1.0743381250067614
+              ],
+              "command_seconds": 6.739569874989684,
+              "input_checkpoint_sha256": "8ac88a1b5f375e00b3dc4c246c95abb71d5d243cc804086093a4f61782af64c2",
+              "checkpoint_sha256": "0f0f3b8975c6c3467d41ba4fbcf15699b93c6bc3169371d995890fed3e36095c",
+              "checkpoint_bytes": 6826937
+            },
+            "after": {
+              "label": "after",
+              "seed": 95203,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195452521829044,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.973264966692243,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8468475341796875,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.022433689662388,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "747a38081ae8b9decffa71a0900b94ef039688dd66ed64fa4f7acd94bc8400fa",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "0fed3a41fd2e01ef065ca3650db02a0c0816a4ed949ec7cd9a287e1d4cc41e4e",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "968a2a5a3398cc9c4e5a37a9a19ce2ac0cd4f437454cabb61de7003392f68508",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.0075558749958873,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7959641250054119
+              ],
+              "command_seconds": 6.303605583991157,
+              "input_checkpoint_sha256": "8ac88a1b5f375e00b3dc4c246c95abb71d5d243cc804086093a4f61782af64c2",
+              "checkpoint_sha256": "6d9c988315a318177a94412b2485cbeff6c1e14b509077480579a7c7d5fbfe6f",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95203,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.195452521829044,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.973264966692243,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8468475341796875,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.022433689662388,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "747a38081ae8b9decffa71a0900b94ef039688dd66ed64fa4f7acd94bc8400fa",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "0fed3a41fd2e01ef065ca3650db02a0c0816a4ed949ec7cd9a287e1d4cc41e4e",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "968a2a5a3398cc9c4e5a37a9a19ce2ac0cd4f437454cabb61de7003392f68508",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.030101584008662,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7623710839980049
+              ],
+              "command_seconds": 5.758760249998886,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "1927f8c4aa820177e5dd249ad5c6875007b76908f8a10a9349589f4e39895792",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        },
+        {
+          "seed": 95204,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95204,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.199237599092371,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.145958491734096,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "796302f73a4b4f6888354b3756ecb71b2eb70aef5e77c00c586a8b6f809f1d4a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "2899d8a010930b5361b0120bb112789adc6d70ffbc29dbf239566bcf1fb79bb2",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "c138cd170808c0188c4093752163db77425fed92487a23cbbb11cfe486b24ceb",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.832127292000223,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8174537500017323
+              ],
+              "command_seconds": 6.009345250000479,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "d147a7ffbbc7b7bedbcd913512155ecfbbef829dba7c334f14cd826e180d4053",
+              "checkpoint_bytes": 6826617
+            },
+            "after": {
+              "label": "after",
+              "seed": 95204,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.199237599092371,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.971826825823102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852522850036621,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031210763113839,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "796302f73a4b4f6888354b3756ecb71b2eb70aef5e77c00c586a8b6f809f1d4a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e1c7a6a8989e930bedfb033c2927a5fa44bb341ef4a65d2cfd4c1500e9d221a9",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "c138cd170808c0188c4093752163db77425fed92487a23cbbb11cfe486b24ceb",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.722584040995571,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7545818749931641
+              ],
+              "command_seconds": 5.651727790987934,
+              "input_checkpoint_sha256": "d147a7ffbbc7b7bedbcd913512155ecfbbef829dba7c334f14cd826e180d4053",
+              "checkpoint_sha256": "20536c3c2f49ae13f9649b6362bf60731a6a9c1744b62e9dfc32f730ab40b0a1",
+              "checkpoint_bytes": 6826873
+            },
+            "before": {
+              "label": "before",
+              "seed": 95204,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.199237599092371,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.971826825823102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852522850036621,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031210763113839,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "796302f73a4b4f6888354b3756ecb71b2eb70aef5e77c00c586a8b6f809f1d4a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e1c7a6a8989e930bedfb033c2927a5fa44bb341ef4a65d2cfd4c1500e9d221a9",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "c138cd170808c0188c4093752163db77425fed92487a23cbbb11cfe486b24ceb",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.5291578750038752,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.8028180410037749,
+                0.8015805420000106
+              ],
+              "command_seconds": 6.089090958004817,
+              "input_checkpoint_sha256": "d147a7ffbbc7b7bedbcd913512155ecfbbef829dba7c334f14cd826e180d4053",
+              "checkpoint_sha256": "4f0953b6d91661ee851bed7473515d1dc92be6e1a608b2b26b0b7c4ad78a03ff",
+              "checkpoint_bytes": 6826873
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95204,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.199237599092371,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.971826825823102,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.852522850036621,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.031210763113839,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "796302f73a4b4f6888354b3756ecb71b2eb70aef5e77c00c586a8b6f809f1d4a",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e1c7a6a8989e930bedfb033c2927a5fa44bb341ef4a65d2cfd4c1500e9d221a9",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "c138cd170808c0188c4093752163db77425fed92487a23cbbb11cfe486b24ceb",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.0638287920010043,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7627266670024255
+              ],
+              "command_seconds": 5.839990416003275,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "b510f54d4801992ef9e0a41028a658795d640bd91c612dce78187dd9d2729810",
+              "checkpoint_bytes": 6826745
+            }
+          }
+        },
+        {
+          "seed": 95205,
+          "order": [
+            "prefix",
+            "before",
+            "after",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95205,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197712168974035,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.138998849051339,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "1d9d18ebdedd65f1f2ee814f32ec89c2b55198ebc74e98cfcd333c37f60369ec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "a0f50bab103d5683a0cb4b222c85872b5b4ba2c9772c5cd34b6150c13c75bcf9",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e5c3be5c62af944e9c62744729264c50f890113a67c64a611d2eae0e8aeaa5fe",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.7169612500001676,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.8070600829960313
+              ],
+              "command_seconds": 5.477979583010892,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "43216f0e50956599c2bbb4021596f64f48318e87eb4ef405c678f79b920a8eed",
+              "checkpoint_bytes": 6826745
+            },
+            "before": {
+              "label": "before",
+              "seed": 95205,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197712168974035,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.970514025006976,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8501763343811035,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.021222795758929,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "1d9d18ebdedd65f1f2ee814f32ec89c2b55198ebc74e98cfcd333c37f60369ec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e9328a22a3006df1829af46c7c9346088262374e7f7ec61bc59989024115f881",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e5c3be5c62af944e9c62744729264c50f890113a67c64a611d2eae0e8aeaa5fe",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.558842917002039,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.7861770830058958,
+                0.8350548750022426
+              ],
+              "command_seconds": 6.469893125002272,
+              "input_checkpoint_sha256": "43216f0e50956599c2bbb4021596f64f48318e87eb4ef405c678f79b920a8eed",
+              "checkpoint_sha256": "b37e2bc8da4bc26143d49ccbcc8e06cda7a9884cef497fa5d3c1f60e8a7c2ace",
+              "checkpoint_bytes": 6827001
+            },
+            "after": {
+              "label": "after",
+              "seed": 95205,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197712168974035,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.970514025006976,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8501763343811035,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.021222795758929,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "1d9d18ebdedd65f1f2ee814f32ec89c2b55198ebc74e98cfcd333c37f60369ec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e9328a22a3006df1829af46c7c9346088262374e7f7ec61bc59989024115f881",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e5c3be5c62af944e9c62744729264c50f890113a67c64a611d2eae0e8aeaa5fe",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.7163417910051066,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7453586250048829
+              ],
+              "command_seconds": 5.973826832996565,
+              "input_checkpoint_sha256": "43216f0e50956599c2bbb4021596f64f48318e87eb4ef405c678f79b920a8eed",
+              "checkpoint_sha256": "5c4642129018d0bb32ffa3aaa65941ca8728ef5821180cda0829e71115cb2d6e",
+              "checkpoint_bytes": 6827001
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95205,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.197712168974035,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.970514025006976,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.8501763343811035,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.021222795758929,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "1d9d18ebdedd65f1f2ee814f32ec89c2b55198ebc74e98cfcd333c37f60369ec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "e9328a22a3006df1829af46c7c9346088262374e7f7ec61bc59989024115f881",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e5c3be5c62af944e9c62744729264c50f890113a67c64a611d2eae0e8aeaa5fe",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.010233499997412,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7360804169875337
+              ],
+              "command_seconds": 6.046827082987875,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "b2c0cc4734b35ba3a19a4128c7c1d04692558626a774d679a900fd5b76cd5c44",
+              "checkpoint_bytes": 6826873
+            }
+          }
+        },
+        {
+          "seed": 95206,
+          "order": [
+            "prefix",
+            "after",
+            "before",
+            "reference"
+          ],
+          "runs": {
+            "prefix": {
+              "label": "prefix",
+              "seed": 95206,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 2,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 2,
+              "valid_tokens": 33,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.200048558852252,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.136698041643415,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "4752e8ca2d9fa218c440fd333e0e42ca176adf3ef0349b24497119a1b7d32cec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "c100641cd1b0648d819296edcffcf12c65c4119343d06ad4e8c9940b6241451f",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e962f00814ba2cbc5e10ae500cee862249fdc33b5a05062e0399eb9c1511d8d4",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.689727334000054,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7894676249998156
+              ],
+              "command_seconds": 5.892338916994049,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "825bd65cf10329e630fc0bd567aaa12a8319f8c5f21f437236943c3282cfa67f",
+              "checkpoint_bytes": 6826681
+            },
+            "after": {
+              "label": "after",
+              "seed": 95206,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.200048558852252,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.961665562220982,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.846759796142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0134462629045755,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "4752e8ca2d9fa218c440fd333e0e42ca176adf3ef0349b24497119a1b7d32cec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "02eddd22091be5b90b177183c5c78396b626ab091f8f94e29442e077e459e3bf",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e962f00814ba2cbc5e10ae500cee862249fdc33b5a05062e0399eb9c1511d8d4",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.596501708001597,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.7687744169961661
+              ],
+              "command_seconds": 5.188123458006885,
+              "input_checkpoint_sha256": "825bd65cf10329e630fc0bd567aaa12a8319f8c5f21f437236943c3282cfa67f",
+              "checkpoint_sha256": "5a4bf686b8f75e80845413b19644d9639ab81d836ab3835fb0ba8b395d2d5f32",
+              "checkpoint_bytes": 6826937
+            },
+            "before": {
+              "label": "before",
+              "seed": 95206,
+              "version": "0.5.0.dev50",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 2,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.200048558852252,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.961665562220982,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.846759796142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0134462629045755,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "4752e8ca2d9fa218c440fd333e0e42ca176adf3ef0349b24497119a1b7d32cec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "02eddd22091be5b90b177183c5c78396b626ab091f8f94e29442e077e459e3bf",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e962f00814ba2cbc5e10ae500cee862249fdc33b5a05062e0399eb9c1511d8d4",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 3.4055694159906125,
+              "digest_count": 2,
+              "digest_seconds": [
+                0.7865029589884216,
+                0.7749876250018133
+              ],
+              "command_seconds": 5.991398208003375,
+              "input_checkpoint_sha256": "825bd65cf10329e630fc0bd567aaa12a8319f8c5f21f437236943c3282cfa67f",
+              "checkpoint_sha256": "cc6920a05eb3f46a51623624f4631699f5a047a0727f43d391d3b27bfafb0bcc",
+              "checkpoint_bytes": 6826937
+            },
+            "reference": {
+              "label": "reference",
+              "seed": 95206,
+              "version": "0.5.0.dev51",
+              "device": "mps",
+              "versions": {
+                "python": "3.13.14",
+                "torch": "2.15.0",
+                "transformers": "4.57.6",
+                "peft": "0.18.1",
+                "safetensors": "0.8.0"
+              },
+              "cpu_threads": 4,
+              "steps": 4,
+              "batch_calls": [
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  2
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  2
+                ]
+              ],
+              "resumed_from_step": 0,
+              "optimizer_steps": 4,
+              "valid_tokens": 63,
+              "history": [
+                {
+                  "loss": 5.747201919555664,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 6.200048558852252,
+                  "valid_tokens": 17,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.961665562220982,
+                  "valid_tokens": 14,
+                  "allocations": [
+                    2
+                  ]
+                },
+                {
+                  "loss": 4.846759796142578,
+                  "valid_tokens": 16,
+                  "allocations": [
+                    2
+                  ]
+                }
+              ],
+              "validation_loss": 6.0134462629045755,
+              "frozen_base": {
+                "fingerprint": "58ea56a3bcd100d2985f72b6c9be88e1fe4ed3b10e810ceaa62a801887524996",
+                "omitted_bytes": 1976131072,
+                "raw_state_bytes": 2162816
+              },
+              "initial_adapter_sha256": "4752e8ca2d9fa218c440fd333e0e42ca176adf3ef0349b24497119a1b7d32cec",
+              "check": {
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "adapter_sha256": "02eddd22091be5b90b177183c5c78396b626ab091f8f94e29442e077e459e3bf",
+                "adapter_parameters": 540672,
+                "quality_ok": true,
+                "validation_tokens": 14,
+                "workload_revision": "e962f00814ba2cbc5e10ae500cee862249fdc33b5a05062e0399eb9c1511d8d4",
+                "rank": 8,
+                "alpha": 16
+              },
+              "run_seconds": 2.8673538750008447,
+              "digest_count": 1,
+              "digest_seconds": [
+                0.744629041000735
+              ],
+              "command_seconds": 5.417425792009453,
+              "input_checkpoint_sha256": null,
+              "checkpoint_sha256": "58e1406d0a899e5cf305c3e24e0971ebe004d7013dd4f43aaebc67b79fb6aa16",
+              "checkpoint_bytes": 6826809
+            }
+          }
+        }
+      ],
+      "recipe_sha256": "b08c16d5de2257d094c7cc8bbc89f386927bf845722bb36df5a9e1f318126e5d",
+      "runner_sha256": "74377a05eb9d0ff39fb0f86684b8a7ead53c272a9d5f394f83c6362c935b5a6a"
+    }
+  }
+}

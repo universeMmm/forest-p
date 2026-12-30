@@ -29,6 +29,7 @@ class ClusterMembership:
     node_rank: int
     ranks: tuple[ClusterRank, ...]
     _native_libuv: bool = field(default=False, kw_only=True, repr=False, compare=False)
+    selection: dict | None = field(default=None, kw_only=True, compare=False)
 
     @property
     def world_size(self):
@@ -123,6 +124,12 @@ def _worker_counts(nodes):
     return counts
 
 
+def _check_selection(nodes):
+    policy = nodes[0].get("selection_v1")
+    if any(node.get("selection_v1") != policy for node in nodes):
+        raise ValueError("Nodes disagree on automatic device selection")
+
+
 def _layout(first, read):
     if "error" in first:
         raise ValueError(first["error"])
@@ -145,12 +152,13 @@ def _layout(first, read):
     ordered = [nodes[i] for i in range(count)]
     _managed_listener(ordered)
     _worker_counts(ordered)
+    _check_selection(ordered)
     return ordered
 
 
 def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
                      devices=None, host: str | None = None, cpu_workers=1, _managed_libuv=None,
-                     _managed_store_node=0) -> ClusterMembership:
+                     _managed_store_node=0, _selection=None) -> ClusterMembership:
     """Call once on each host, before starting its device workers, using a fresh session prefix.
 
     The first arrival coordinates admission. All advertised nodes confirm the same ordered manifest.
@@ -168,6 +176,8 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
         store.set(stem + key, json.dumps(value, allow_nan=False, separators=(",", ":")).encode())
 
     offer = _offer(num_nodes, node_rank, devices, host, cpu_workers)
+    if _selection is not None and "error" not in offer:
+        offer["selection_v1"] = _selection
     if type(_managed_libuv) is bool and "error" not in offer:
         offer["managed_store_v1"] = True
         if _managed_store_node:
@@ -198,6 +208,7 @@ def register_cluster(store, *, prefix: str, num_nodes: int, node_rank: int,
     # when it would otherwise commit a layout with just one CPU worker on each host.
     try:
         counts = _worker_counts(nodes)
+        _check_selection(nodes)
         if ticket <= len(nodes) and (len(nodes) != num_nodes or nodes[node_rank] != offer):
             raise ValueError("Cluster manifest does not match the local worker offer")
     except ValueError as exc:

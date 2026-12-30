@@ -106,6 +106,58 @@ class DecoderPhysicalTopologyTests(unittest.TestCase):
 
 @unittest.skipUnless(torch is not None, "requires PyTorch benchmark imports")
 class DecoderFixtureWorkloadTests(unittest.TestCase):
+    def test_sparse_probe_uses_the_same_rng_rows_with_or_without_a_fixture(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+
+        args = SimpleNamespace(workload="tiny", seed=7, steps=20, batch=2, data=Mock(), fixture=None)
+        text = "".join(map(chr, range(32, 97))) * 500
+        rows = [0, 1, 2, 7, 12, 19]
+        model = SimpleNamespace(state_dict=lambda: {"weight": torch.rand(2)})
+        with (torch.random.fork_rng(devices=[]), patch.object(cli.train, "checked_data", return_value=text),
+              patch.object(cli.tiny, "TinyDecoder", return_value=model)):
+            full = cli.make_fixture(args)
+            generated = cli._probe_fixture(args, rows)
+        args.fixture = Path("fixture.pt")
+        with patch.object(cli.torch, "load", return_value=full):
+            loaded = cli._probe_fixture(args, rows)
+        for sample in (generated, loaded):
+            self.assertEqual(sample["steps"], len(rows))
+            self.assertTrue(torch.equal(sample["train"], full["train"][rows]))
+            self.assertTrue(torch.equal(sample["valid"], full["valid"]))
+            self.assertTrue(torch.equal(sample["weights"]["weight"], full["weights"]["weight"]))
+
+    def test_probe_sends_each_selected_row_once_and_announces_the_actual_next_step(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+
+        def compute_step(trainer, rank, batch, compute, cap, *, length, following):
+            return compute(0, batch), length, following
+
+        cycle = [16] * 7 + [128] * 7
+        for steps, indices in ((28, [0, 1, 2, 7, 8, 9]), (2, [0, 1, 0, 1, 0, 1])):
+            args = SimpleNamespace(length_cycle=",".join(map(str, cycle)), lengths=(cycle * 2)[:steps],
+                                   microbatches=[8], schedule="dynamic", steps=steps, batch=2,
+                                   announce_next_length=True, fixture=Path("fixture.pt"))
+            context = SimpleNamespace(rank=0, world_size=2, devices=[SimpleNamespace(device="cpu")] * 2,
+                                      device=torch.device("cpu"), _cpu_thread_budget=1, store=Mock(), trainer=Mock())
+            raw = torch.arange(steps, dtype=torch.uint8)[:, None, None].expand(steps, 2, 129)
+            with (self.subTest(steps=steps), patch.object(cli, "fixture", return_value=dict(train=raw, weights={})),
+                  patch.object(cli.tiny, "TinyDecoder"), patch.object(torch.optim, "AdamW"),
+                  patch.object(torch, "set_float32_matmul_precision"),
+                  patch.object(cli, "share_tokens", side_effect=lambda store, rank, key, data, shape: data) as send,
+                  patch.object(cli, "measured_trainer_step", side_effect=compute_step),
+                  patch.object(cli, "loss_on", side_effect=lambda model, batch: batch),
+                  cli.decoder_probe(context, args) as update):
+                self.assertEqual(cli._probe_schedule(args)[1], indices)
+                sent, shape = send.call_args.args[-2:]
+                self.assertEqual(shape, (len(set(indices)), 2, 129))
+                self.assertTrue(torch.equal(sent, raw[sorted(set(indices))]))
+                for index in indices:
+                    batch, length, following = update(index)
+                    self.assertEqual(length, args.lengths[index])
+                    self.assertEqual(following, args.lengths[index + 1] if index + 1 < steps else None)
+                    self.assertTrue(torch.equal(batch, raw[index, :, :length + 1].long()))
+            context.trainer.return_value.close.assert_called_once_with()
+
     def test_full_length_presets_cover_distinct_collective_sizes(self):
         from benchmarks import hybrid_decoder_scaling as cli
         from forest_p import _block_weight_policy, _wide_gradient
@@ -146,6 +198,61 @@ class DecoderFixtureWorkloadTests(unittest.TestCase):
 
 @unittest.skipUnless(torch is not None and torch.distributed.is_available(), "requires CPU PyTorch Store")
 class DecoderBudgetTests(unittest.TestCase):
+    def test_cache_signature_tracks_lengths_actually_used_in_probes(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+
+        def signature(steps, cycle, announce=False):
+            lengths = list(map(int, cycle.split(","))) if cycle else None
+            args = SimpleNamespace(batch=8, steps=steps, microbatches=None, schedule="dynamic", length_cycle=cycle,
+                                   lengths=(lengths * steps)[:steps] if cycle else None, announce_next_length=announce,
+                                   cpu_threads=4, auto_cpu_threads=False, cuda_host_threads=None, calibrate=True,
+                                   selection_cache=None)
+            return cli._selection_policy(args).workload
+
+        self.assertNotEqual(signature(1, "1,128"), signature(128, "1,128"))
+        self.assertEqual(signature(12, "1,128"), signature(128, "1,128"))
+        self.assertEqual(signature(1, None), signature(128, None))
+        cycle = ",".join(["16"] * 7 + ["128"] * 7)
+        # Both sample through index 9. Only the longer job has a next step to announce.
+        self.assertEqual(signature(10, cycle), signature(11, cycle))
+        self.assertNotEqual(signature(10, cycle, True), signature(11, cycle, True))
+        self.assertNotEqual(signature(10, cycle), signature(10, cycle + ",16"))
+
+    def test_auto_policy_preserves_per_device_caps_and_pins_data_host(self):
+        from benchmarks import hybrid_decoder_scaling as cli
+        from forest_p import cluster
+
+        with TemporaryDirectory() as td:
+            flags = ["scaling", "--mode", "cluster", "--device-policy", "auto", "--microbatches", "16,8",
+                     "--calibrate", "--selection-cache", td, "--output", str(Path(td, "result.json"))]
+            with patch("sys.argv", flags), patch.object(cluster, "launch") as launch:
+                cli.main()
+            options = launch.call_args.kwargs
+            policy = options["device_selection"]
+            self.assertEqual(policy.root_node, 0)
+            self.assertTrue(policy.inline_single)
+            self.assertIsNone(policy.max_probe_fraction)
+            self.assertEqual(policy.cache_dir, Path(td))
+            args, = options["args"]
+            selection = dict(roster=[{}, {}], selected_ranks=[1])
+            ctx = SimpleNamespace(rank=0, world_size=1, devices=[SimpleNamespace(device="cpu")],
+                                  membership=SimpleNamespace(selection=selection))
+            cli._cluster_args(ctx, args)
+            self.assertEqual(args.microbatches, [8])
+            manual = [flag for flag in flags if flag != "--calibrate"]
+            with patch("sys.argv", [*manual, "--fixed-ranks", "0", "1", "--probe-cost-seconds", "6",
+                                    "--saving-per-run-seconds", "2"]), patch.object(cluster, "launch") as launch:
+                cli.main()
+                policy = launch.call_args.kwargs["device_selection"]
+                self.assertEqual(policy.fixed_ranks, (0, 1))
+                self.assertEqual((policy.probe_cost_seconds, policy.saving_per_run_seconds), (6., 2.))
+            for extra in (["--expect-devices", "mps,cpu"], ["--cuda-bulk-gradients"], ["--native-operators"],
+                          ["--fixed-ranks", "0"], ["--saving-per-run-seconds", "2"],
+                          ["--probe-cost-seconds", "nan"]):
+                with (patch("sys.argv", [*flags, *extra]), redirect_stderr(StringIO()),
+                      self.assertRaises(SystemExit)):
+                    cli.main()
+
     def test_single_host_cuda_pair_checks_workers_and_selects_role_threads(self):
         from benchmarks import hybrid_decoder_scaling as cli
         from forest_p import cluster

@@ -15,7 +15,12 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
 ]
 
+[project.scripts]
+forest-p = "forest_p.__main__:main"
+forest-p-prepare-imports = "forest_p_prepare:main"
+
 [tool.setuptools]
 package-dir = {"" = "python"}
 packages = ["forest_p"]
+py-modules = ["forest_p_prepare"]
 include-package-data = false

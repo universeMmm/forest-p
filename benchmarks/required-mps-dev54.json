@@ -1,0 +1,671 @@
+{
+  "protocol": "required-first-v1",
+  "device": "mps",
+  "recipe_sha256": "bc5e68cc29551357e0684c7d74a44535e5d9df39918f38ec60a6a279feb786bd",
+  "version": "0.5.0.dev54",
+  "wheel_sha256": "5fc5bc30623641d8dde160da3b03cc6b184954619554ce938969ed98b3c0f9ca",
+  "phases": {
+    "full": {
+      "devices": [
+        "mps",
+        "cpu",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691145760672435,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          2,
+          1,
+          2
+        ],
+        [
+          2,
+          2,
+          1
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 0,
+      "updates": 3,
+      "retired": [],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 4,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 4.427773609982921e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": null,
+      "elapsed": 5.715429291994951,
+      "nodes": [
+        4,
+        7,
+        1
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 11735,
+            "weights_download": 197672
+          },
+          "seconds": {
+            "gradient_upload": 0.0002943340005003847,
+            "weights_download": 0.15076158500596648
+          }
+        },
+        {
+          "values": {
+            "gradient_upload": 8144,
+            "weights_download": 197672
+          },
+          "seconds": {
+            "gradient_upload": 0.0002311669959453866,
+            "weights_download": 0.14415375000680797
+          }
+        }
+      ],
+      "checkpoint_sha256": "5a6eaf2dceb14d96c94cb753aec3088f5013be528ad3b88b53764afefe879bae",
+      "bytes": 110927,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7",
+        "b115277ab897dc14ff69f447331218301b0447810995b6e2e91a6c38665c4d40"
+      ]
+    },
+    "compact": {
+      "devices": [
+        "mps",
+        "cpu",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691145760672435,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          2,
+          1,
+          2
+        ],
+        [
+          2,
+          2,
+          1
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 0,
+      "updates": 3,
+      "retired": [],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 4,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 4.427773609982921e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 4.831052624998847,
+      "nodes": [
+        4,
+        7,
+        1
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 11737,
+            "weights_download": 14887
+          },
+          "seconds": {
+            "gradient_upload": 0.00025099999038502574,
+            "weights_download": 0.09649316700233612
+          }
+        },
+        {
+          "values": {
+            "gradient_upload": 8142,
+            "weights_download": 14887
+          },
+          "seconds": {
+            "gradient_upload": 0.00023316700389841571,
+            "weights_download": 0.11955191599554382
+          }
+        }
+      ],
+      "checkpoint_sha256": "6960cbbfc00a5b058eb5ed029a5b5f0805a2486be9e323a41f5b52dcbc25f718",
+      "bytes": 60476,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7",
+        "b115277ab897dc14ff69f447331218301b0447810995b6e2e91a6c38665c4d40"
+      ]
+    },
+    "absent": {
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691146850585937,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          3,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 0,
+      "updates": 3,
+      "retired": [],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 4,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 3.3378601083100534e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 4.470348358154297e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 4.789095749998523,
+      "nodes": [
+        4,
+        7
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 11737,
+            "weights_download": 14800
+          },
+          "seconds": {
+            "gradient_upload": 0.0002504169970052317,
+            "weights_download": 0.1494613750037388
+          }
+        }
+      ],
+      "checkpoint_sha256": "7eed96447f5c497f3c9969646eed5d85d6827fe3ab06aff102e4d0ca58bdb5b6",
+      "bytes": 47359,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7"
+      ]
+    },
+    "failure": {
+      "helper_exit": true,
+      "elapsed": 4.868166250002105,
+      "prefix": [
+        "02974cb1338bda7f4cd0ca196dc69a55a0627ca69a8d7326c91abc844ee6d6a9",
+        "b50d3f80f4d14fe87100a6873db66510954cbd487e4cbc69b8ab2f36e31d0bce",
+        "96cca4a887f551bbada31002df2a322122092af76c1833c161e67e5f3defe5c8"
+      ]
+    },
+    "same": {
+      "devices": [
+        "mps",
+        "cpu",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691145760672435,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          2,
+          1,
+          2
+        ],
+        [
+          2,
+          2,
+          1
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 3,
+      "updates": 3,
+      "retired": [],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 1,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 4.427773609982921e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 5.925697917002253,
+      "nodes": [
+        4,
+        7,
+        1
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 3833,
+            "weights_download": 3725
+          },
+          "seconds": {
+            "gradient_upload": 8.033300400711596e-05,
+            "weights_download": 0.05953637499624165
+          }
+        },
+        {
+          "values": {
+            "gradient_upload": 238,
+            "weights_download": 3725
+          },
+          "seconds": {
+            "gradient_upload": 6.445799954235554e-05,
+            "weights_download": 0.04513091599801555
+          }
+        }
+      ],
+      "checkpoint_sha256": "861f7320266eeb439af6382149b21d649fddbd206cae2be7eb92d317125e52d2",
+      "bytes": 60668,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7",
+        "b115277ab897dc14ff69f447331218301b0447810995b6e2e91a6c38665c4d40"
+      ]
+    },
+    "shrink": {
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691145760672435,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          2,
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 3,
+      "updates": 3,
+      "retired": [
+        5
+      ],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 1,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 4.427773609982921e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 7.416329833002237,
+      "nodes": [
+        4,
+        7
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 3832,
+            "weights_download": 3703
+          },
+          "seconds": {
+            "gradient_upload": 0.00010137500066775829,
+            "weights_download": 0.041636916997958906
+          }
+        }
+      ],
+      "checkpoint_sha256": "39a3461080e1b3584a0ee3af361d369688f0a83b3d2919296c70028dec516d23",
+      "bytes": 47679,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7"
+      ]
+    },
+    "rollback": {
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691146850585937,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 2,
+      "updates": 3,
+      "retired": [
+        3
+      ],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 2,
+        "skipped": {
+          "integrity": 1
+        }
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 3.3378601083100534e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 4.821624541000347,
+      "nodes": [
+        4,
+        7
+      ],
+      "helpers": [
+        {
+          "values": {
+            "gradient_upload": 7666,
+            "weights_download": 7410
+          },
+          "seconds": {
+            "gradient_upload": 0.00017829200805863366,
+            "weights_download": 0.08639029200276127
+          }
+        }
+      ],
+      "checkpoint_sha256": "bb528cd6b8f141ae11479c33a4ca822fe43980a7de28d489d9e89a958bd7851f",
+      "bytes": 47679,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7"
+      ]
+    },
+    "repeat": {
+      "devices": [
+        "mps",
+        "cpu"
+      ],
+      "counts": [
+        16,
+        0,
+        35,
+        11
+      ],
+      "losses": [
+        3.5137839317321777,
+        null,
+        3.4691146850585937,
+        3.4906333576549184
+      ],
+      "partitions": [
+        [
+          2,
+          2,
+          1
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "valid_tokens": 62,
+      "cursor": 4,
+      "updates": 3,
+      "retired": [
+        3
+      ],
+      "checkpoints": {
+        "interval": 1,
+        "commits": 0,
+        "skipped": {}
+      },
+      "validation": 3.5199453830718994,
+      "check": {
+        "quality_ok": true,
+        "steps": 4,
+        "optimizer_steps": 3,
+        "normalization": "tokens",
+        "max_loss_difference": 3.3378601083100534e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 6.984919309616089e-10,
+        "max_optimizer_difference": 2.9802322387695312e-08,
+        "max_scheduler_difference": null
+      },
+      "frozen": {
+        "fingerprint": "a67739b473ec0152e4c8ef13e7da4e34707ef30447419d04163c1679c61bff81",
+        "omitted_bytes": 45696,
+        "raw_state_bytes": 3600
+      },
+      "elapsed": 4.725073166999209,
+      "nodes": [
+        4,
+        7
+      ],
+      "helpers": [
+        {
+          "values": {},
+          "seconds": {}
+        }
+      ],
+      "checkpoint_sha256": "bb528cd6b8f141ae11479c33a4ca822fe43980a7de28d489d9e89a958bd7851f",
+      "bytes": 47679,
+      "rng": [
+        "8ad4c7a644869dd6ecf02886d46ae12913420270c6953ed50d3c9f24cda52689",
+        "e1700f0ceca428126065067acaf7d0d5419ed90dd9e093f62711b8bb6bcc4ce7"
+      ]
+    }
+  },
+  "passed": true,
+  "sha256": "781841ce4839edf95d0cd20a0b868fd9905f949647b4a7340b307e9fbecadc1a"
+}

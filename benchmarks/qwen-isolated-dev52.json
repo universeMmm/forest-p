@@ -1,0 +1,4969 @@
+{
+  "kind": "qwen-isolated-dev52",
+  "inputs": {
+    "versions": {
+      "forest-p": "0.5.0.dev52",
+      "torch": "2.15.0",
+      "transformers": "4.57.6",
+      "peft": "0.18.1",
+      "safetensors": "0.8.0"
+    },
+    "engine": "0cbd034ed6bc5bb80c8ac4fb1df2af5196e71dcbb5cdaebdc5cc6dd6cfc6c6cc",
+    "files": {
+      "benchmarks/qwen_cluster.py": "de8a26c5191ca45fae681762d05026c9d83c025c36444c3d7aafb80425286fde",
+      "benchmarks/__init__.py": "38aa48131129330156b083be95026f7099f1b491d5f4abc1d88d9311a8d788f0",
+      "benchmarks/_payload_meter.py": "9b2874de79bb3dbbafd843c2027b956d8376a46c618b1cf6d6c1169e76376c22",
+      "benchmarks/qwen_phases.py": "699b1b54c388ce304d289aee62bc7afcdb9a65170768ebaddef76620c264410d",
+      "benchmarks/qwen_weights.py": "f5bf96871e0341af173cad1d74635731e4786ee050707eeada98d8730a1fcb50",
+      "examples/finetune_qwen.py": "26e8433949f358753e9b93beed717fcb0f8c077da03b05bc3f3cb41921b14ea7",
+      "fixture/train.txt": "6aa9a81822693d6c3864c220fcd2150159b6c8be66d40b274394fbbf29fedb8f",
+      "fixture/validation.txt": "105362dd8e7b5b1dfaa05a211207bf1ee7750f2d59ec9d6bc37305497e9e7470"
+    }
+  },
+  "sources": {
+    "benchmarks/qwen_ssh_session.py": "7bf9044c7970137eadb5451b5cbb5482769ab00ed959cd97d14b2d94c9e723a8",
+    "benchmarks/run_qwen_ssh.py": "a684ae0a50030b1c9b4a9cd94b629b09fed8b1cfe5645b0106f5c59fda571b19",
+    "examples/qwen_ssh.py": "d8c749b190b1804ab88f7097705a57a5c20669ea32406747efb64674ac0bf259",
+    "examples/qwen_recover.py": "1214f2bb392fe6185f2a5512b8a0faa5338d9bc44108eef1240f22629cc936df",
+    "benchmarks/qwen_mac_worker.py": "a7cca7d05fd4de238f71fe43886d59e53673d08980b7aba33dcc715d06aa1511",
+    "benchmarks/qwen_delivery.py": "4a818095f8ebe546ddc5bb195fd35ac9ff5f2b5136be69c876d0f0c373b2c5dc",
+    "benchmarks/run_mac_forecast.py": "01f9716b597491aafdbfc2e03c09a67ae4ea0185e589d855de4413e17cc88920",
+    "benchmarks/run_qwen_macs.py": "76e9dbf831a8f90250f747151f80ea2b0b1a12e30a1c52230eaf128561ba7f2d",
+    "benchmarks/run_qwen_reconnect.py": "7728d8e493bcd4eb8d3acd801164b0e7c78b1623b00fb96931a5fb646e711d94",
+    "benchmarks/run_qwen_isolated.py": "d680fa6927e155dc7f554c88e432af16bf15c39d7f11a2a13dbbb03ed51bd460",
+    "examples/qwen_offline.py": "e24801e3fc9b1c3394fc553ef4b80196ab718c86699e5cda5f250e9a9e306de2",
+    "benchmarks/qwen_link_state.py": "5aa28968a449809611548e7f8fafef6d834d10892f282188e47ad6a84ad0f294",
+    "benchmarks/report.py": "c7b15f8b744630c6e60afb976349192fc46388219846875f81a96058c6895755"
+  },
+  "trials": [
+    {
+      "seed": 95901,
+      "order": [
+        "reference",
+        "fault",
+        "isolated",
+        "reconnect"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 21.780863792002492,
+          "confirmed_seconds": 21.792159958997217,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "e41a6e4fb79132146a01c1d8afd268214a1a556a803218ffb07b2e666c601b6b",
+              "sha256": "e41a6e4fb79132146a01c1d8afd268214a1a556a803218ffb07b2e666c601b6b",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "14340a5d38c03478642b238cd16304aa0fa2c2cb42500309860f7c20b7b3b8f8",
+              "sha256": "14340a5d38c03478642b238cd16304aa0fa2c2cb42500309860f7c20b7b3b8f8",
+              "bytes": 6841589,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "070f93105eee49e8b3b3e69011669879ee5421792d2b079c60af104c4078b0d2",
+              "sha256": "070f93105eee49e8b3b3e69011669879ee5421792d2b079c60af104c4078b0d2",
+              "bytes": 6842485,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "56df64d60b6df11c4f439171412878d27a1ae166a05523a157f9c870dc2ed89e",
+              "sha256": "56df64d60b6df11c4f439171412878d27a1ae166a05523a157f9c870dc2ed89e",
+              "bytes": 6846069,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 24.38046966699767,
+          "resumed_from_step": 0,
+          "validation_loss": 4.565983479817708
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "80e9e83c30ce000567688dcdbd6c20004c9778e16f45c7792b95b370f76f17d9",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "636986dd182dfaf93852e28678f7bb948f0283cbadc9542713248b4c519a02a5",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95901,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787036591926507,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652531550480769,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.844874543963738,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.802334394611296,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076093916459517,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.33481366706617,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.250316347394671,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266210059597068,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464097031601915,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.977606108694365,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578479868120851,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1005446975295605,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.467019179771686,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.34680715421351,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.08616249778054,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.57194970359265,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.602406727183949,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.891427704782197,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.247545702704068,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0534108479817705,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.285538295529923,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.369425455729167,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3603276219861264,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.400960649762835,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.331685564159292,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.410852541868714,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.759035867358011,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0908896891276045,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.738786224626068,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.324422089949898,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.088910420735677,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846069,
+            "checkpoint_sha256": "56df64d60b6df11c4f439171412878d27a1ae166a05523a157f9c870dc2ed89e",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 10.524465874994348,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.5659872910036938,
+          "validation_loss": 4.565983479817708,
+          "validation_seconds": 0.443676457995025,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3700012909976067,
+              "trajectory_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.01620124909095466,
+              "gradient_upload_bytes": 69296184,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3328874590806663,
+              "trajectory_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+              "weight_store_seconds": 4.368678500177339,
+              "weights_download_bytes": 69213348
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 21.367134959000396
+        },
+        "split": {
+          "sha256": "14340a5d38c03478642b238cd16304aa0fa2c2cb42500309860f7c20b7b3b8f8",
+          "seed": 95901,
+          "step": 16,
+          "adapter": "2f989f7de963f77b732c2d2444966638786264dc261bbad6db29375f0e981874",
+          "content": {
+            "model": "d79d68bf713d6f64dc37ec15de52ec2e6445fb3ad68b070dc8ebb3d89d97c2c1",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "07c476fe91f5e5756f5c326fec05485e2f9ba8e072dede66c6bceb48647c3b2f",
+            "rng": "21d6021052b9ba1294c361d2f35f2ee54aab39c02261041cf27758f4e021645c"
+          },
+          "history_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "56df64d60b6df11c4f439171412878d27a1ae166a05523a157f9c870dc2ed89e",
+          "seed": 95901,
+          "step": 32,
+          "adapter": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+          "content": {
+            "model": "7a3e9b55cc713dc21944cef52ee1b5eb1e0e52d30ad21078de989db3774c1b0e",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "cf54271619d0739009c4a2a58cbbae48c469bba373d8c601893ed6226e881286",
+            "rng": "21d6021052b9ba1294c361d2f35f2ee54aab39c02261041cf27758f4e021645c"
+          },
+          "history_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 16.660279499999888,
+          "confirmed_seconds": 16.671343834001163,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "sha256": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "bytes": 6841589,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "sha256": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "bytes": 6841589,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "2ca0400002523d8acd709659b642d04463319e05ea4f1273cb2619084434d8aa",
+              "sha256": "2ca0400002523d8acd709659b642d04463319e05ea4f1273cb2619084434d8aa",
+              "bytes": 6842869,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "b7692fc02eb4be0a31043ea16a808e99badcbccc8a3ce4cea1763c675f2c57be",
+              "sha256": "b7692fc02eb4be0a31043ea16a808e99badcbccc8a3ce4cea1763c675f2c57be",
+              "bytes": 6847157,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 21.2650838749978,
+          "resumed_from_step": 16,
+          "validation_loss": 4.565983479817708
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "80e9e83c30ce000567688dcdbd6c20004c9778e16f45c7792b95b370f76f17d9",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "636986dd182dfaf93852e28678f7bb948f0283cbadc9542713248b4c519a02a5",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95901,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787036591926507,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652531550480769,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.844874543963738,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.802334394611296,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076093916459517,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.33481366706617,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.250316347394671,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266210059597068,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464097031601915,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.977606108694365,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578479868120851,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1005446975295605,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.467019179771686,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.34680715421351,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.08616249778054,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.57194970359265,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.602406727183949,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.891427704782197,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.247545702704068,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0534108479817705,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.285538295529923,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.369425455729167,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3603276219861264,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.400960649762835,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.331685564159292,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.410852541868714,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.759035867358011,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0908896891276045,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.738786224626068,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.324422089949898,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.088910420735677,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847157,
+            "checkpoint_sha256": "b7692fc02eb4be0a31043ea16a808e99badcbccc8a3ce4cea1763c675f2c57be",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.692292250001628,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4991886669959058,
+          "validation_loss": 4.565983479817708,
+          "validation_seconds": 0.3867561669976567,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.336473625000508,
+              "trajectory_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.007588166976347566,
+              "gradient_upload_bytes": 34648084,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2822194581385702,
+              "trajectory_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+              "weight_store_seconds": 2.561219123424962,
+              "weights_download_bytes": 34606674
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 16.31312770799559
+        },
+        "split": {
+          "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+          "seed": 95901,
+          "step": 16,
+          "adapter": "2f989f7de963f77b732c2d2444966638786264dc261bbad6db29375f0e981874",
+          "content": {
+            "model": "d79d68bf713d6f64dc37ec15de52ec2e6445fb3ad68b070dc8ebb3d89d97c2c1",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "07c476fe91f5e5756f5c326fec05485e2f9ba8e072dede66c6bceb48647c3b2f",
+            "rng": "21d6021052b9ba1294c361d2f35f2ee54aab39c02261041cf27758f4e021645c"
+          },
+          "history_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "b7692fc02eb4be0a31043ea16a808e99badcbccc8a3ce4cea1763c675f2c57be",
+          "seed": 95901,
+          "step": 32,
+          "adapter": "6ca7120573364d7aeab1480b3cf380b324699b3e89781c45fc6de36c1ee494af",
+          "content": {
+            "model": "7a3e9b55cc713dc21944cef52ee1b5eb1e0e52d30ad21078de989db3774c1b0e",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "cf54271619d0739009c4a2a58cbbae48c469bba373d8c601893ed6226e881286",
+            "rng": "21d6021052b9ba1294c361d2f35f2ee54aab39c02261041cf27758f4e021645c"
+          },
+          "history_sha256": "4c9bdf159bc3f017e70a5fede53fea36fbc341cec8f2c0582b40ecb8ec80e228",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.682855792001646,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.719194707999122,
+          "stop_seconds": 14.722671832998458,
+          "exit_seconds": 20.00545287499699,
+          "confirmed_seconds": 20.016548583000258,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "sha256": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "bytes": 6841589,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "6d5fcb461f27c0a6e63768caa192b76d65c8db8bfecb0cc415e5ab420a5ff5a1",
+          "seconds": 2.27415595799539
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 11.368513832996541,
+          "before": [
+            {
+              "step": 8,
+              "expected": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "sha256": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "bytes": 6841589,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "sha256": "45cde28645d0cb003de4011954a89d1b9bebcd21945cf6f8e5e85d48c949953a",
+              "bytes": 6840821,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+              "bytes": 6841589,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "4aa40d59792d1e5cfcd83f469b581180bd0a68b42cff67638c51beac02f4bf08",
+              "sha256": "4aa40d59792d1e5cfcd83f469b581180bd0a68b42cff67638c51beac02f4bf08",
+              "bytes": 6828985,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "e6100bf60262ed8f74c2a20dc04c39a27081a9c4bd69d41306ac7a769f89adbe",
+              "sha256": "e6100bf60262ed8f74c2a20dc04c39a27081a9c4bd69d41306ac7a769f89adbe",
+              "bytes": 6830521,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 12.723688042002323,
+          "resumed_from_step": 16,
+          "validation_loss": 4.565983154296875
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "9e65538fe2552f7fbf2dd6113e92a0332924d1bdced23a0c1c178c3664651b64",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "636986dd182dfaf93852e28678f7bb948f0283cbadc9542713248b4c519a02a5",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95901,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787036591926507,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652531550480769,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.844874543963738,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.802334394611296,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.076093916459517,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.33481366706617,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.250316347394671,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.266210059597068,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464097031601915,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.977606108694365,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.578479868120851,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1005446975295605,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.467019179771686,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.34680715421351,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.08616249778054,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.57194970359265,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.602407004616477,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.891427704782197,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.247545439621498,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.053411511407382,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.285538583431604,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.3694249713231645,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.360327885068696,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.400959123883928,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.33168448389104,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.410853594198994,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.759036109561012,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.090889892578125,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.73878674629407,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.324421758237093,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.088910299634176,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830521,
+            "checkpoint_sha256": "e6100bf60262ed8f74c2a20dc04c39a27081a9c4bd69d41306ac7a769f89adbe",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.4591466249985388,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.557347583999217,
+          "validation_loss": 4.565983154296875,
+          "validation_seconds": 0.38920274999691173,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "d7e3ae04c608cba923910ecd414e0aa2853139bd10444724c1d44380e31e1a15",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.006007542004226707,
+              "trajectory_sha256": "2ddbe931a1a23016b8b853a78027299eb5965ecffe01ebd7f3eb2ddb7112ffca",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 11.056767125002807
+        },
+        "split": {
+          "sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+          "seed": 95901,
+          "step": 16,
+          "adapter": "2f989f7de963f77b732c2d2444966638786264dc261bbad6db29375f0e981874",
+          "content": {
+            "model": "d79d68bf713d6f64dc37ec15de52ec2e6445fb3ad68b070dc8ebb3d89d97c2c1",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "07c476fe91f5e5756f5c326fec05485e2f9ba8e072dede66c6bceb48647c3b2f",
+            "rng": "21d6021052b9ba1294c361d2f35f2ee54aab39c02261041cf27758f4e021645c"
+          },
+          "history_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "e6100bf60262ed8f74c2a20dc04c39a27081a9c4bd69d41306ac7a769f89adbe",
+          "seed": 95901,
+          "step": 32,
+          "adapter": "d7e3ae04c608cba923910ecd414e0aa2853139bd10444724c1d44380e31e1a15",
+          "content": {
+            "model": "95e8deac92ed9c84e1d1f242787311d3780b47d9ee073929d00e892c288453cc",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "b2b41b42f021756e8ff219dafb17646f9b28623f1277a244ab8a412c7f0897fe",
+            "rng": "fe7e8c933725905d7e0a9b90555dc6666fb03fd9e4ef66c5b0cbe31190f75037"
+          },
+          "history_sha256": "2ddbe931a1a23016b8b853a78027299eb5965ecffe01ebd7f3eb2ddb7112ffca",
+          "prefix_sha256": "97cc928471dedc35dfde65a180f0adec5ac0e105efecba5f93dc28fc3a9e6875",
+          "valid_tokens": 2978
+        },
+        "branch": {
+          "kind": "qwen-isolated-v1",
+          "seed": 95901,
+          "peer_exit": "unknown",
+          "original_status": "pending",
+          "source_unchanged": true,
+          "independent_files": true,
+          "local_group_gone": true,
+          "inventory_sha256": "6d5fcb461f27c0a6e63768caa192b76d65c8db8bfecb0cc415e5ab420a5ff5a1",
+          "source_step": 16,
+          "source_sha256": "1e8e61a8b7f95a8496ceb194085d7ff92714745a4424b873ab4bc3b0d8c8ca71",
+          "prepare_seconds": 1.2992523749999236
+        }
+      },
+      "isolation": {
+        "offline_seconds": 13.098324791993946,
+        "before_reconnect": true,
+        "source_unchanged": true,
+        "pending_after": true,
+        "denied_without_consent": true,
+        "no_ssh": true
+      }
+    },
+    {
+      "seed": 95902,
+      "order": [
+        "fault",
+        "isolated",
+        "reconnect",
+        "reference"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 21.032971542001178,
+          "confirmed_seconds": 21.0429221670056,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "21926aaf99a21955fb0e38dcd93e7ba7b5091bb24d7de3d2b3da90b6f7bdd058",
+              "sha256": "21926aaf99a21955fb0e38dcd93e7ba7b5091bb24d7de3d2b3da90b6f7bdd058",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "c8105ddf366acfd468cf589314de6409c95e5929ca956a313f4adfc1e9e01482",
+              "sha256": "c8105ddf366acfd468cf589314de6409c95e5929ca956a313f4adfc1e9e01482",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "6be44439c94eb18b51829b21683777e17b28c3c44e29cf32a368eb1bc611fa4e",
+              "sha256": "6be44439c94eb18b51829b21683777e17b28c3c44e29cf32a368eb1bc611fa4e",
+              "bytes": 6842613,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "b1dd98eaf0c9bcdb3ca574baa3d961e5c1b3a735106e387669d64d91c26846fc",
+              "sha256": "b1dd98eaf0c9bcdb3ca574baa3d961e5c1b3a735106e387669d64d91c26846fc",
+              "bytes": 6846133,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 23.560599166994507,
+          "resumed_from_step": 0,
+          "validation_loss": 4.568350341796875
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "623d8925df2c510a9e0cf456d57a340f8f35f1fd0ec436866d10aec58a022d93",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "f86b7a975af706361985c8088f3270caebab525714a5cfbf89ec7cd97696161d",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95902,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787947258063122,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652999643179086,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84512674583579,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.803037299484503,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0777884743430395,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.334262038722183,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.248592376708984,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268289226375214,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466436437658362,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983020666873816,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.580462700497788,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1055924699113175,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464961347908809,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.345595941310975,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.087770357998934,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.5745731407487895,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.60391845703125,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.897025599624172,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.245657559098868,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.053095278532608,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.28147341170401,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.375019618443081,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3556800053037446,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.402035304478237,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.330499699685426,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.412520309974408,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.765549917069692,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.083812866210938,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.731978978866186,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.315678140391475,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.087979755704365,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846133,
+            "checkpoint_sha256": "b1dd98eaf0c9bcdb3ca574baa3d961e5c1b3a735106e387669d64d91c26846fc",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 10.814885749998211,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.45517054200172424,
+          "validation_loss": 4.568350341796875,
+          "validation_seconds": 0.38332795800670283,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3515095000038855,
+              "trajectory_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.015761501621454954,
+              "gradient_upload_bytes": 69296194,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3168491248507053,
+              "trajectory_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+              "weight_store_seconds": 4.58418754208833,
+              "weights_download_bytes": 69213350
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 20.70125004199508
+        },
+        "split": {
+          "sha256": "c8105ddf366acfd468cf589314de6409c95e5929ca956a313f4adfc1e9e01482",
+          "seed": 95902,
+          "step": 16,
+          "adapter": "216500aab8fcf79a7a84ea1907307a24e3c7c59a06b356e37371aee7c0f5bef6",
+          "content": {
+            "model": "8643886ce09cd45493aa51aa589c0c95ef5c6371e5d0e90184364df33b891558",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "3a24ec848c6a8e75da1ed061293d5da9759ae86e0b9f9d6e96a03bc6a5fc58f7",
+            "rng": "67c5e2a9414817eccc24a6fa9ead5eff1cd2b7875740869ba95d7363a2c13960"
+          },
+          "history_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "b1dd98eaf0c9bcdb3ca574baa3d961e5c1b3a735106e387669d64d91c26846fc",
+          "seed": 95902,
+          "step": 32,
+          "adapter": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+          "content": {
+            "model": "d97fd321794edc7afcafdd47f9fe453bef890ce57d35bd1a8ed48e7a63c7a55a",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "d00dd6afb67fcb72c349827bb466397103e49f9722cb614d9996519c9103cb57",
+            "rng": "67c5e2a9414817eccc24a6fa9ead5eff1cd2b7875740869ba95d7363a2c13960"
+          },
+          "history_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 16.52774029199645,
+          "confirmed_seconds": 16.538342208994436,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "sha256": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "sha256": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "02c0a9463b9c1590f1098b3d7d8a3cd300f5a74a93d8543909f8564baf9943a3",
+              "sha256": "02c0a9463b9c1590f1098b3d7d8a3cd300f5a74a93d8543909f8564baf9943a3",
+              "bytes": 6842933,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "36229973ab8c721026be1c09522d29ad2a48b01b3a3c0f9655ca3e6d85dd6318",
+              "sha256": "36229973ab8c721026be1c09522d29ad2a48b01b3a3c0f9655ca3e6d85dd6318",
+              "bytes": 6847221,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 21.17761341699952,
+          "resumed_from_step": 16,
+          "validation_loss": 4.568350341796875
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "623d8925df2c510a9e0cf456d57a340f8f35f1fd0ec436866d10aec58a022d93",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "f86b7a975af706361985c8088f3270caebab525714a5cfbf89ec7cd97696161d",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95902,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787947258063122,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652999643179086,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84512674583579,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.803037299484503,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0777884743430395,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.334262038722183,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.248592376708984,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268289226375214,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466436437658362,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983020666873816,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.580462700497788,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1055924699113175,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464961347908809,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.345595941310975,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.087770357998934,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.5745731407487895,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.60391845703125,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.897025599624172,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.245657559098868,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.053095278532608,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.28147341170401,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.375019618443081,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3556800053037446,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.402035304478237,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.330499699685426,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.412520309974408,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.765549917069692,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.083812866210938,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.731978978866186,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.315678140391475,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.087979755704365,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847221,
+            "checkpoint_sha256": "36229973ab8c721026be1c09522d29ad2a48b01b3a3c0f9655ca3e6d85dd6318",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.470689209003467,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4815113750009914,
+          "validation_loss": 4.568350341796875,
+          "validation_seconds": 0.46888799999578623,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3600975420049508,
+              "trajectory_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.007891125278547406,
+              "gradient_upload_bytes": 34648095,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3094002499710768,
+              "trajectory_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+              "weight_store_seconds": 2.3822332490235567,
+              "weights_download_bytes": 34606672
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 16.231133249995764
+        },
+        "split": {
+          "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+          "seed": 95902,
+          "step": 16,
+          "adapter": "216500aab8fcf79a7a84ea1907307a24e3c7c59a06b356e37371aee7c0f5bef6",
+          "content": {
+            "model": "8643886ce09cd45493aa51aa589c0c95ef5c6371e5d0e90184364df33b891558",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "3a24ec848c6a8e75da1ed061293d5da9759ae86e0b9f9d6e96a03bc6a5fc58f7",
+            "rng": "67c5e2a9414817eccc24a6fa9ead5eff1cd2b7875740869ba95d7363a2c13960"
+          },
+          "history_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "36229973ab8c721026be1c09522d29ad2a48b01b3a3c0f9655ca3e6d85dd6318",
+          "seed": 95902,
+          "step": 32,
+          "adapter": "2c84e610dddf4fb084304aa0fbe3afebf207473c7cd601d70140900fa1983bed",
+          "content": {
+            "model": "d97fd321794edc7afcafdd47f9fe453bef890ce57d35bd1a8ed48e7a63c7a55a",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "d00dd6afb67fcb72c349827bb466397103e49f9722cb614d9996519c9103cb57",
+            "rng": "67c5e2a9414817eccc24a6fa9ead5eff1cd2b7875740869ba95d7363a2c13960"
+          },
+          "history_sha256": "508c4c2273c70c515afa0ca75bcc1311d117b6a5c0e7006a96e0ac5de1dc6088",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.075779750004585,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.114655458004563,
+          "stop_seconds": 14.141563666002185,
+          "exit_seconds": 19.23764320799819,
+          "confirmed_seconds": 19.246612583003298,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "sha256": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "8e5231949ea1bb65b096ab9f4784c5d852f57c81f1636e04e09b095d6f6f910c",
+          "seconds": 2.366211291999207
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 11.074591208001948,
+          "before": [
+            {
+              "step": 8,
+              "expected": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "sha256": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "sha256": "c952e654f418ede2f1979065bd5fe47a90332a325b4267f414c93ebe129ed1f6",
+              "bytes": 6840885,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "913b459a60ef63c495dc22c2b4d1ee3fdb5b53dda6677b5af87c9dd021942eec",
+              "sha256": "913b459a60ef63c495dc22c2b4d1ee3fdb5b53dda6677b5af87c9dd021942eec",
+              "bytes": 6828985,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "2ea59f9eb2d8a9e0069eebfd9dc5ac422327d8bb585db8aaef6b627293b250fb",
+              "sha256": "2ea59f9eb2d8a9e0069eebfd9dc5ac422327d8bb585db8aaef6b627293b250fb",
+              "bytes": 6830521,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 12.404169082998123,
+          "resumed_from_step": 16,
+          "validation_loss": 4.56835009765625
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "e014e59e90ce356e21070b6435fdb9edcebc99589b19fa8e69b0db6945b509b7",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "f86b7a975af706361985c8088f3270caebab525714a5cfbf89ec7cd97696161d",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95902,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787947258063122,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652999643179086,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.84512674583579,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.803037299484503,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.0777884743430395,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.334262038722183,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.248592376708984,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268289226375214,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.466436437658362,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.983020666873816,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.580462700497788,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.1055924699113175,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.464961347908809,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.345595941310975,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.087770357998934,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.574572925836268,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.60391845703125,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.8970253684303975,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.245657559098868,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.053094393965127,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.28147341170401,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.3750198606460815,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.355681320716595,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.402035522460937,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.330499429618363,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.412520485362787,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.765550401475695,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.083811442057292,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.731978457198184,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.315678140391475,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.087979755704365,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830521,
+            "checkpoint_sha256": "2ea59f9eb2d8a9e0069eebfd9dc5ac422327d8bb585db8aaef6b627293b250fb",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.518173750002461,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.5056424169961247,
+          "validation_loss": 4.56835009765625,
+          "validation_seconds": 0.36359483399428427,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "deabc3f0b33d56a2c0823996c6bdfb5c61b14d826e4bf57e8e80b89241bcea6e",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.005242250001174398,
+              "trajectory_sha256": "9f4d0f4031b9643e5db504c5962dffab777226d30adb12796fd397de1b8622fe",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 10.820114415997523
+        },
+        "split": {
+          "sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+          "seed": 95902,
+          "step": 16,
+          "adapter": "216500aab8fcf79a7a84ea1907307a24e3c7c59a06b356e37371aee7c0f5bef6",
+          "content": {
+            "model": "8643886ce09cd45493aa51aa589c0c95ef5c6371e5d0e90184364df33b891558",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "3a24ec848c6a8e75da1ed061293d5da9759ae86e0b9f9d6e96a03bc6a5fc58f7",
+            "rng": "67c5e2a9414817eccc24a6fa9ead5eff1cd2b7875740869ba95d7363a2c13960"
+          },
+          "history_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "2ea59f9eb2d8a9e0069eebfd9dc5ac422327d8bb585db8aaef6b627293b250fb",
+          "seed": 95902,
+          "step": 32,
+          "adapter": "deabc3f0b33d56a2c0823996c6bdfb5c61b14d826e4bf57e8e80b89241bcea6e",
+          "content": {
+            "model": "fd554bb988b61a1805dac1424205a268ac644474f3f7387d985c3928b5fd1451",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "c7cf3d147089b630678e309c35eed524cd8e495eb9ef88d0bfb0b346d1fbbccd",
+            "rng": "5e55d2ba229ffd1295c188d9f67e67208fbb5361eedfb46a07c8e7186c314d77"
+          },
+          "history_sha256": "9f4d0f4031b9643e5db504c5962dffab777226d30adb12796fd397de1b8622fe",
+          "prefix_sha256": "d0ad0b5ecaa4b6565e5f94221a9df2d082b8915075124bcfa7c9a6c28d5528ce",
+          "valid_tokens": 2978
+        },
+        "branch": {
+          "kind": "qwen-isolated-v1",
+          "seed": 95902,
+          "peer_exit": "unknown",
+          "original_status": "pending",
+          "source_unchanged": true,
+          "independent_files": true,
+          "local_group_gone": true,
+          "inventory_sha256": "8e5231949ea1bb65b096ab9f4784c5d852f57c81f1636e04e09b095d6f6f910c",
+          "source_step": 16,
+          "source_sha256": "abbb429b6b266782266327db51bb74bb426245b9c738dcb43a2f6725951bc316",
+          "prepare_seconds": 1.2763874160009436
+        }
+      },
+      "isolation": {
+        "offline_seconds": 12.686396291996061,
+        "before_reconnect": true,
+        "source_unchanged": true,
+        "pending_after": true,
+        "denied_without_consent": true,
+        "no_ssh": true
+      }
+    },
+    {
+      "seed": 95903,
+      "order": [
+        "reference",
+        "fault",
+        "isolated",
+        "reconnect"
+      ],
+      "reference": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 24.24427195800672,
+          "confirmed_seconds": 24.25703966600122,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "1003566f70e65215c881a2b822b406f31a9c78d18975c6f025dd260e0a231cb5",
+              "sha256": "1003566f70e65215c881a2b822b406f31a9c78d18975c6f025dd260e0a231cb5",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "70924d90a9b03a0d2af9e85323ece469f5ee9d029619565ea364c65fb056ab85",
+              "sha256": "70924d90a9b03a0d2af9e85323ece469f5ee9d029619565ea364c65fb056ab85",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "314420f5279d62881a0bf977b43298e032d5ba4548aab2e64990a1c1799aeaa9",
+              "sha256": "314420f5279d62881a0bf977b43298e032d5ba4548aab2e64990a1c1799aeaa9",
+              "bytes": 6842613,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "648f7dfd754471060f5021848c5f095b6faf4e4de7e1e5ea9c17ab03d954c61b",
+              "sha256": "648f7dfd754471060f5021848c5f095b6faf4e4de7e1e5ea9c17ab03d954c61b",
+              "bytes": 6846133,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 26.731561833999876,
+          "resumed_from_step": 0,
+          "validation_loss": 4.582112711588541
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "878ce0058a7da982d6b527dfcf846863ffd5535bbd8e25cd8310a5643ee75bad",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "df27ff87cccd295ba17e1657e6ac4d42a29763f3a624cbb1b87017bcb816e766",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95903,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787389164477323,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652940251277044,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846816872650722,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804943147252818,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.079135964133522,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337605794270833,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253111703055246,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268333748595356,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469572599943693,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.986772479433002,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.577458474488385,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.108940536911423,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.471366619241649,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3490965308212655,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.093904529918324,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.582956663319762,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.609944291548295,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.895229917584044,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.247932960247171,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.060084467348845,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2843927347435145,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.377596658373636,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3710829636146284,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.396672058105469,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3346779072179205,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.410778878749102,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.768221658373636,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.096020100911458,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.742709689670139,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.340725608493971,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.0888958885556175,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6846133,
+            "checkpoint_sha256": "648f7dfd754471060f5021848c5f095b6faf4e4de7e1e5ea9c17ab03d954c61b",
+            "executed_steps": 32,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 0,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 13.641976332997729,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.6812088339938782,
+          "validation_loss": 4.582112711588541,
+          "validation_seconds": 0.5139831249980489,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3007490000018151,
+              "trajectory_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.014838624745607376,
+              "gradient_upload_bytes": 69296189,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 0,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.2690453331451863,
+              "trajectory_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+              "weight_store_seconds": 6.461337873712182,
+              "weights_download_bytes": 69213344
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 23.810489333998703
+        },
+        "split": {
+          "sha256": "70924d90a9b03a0d2af9e85323ece469f5ee9d029619565ea364c65fb056ab85",
+          "seed": 95903,
+          "step": 16,
+          "adapter": "57decf1a5f750e1512f299ec096b379ca2795aacf1fbfb5843409aa724516adf",
+          "content": {
+            "model": "360a86c8f04a0309db3c119ce48c2f18c51080b0669b96921a4533b358e95407",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "71aa4506270fdebba83d95244957d8169a0c1f52495cd536a35230f520ec1929",
+            "rng": "5acc217f6de7e39458fed3ce3515bc533bf480364f11ec83658347ceecf297b9"
+          },
+          "history_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "648f7dfd754471060f5021848c5f095b6faf4e4de7e1e5ea9c17ab03d954c61b",
+          "seed": 95903,
+          "step": 32,
+          "adapter": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+          "content": {
+            "model": "b240c21c94c907402fddcd7c18f9ae30a7f1c956f4a5c4b1f7e0a1a68de8882b",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "a1d1028ba48e20dfe3c2853a4c4cfd4c3349b34d8bcf02621443d2bb225f2180",
+            "rng": "5acc217f6de7e39458fed3ce3515bc533bf480364f11ec83658347ceecf297b9"
+          },
+          "history_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 2978
+        }
+      },
+      "same": {
+        "command": {
+          "exit_codes": [
+            0,
+            0
+          ],
+          "cut": null,
+          "master_lost": false,
+          "detected_seconds": null,
+          "stop_seconds": null,
+          "exit_seconds": 15.77880483300396,
+          "confirmed_seconds": 15.790051583004242,
+          "peer_observed": false,
+          "groups_gone": false,
+          "before": [
+            {
+              "step": 8,
+              "expected": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "sha256": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "sha256": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "15224875a892135f783a9d55bdf59acd5737ddd23e0df0c9cbaf6e9a6298f891",
+              "sha256": "15224875a892135f783a9d55bdf59acd5737ddd23e0df0c9cbaf6e9a6298f891",
+              "bytes": 6842933,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "e1d7b055cd302721375f3da1a9096f76232b6d5bf55eb2091cf3f819166947e7",
+              "sha256": "e1d7b055cd302721375f3da1a9096f76232b6d5bf55eb2091cf3f819166947e7",
+              "bytes": 6847221,
+              "intact": true
+            }
+          ],
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "pair",
+          "automatic": false,
+          "seconds": 20.394215583000914,
+          "resumed_from_step": 16,
+          "validation_loss": 4.582112711588541
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "878ce0058a7da982d6b527dfcf846863ffd5535bbd8e25cd8310a5643ee75bad",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps",
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "df27ff87cccd295ba17e1657e6ac4d42a29763f3a624cbb1b87017bcb816e766",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "physical",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95903,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787389164477323,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652940251277044,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846816872650722,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804943147252818,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.079135964133522,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337605794270833,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253111703055246,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268333748595356,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469572599943693,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.986772479433002,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.577458474488385,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.108940536911423,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.471366619241649,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3490965308212655,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.093904529918324,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.582956663319762,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.609944291548295,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.895229917584044,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.247932960247171,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.060084467348845,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.2843927347435145,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.377596658373636,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3710829636146284,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.396672058105469,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3346779072179205,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.410778878749102,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.768221658373636,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.096020100911458,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.742709689670139,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.340725608493971,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.0888958885556175,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": true,
+          "recovery": {
+            "checkpoint_bytes": 6847221,
+            "checkpoint_sha256": "e1d7b055cd302721375f3da1a9096f76232b6d5bf55eb2091cf3f819166947e7",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": []
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 5.237645208995673,
+          "transport": "TCPStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4841137080002227,
+          "validation_loss": 4.582112711588541,
+          "validation_seconds": 0.36241091699776007,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3629804160009371,
+              "trajectory_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            },
+            {
+              "adapter_sha256": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": 0.007848958019167185,
+              "gradient_upload_bytes": 34648095,
+              "host_sha256": "a3d14d259f8d9c3872d7b481fec10616ece9a76fa35c0792f3ceeca3450a7949",
+              "microbatch_size": 1,
+              "node_rank": 1,
+              "rank": 1,
+              "resumed_from_step": 16,
+              "samples": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "starts": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 1.3115050829946995,
+              "trajectory_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+              "weight_store_seconds": 2.1982802061829716,
+              "weights_download_bytes": 34606676
+            }
+          ],
+          "ssh_tunnel": true,
+          "wall_seconds": 15.464730583000346
+        },
+        "split": {
+          "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+          "seed": 95903,
+          "step": 16,
+          "adapter": "57decf1a5f750e1512f299ec096b379ca2795aacf1fbfb5843409aa724516adf",
+          "content": {
+            "model": "360a86c8f04a0309db3c119ce48c2f18c51080b0669b96921a4533b358e95407",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "71aa4506270fdebba83d95244957d8169a0c1f52495cd536a35230f520ec1929",
+            "rng": "5acc217f6de7e39458fed3ce3515bc533bf480364f11ec83658347ceecf297b9"
+          },
+          "history_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "e1d7b055cd302721375f3da1a9096f76232b6d5bf55eb2091cf3f819166947e7",
+          "seed": 95903,
+          "step": 32,
+          "adapter": "0e82cc4efa1fa037752324fb9c75c3a0a795e8779f303f46586e92c57554225e",
+          "content": {
+            "model": "b240c21c94c907402fddcd7c18f9ae30a7f1c956f4a5c4b1f7e0a1a68de8882b",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "a1d1028ba48e20dfe3c2853a4c4cfd4c3349b34d8bcf02621443d2bb225f2180",
+            "rng": "5acc217f6de7e39458fed3ce3515bc533bf480364f11ec83658347ceecf297b9"
+          },
+          "history_sha256": "94beb56a203e994b0ce81fcd6f2b5301a2d0d877bd4e28ad95c05510a83e2edd",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 2978
+        },
+        "lost": {
+          "exit_codes": [
+            -15,
+            255
+          ],
+          "cut": {
+            "committed": 16,
+            "seconds": 13.096641250005632,
+            "master_exit": 0,
+            "observer_exit": 0
+          },
+          "master_lost": true,
+          "detected_seconds": 13.130810708003992,
+          "stop_seconds": 14.14012466600252,
+          "exit_seconds": 19.32250583300629,
+          "confirmed_seconds": 19.332079875006457,
+          "peer_observed": true,
+          "groups_gone": false,
+          "before": [],
+          "after": [
+            {
+              "step": 8,
+              "expected": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "sha256": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "report_published": false,
+          "adapter_published": false
+        },
+        "refusal": {
+          "pair": 3,
+          "single": 3,
+          "missing": 3,
+          "unchanged": true
+        },
+        "rechecked": {
+          "hosts_match": true,
+          "groups_gone": true,
+          "inventory_sha256": "395b705735d19b7c9e93522ba1782199f63e539eba0ee5bf454d050adc781069",
+          "seconds": 2.286785541997233
+        }
+      },
+      "shrink": {
+        "command": {
+          "pair": false,
+          "resume": true,
+          "shrink": true,
+          "export": true,
+          "exit_codes": [
+            0
+          ],
+          "seconds": 11.013884207997762,
+          "before": [
+            {
+              "step": 8,
+              "expected": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "sha256": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "bytes": 6841653,
+              "intact": true
+            }
+          ],
+          "after": [
+            {
+              "step": 8,
+              "expected": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "sha256": "88574bba3810023b1062b702e1b76a0827e886765f162cb9fe26b8f8848b0293",
+              "bytes": 6840949,
+              "intact": true
+            },
+            {
+              "step": 16,
+              "expected": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+              "bytes": 6841653,
+              "intact": true
+            },
+            {
+              "step": 24,
+              "expected": "647bfe9f8ac726a7bb3a95c4193ed045cd83a94e3e2458f105d3f66f372a218a",
+              "sha256": "647bfe9f8ac726a7bb3a95c4193ed045cd83a94e3e2458f105d3f66f372a218a",
+              "bytes": 6829049,
+              "intact": true
+            },
+            {
+              "step": 32,
+              "expected": "68ceaef032ce5e975edae9d6b208262cd6dfaed716abfd89be208cda59f93af9",
+              "sha256": "68ceaef032ce5e975edae9d6b208262cd6dfaed716abfd89be208cda59f93af9",
+              "bytes": 6830585,
+              "intact": true
+            }
+          ],
+          "cut": null,
+          "report_published": true,
+          "adapter_published": true
+        },
+        "completed": {
+          "phase": "single",
+          "automatic": false,
+          "seconds": 12.371720041999652,
+          "resumed_from_step": 16,
+          "validation_loss": 4.582112060546875
+        },
+        "report": {
+          "adapter_export": {
+            "bytes": 2175168,
+            "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+            "parameter_count": 540672,
+            "sha256": "9eb168febfed58855ac657e7df6493a7d1ed9945acacded6d814537bf6a8614f",
+            "tensor_count": 96
+          },
+          "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+          "contract": {
+            "alpha": 16,
+            "batch_size": 2,
+            "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+            "devices": [
+              "mps"
+            ],
+            "dtype": "float32",
+            "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+            "initial_adapter_sha256": "df27ff87cccd295ba17e1657e6ac4d42a29763f3a624cbb1b87017bcb816e766",
+            "lora_rank": 8,
+            "lr": 0.0001,
+            "max_length": 64,
+            "mode": "single",
+            "model": "qwen2",
+            "peft": "0.18.1",
+            "seed": 95903,
+            "steps": 32,
+            "targets": [
+              "q_proj",
+              "v_proj"
+            ],
+            "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+            "trainable_parameters": 540672,
+            "transformers": "4.57.6",
+            "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+          },
+          "history": [
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.490233978667817,
+              "valid_tokens": 77
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.787389164477323,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.652940251277044,
+              "valid_tokens": 65
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.846816872650722,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.804943147252818,
+              "valid_tokens": 61
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.079135964133522,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.337605794270833,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.253111703055246,
+              "valid_tokens": 112
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.268333748595356,
+              "valid_tokens": 73
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.469572599943693,
+              "valid_tokens": 111
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 4.986772479433002,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.577458474488385,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.108940536911423,
+              "valid_tokens": 74
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.471366619241649,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.3490965308212655,
+              "valid_tokens": 82
+            },
+            {
+              "allocations": [
+                1,
+                1
+              ],
+              "loss": 5.093904529918324,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.582956663319762,
+              "valid_tokens": 71
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.609944846413352,
+              "valid_tokens": 110
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.895228530421401,
+              "valid_tokens": 66
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.247933223329741,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.060083803923233,
+              "valid_tokens": 69
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.2843938863502355,
+              "valid_tokens": 106
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.377597384982639,
+              "valid_tokens": 63
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.371083226697198,
+              "valid_tokens": 116
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.39667227608817,
+              "valid_tokens": 70
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.334678987486172,
+              "valid_tokens": 113
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.410780281856142,
+              "valid_tokens": 87
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.768221900576637,
+              "valid_tokens": 126
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.0960205078125,
+              "valid_tokens": 75
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.742709689670139,
+              "valid_tokens": 117
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 5.34072610606318,
+              "valid_tokens": 92
+            },
+            {
+              "allocations": [
+                2
+              ],
+              "loss": 4.088896251860119,
+              "valid_tokens": 126
+            }
+          ],
+          "optimizer_steps": 32,
+          "physical_hosts_checked": false,
+          "recovery": {
+            "checkpoint_bytes": 6830585,
+            "checkpoint_sha256": "68ceaef032ce5e975edae9d6b208262cd6dfaed716abfd89be208cda59f93af9",
+            "executed_steps": 16,
+            "interval": 8,
+            "omit_frozen": true,
+            "resumed_from_step": 16,
+            "retired_samples_by_rank": [
+              16
+            ]
+          },
+          "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication. Includes any checkpoint and export operations from this launch. Training covers only newly executed steps and their commits.",
+          "training_seconds": 3.8411781250033528,
+          "transport": "FileStore",
+          "valid_tokens": 2978,
+          "validation_before": 4.8185228271484375,
+          "validation_before_seconds": 0.4604417500013369,
+          "validation_loss": 4.582112060546875,
+          "validation_seconds": 0.36752050000359304,
+          "validation_tokens": 375,
+          "workers": [
+            {
+              "adapter_sha256": "10331f83f44c88484bfb71216fe05f65526d6fa1593de9db03ccce11b673df25",
+              "cpu_threads": 4,
+              "device": "mps",
+              "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+              "gradient_store_seconds": null,
+              "gradient_upload_bytes": null,
+              "host_sha256": "c6fca0983b3cd269192acf41202e2d9485888434cfc86b53323c983d0f60465b",
+              "microbatch_size": 1,
+              "node_rank": 0,
+              "rank": 0,
+              "resumed_from_step": 16,
+              "samples": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "starts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "torch": "2.15.0",
+              "trainer_init_seconds": 0.005524375003005844,
+              "trajectory_sha256": "4dd7fdaf87db37e7957c11f80eb5c16e23d53d4d41148713849086ab648b44c0",
+              "weight_store_seconds": null,
+              "weights_download_bytes": null
+            }
+          ],
+          "wall_seconds": 10.770697708001535
+        },
+        "split": {
+          "sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+          "seed": 95903,
+          "step": 16,
+          "adapter": "57decf1a5f750e1512f299ec096b379ca2795aacf1fbfb5843409aa724516adf",
+          "content": {
+            "model": "360a86c8f04a0309db3c119ce48c2f18c51080b0669b96921a4533b358e95407",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "71aa4506270fdebba83d95244957d8169a0c1f52495cd536a35230f520ec1929",
+            "rng": "5acc217f6de7e39458fed3ce3515bc533bf480364f11ec83658347ceecf297b9"
+          },
+          "history_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 1455
+        },
+        "final": {
+          "sha256": "68ceaef032ce5e975edae9d6b208262cd6dfaed716abfd89be208cda59f93af9",
+          "seed": 95903,
+          "step": 32,
+          "adapter": "10331f83f44c88484bfb71216fe05f65526d6fa1593de9db03ccce11b673df25",
+          "content": {
+            "model": "c5b843003a7df7253d9bbf50098893877b3fb0680c5eef4accbe9303f542aaec",
+            "nonpersistent": "645345ea04df7bdd2c15b2dee0a950398292ad4bf597069736e33aa9f19d46e3",
+            "optimizer": "03f5b90c7a36d8c387937b37c9d8b2c1d06e119a70fbb61d6417e19b060a7078",
+            "rng": "4bbc8ec97e90c03d0d4775ee13672ba07956a5ad9ce985a112d4abdd7427f8a3"
+          },
+          "history_sha256": "4dd7fdaf87db37e7957c11f80eb5c16e23d53d4d41148713849086ab648b44c0",
+          "prefix_sha256": "8982fa6d5e7e4a5f7ce2517e0f6909ff2fd6ec32a47686c11d07bdd2e44f389e",
+          "valid_tokens": 2978
+        },
+        "branch": {
+          "kind": "qwen-isolated-v1",
+          "seed": 95903,
+          "peer_exit": "unknown",
+          "original_status": "pending",
+          "source_unchanged": true,
+          "independent_files": true,
+          "local_group_gone": true,
+          "inventory_sha256": "395b705735d19b7c9e93522ba1782199f63e539eba0ee5bf454d050adc781069",
+          "source_step": 16,
+          "source_sha256": "9bcdf12a697ed8952c6d3c01db0a773770da5f63aec1fede03bef6e5cc06b135",
+          "prepare_seconds": 1.3009800420040847
+        }
+      },
+      "isolation": {
+        "offline_seconds": 12.748081290999835,
+        "before_reconnect": true,
+        "source_unchanged": true,
+        "pending_after": true,
+        "denied_without_consent": true,
+        "no_ssh": true
+      }
+    }
+  ]
+}

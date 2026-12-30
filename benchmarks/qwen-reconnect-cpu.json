@@ -1,0 +1,114 @@
+{
+  "kind": "qwen-reconnect-reload-v1",
+  "device": "cpu",
+  "count": 9,
+  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+  "versions": {
+    "torch": "2.15.0",
+    "peft": "0.18.1",
+    "transformers": "4.57.6"
+  },
+  "deliveries": [
+    {
+      "phase": "reference",
+      "seed": 95802,
+      "sha256": "db897f7bf5080c33b911db1adc6eba6ee88b32c42fec4b618bcb8b484b861dda",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+      "validation_loss": 4.564934895833333,
+      "reported_loss": 4.565065104166667,
+      "gap": 0.0001302083333341031,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "same",
+      "seed": 95802,
+      "sha256": "db897f7bf5080c33b911db1adc6eba6ee88b32c42fec4b618bcb8b484b861dda",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "086f72a0294e3ecefe9150fccbfc87cdb53989f667f16ddf6aaa6e75243ff11b",
+      "validation_loss": 4.564934895833333,
+      "reported_loss": 4.565065104166667,
+      "gap": 0.0001302083333341031,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "shrink",
+      "seed": 95802,
+      "sha256": "cece3c76fdfd5c83596ca966d03e135fe59cb7f9bfe9b421734d8290bbaa14b0",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "169fef45fe182bc2e31f583ebb40bb6229a058e989bd61e0c6542c5d6b4959b2",
+      "validation_loss": 4.564935384114583,
+      "reported_loss": 4.565064453125,
+      "gap": 0.0001290690104172043,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "reference",
+      "seed": 95803,
+      "sha256": "940e73ed015042e41a4a5821252335b75eb7ef4247bb32cd6481a64f3ce99d90",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+      "validation_loss": 4.579870524088542,
+      "reported_loss": 4.580001180013021,
+      "gap": 0.00013065592447869534,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "same",
+      "seed": 95803,
+      "sha256": "940e73ed015042e41a4a5821252335b75eb7ef4247bb32cd6481a64f3ce99d90",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "9ed14a73b7b7574a8e79da771c179b14ccf0bd9753f971089e72e820d86684f4",
+      "validation_loss": 4.579870524088542,
+      "reported_loss": 4.580001180013021,
+      "gap": 0.00013065592447869534,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "shrink",
+      "seed": 95803,
+      "sha256": "0f0bfc1475103433d03e4ae448579ddeba5b59d87e65d5d457e23e934d8ca62a",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "37e2f9a6750458396c062d6ac705e2e760b2032c7a9a6d59d4c09f41da3ce98f",
+      "validation_loss": 4.579869873046875,
+      "reported_loss": 4.580001057942709,
+      "gap": 0.00013118489583341386,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "reference",
+      "seed": 95804,
+      "sha256": "b6d362bf2ad4bd9db9e979ada9c9aa99242276f5c31e83be8d21f3cee762ff22",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+      "validation_loss": 4.577122273763021,
+      "reported_loss": 4.57725313313802,
+      "gap": 0.00013085937499912603,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "same",
+      "seed": 95804,
+      "sha256": "b6d362bf2ad4bd9db9e979ada9c9aa99242276f5c31e83be8d21f3cee762ff22",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "01bbe5635d76db2aba5754570cb2e8f0920498d12d0c8f89d3e8dba42eb68c07",
+      "validation_loss": 4.577122273763021,
+      "reported_loss": 4.57725313313802,
+      "gap": 0.00013085937499912603,
+      "validation_tokens": 375
+    },
+    {
+      "phase": "shrink",
+      "seed": 95804,
+      "sha256": "3bda0165dda4620666474245a9c02f7e0c1f5b9f7519fd58ee5e942df004ad6a",
+      "config_sha256": "d286f1404094b8b67ae7712340b9c1d5598108d68d829364a2f69caa54f55ab8",
+      "adapter_sha256": "3fa803ce2b5aae439692e488fa95523a53430f33914db38b9eb33d051923aaf9",
+      "validation_loss": 4.577121785481771,
+      "reported_loss": 4.5772527262369795,
+      "gap": 0.00013094075520836412,
+      "validation_tokens": 375
+    }
+  ],
+  "max_gap": 0.00013118489583341386,
+  "tolerance": 0.0002
+}

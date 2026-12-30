@@ -20,7 +20,7 @@ class HybridWarmUplinkPriorityTests(unittest.TestCase):
         # Replay the committed decisions at the exchange boundary. The real step still
         # selects and consumes the next allocation using both production planners.
         trainer = hybrid.HybridTrainer.__new__(hybrid.HybridTrainer)
-        trainer.rank, trainer.world_size, trainer.dynamic, trainer.torch = 0, len(current), True, None
+        trainer.rank, trainer.world_size, trainer.dynamic, trainer.torch = 0, len(current), True, torch
         trainer._failed = trainer._align_local_pair = trainer._route_feedback = False
         trainer._cold_cpu = trainer._operator_routing = trainer._warm_tail = None
         trainer._history = [dict(allocations=current)] * 9

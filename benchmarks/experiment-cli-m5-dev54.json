@@ -1,0 +1,2475 @@
+{
+  "protocol": "experiment-cli-v1",
+  "accelerator": "mps",
+  "wheel_sha256": "33675b32fe85db1f0734476625ecd88a6f6b5ada0d9f8081991a046c62ced15c",
+  "version": "0.5.0.dev54",
+  "recipe_sha256": "6149dfcc7144594a72702041ae7cbe6b5d9ce5c2b8d63022a314a5023490cdd9",
+  "blocks": [
+    {
+      "seeds": [
+        5401,
+        5402
+      ],
+      "order": [
+        "cpu",
+        "parallel",
+        "accelerator",
+        "joint"
+      ],
+      "runs": {
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5401,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 6.332993507385254e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25037533044815063,
+              "loss": 0.09732383489608765,
+              "reload": 0.25037533044815063,
+              "export_sha256": "e6c23713fa59764c6dc3a17809ddeba2acc33deea4b4fd31bc716e394fc89a78"
+            },
+            {
+              "seed": 5402,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3334433138370514,
+              "loss": 0.12939800322055817,
+              "reload": 0.3334433138370514,
+              "export_sha256": "94f1446a68213aa745b4ae9fdb580e9e5736feb824fb22a8fd0c536328ee6382"
+            }
+          ],
+          "seconds": 1.1668469590003951,
+          "elapsed": 0.10757937500602566,
+          "makespan": 0.0811478329997044,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "ba41abb28fc9c77447ffdaabfbff8d15dc5b5735f473ffb5928911493c1abc4b"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5401,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.250375360250473,
+              "loss": 0.09732386469841003,
+              "reload": 0.250375360250473,
+              "export_sha256": "0a08f805cebfc67d85c7c0e19487d9164be57201f2d7cd15f6360b3c14adb19d"
+            },
+            {
+              "seed": 5402,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3334433138370514,
+              "loss": 0.12939800322055817,
+              "reload": 0.3334433138370514,
+              "export_sha256": "94f1446a68213aa745b4ae9fdb580e9e5736feb824fb22a8fd0c536328ee6382"
+            }
+          ],
+          "seconds": 2.154622375004692,
+          "elapsed": 1.1228457079996588,
+          "makespan": 1.099718708996079,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "a9e9891b1b5d649f4f72b17711704ca1bc2c4808b19aac47c594614fa919da5b"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5401,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.250375360250473,
+              "loss": 0.09732386469841003,
+              "reload": 0.250375360250473,
+              "export_sha256": "0a08f805cebfc67d85c7c0e19487d9164be57201f2d7cd15f6360b3c14adb19d"
+            },
+            {
+              "seed": 5402,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3334433436393738,
+              "loss": 0.12939797341823578,
+              "reload": 0.3334433138370514,
+              "export_sha256": "d39e185e1851cea3ce3cf3bc13f993e9552d707c333b12413985e2a793239652"
+            }
+          ],
+          "seconds": 1.9330147500004387,
+          "elapsed": 0.4172366249986226,
+          "makespan": 0.39338770900212694,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "0c8e566439bf2f112bb82e2afa26873474db7187e022135c5258a9fef61a98c4"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5401,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 3.405979703829942e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.4901161193847656e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25037530064582825,
+              "loss": 0.09732384979724884,
+              "reload": 0.25037533044815063,
+              "export_sha256": "6e9a9f7dba51be2541865eca82d07c90a7516eddb69909f3da93f2947ea105b9"
+            },
+            {
+              "seed": 5402,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.5347170124786516e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3334433138370514,
+              "loss": 0.12939796916076116,
+              "reload": 0.3334433138370514,
+              "export_sha256": "5c03c8286898c35e17043bbc51c54564b2308dfabe75abe4d95f37088b79bad7"
+            }
+          ],
+          "seconds": 4.470639915998618,
+          "elapsed": 3.485415124996507,
+          "makespan": 3.462044792002416,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "60d3066a5308a2579dc86692e388ad2427ecc7dbad5b4bc9ce76bf01d48308b9"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5403,
+        5404
+      ],
+      "order": [
+        "joint",
+        "accelerator",
+        "parallel",
+        "cpu"
+      ],
+      "runs": {
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5403,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 6.811959396557654e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.26340779662132263,
+              "loss": 0.1471001569713865,
+              "reload": 0.263407826423645,
+              "export_sha256": "be90958297b07b6e0f237346203dfc1ab9b991df030e4d96c5961114120d06eb"
+            },
+            {
+              "seed": 5404,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1069434024957303e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 6.705522537231445e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28998827934265137,
+              "loss": 0.24159161107880728,
+              "reload": 0.289988249540329,
+              "export_sha256": "d33af9e2f916ce801c7fc4e7418913162b77dad4f35feddc67bda6ac35eb8076"
+            }
+          ],
+          "seconds": 4.393170041003032,
+          "elapsed": 3.352859874998103,
+          "makespan": 3.3298189580018516,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "9d7ba7698872a07a319c87f9b98df10bf6cb367439fec2b2c862cdc5c7e227f9"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5403,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.26340779662132263,
+              "loss": 0.14710016548633575,
+              "reload": 0.26340779662132263,
+              "export_sha256": "7d5d80be865feb298ba9731d43b4379e1be965e49b4e013654502e55913a8085"
+            },
+            {
+              "seed": 5404,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28998827934265137,
+              "loss": 0.2415916472673416,
+              "reload": 0.28998827934265137,
+              "export_sha256": "cc86a9aa7f7e6ee8f729d158606bdbea64fe897999aa421b8f7785a139b34a9d"
+            }
+          ],
+          "seconds": 1.4839261249944684,
+          "elapsed": 0.41677208300097845,
+          "makespan": 0.3938982500039856,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "78e403d163a4d710e5e94dcce8b5cb4f77627abcafbaa9672a02bc77e730a4e6"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5403,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.26340779662132263,
+              "loss": 0.14710016548633575,
+              "reload": 0.26340779662132263,
+              "export_sha256": "7d5d80be865feb298ba9731d43b4379e1be965e49b4e013654502e55913a8085"
+            },
+            {
+              "seed": 5404,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.289988249540329,
+              "loss": 0.24159161746501923,
+              "reload": 0.289988249540329,
+              "export_sha256": "a06c7eb7ce09dfe249a4228e728539c729296539391ebeb9839ff205e3cc40ae"
+            }
+          ],
+          "seconds": 2.216165750003711,
+          "elapsed": 1.180077834003896,
+          "makespan": 1.1569075000006706,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "97c47e8ac0feaef7ef6204fa54460af5963395aaab241a2c234a44a2a9e29114"
+        },
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5403,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.26340779662132263,
+              "loss": 0.14710015058517456,
+              "reload": 0.26340779662132263,
+              "export_sha256": "c2af814c9c642f8e3e2ccf2ffd50faaa9b0378220d5083bb0124a0ff1184959b"
+            },
+            {
+              "seed": 5404,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.289988249540329,
+              "loss": 0.24159161746501923,
+              "reload": 0.289988249540329,
+              "export_sha256": "a06c7eb7ce09dfe249a4228e728539c729296539391ebeb9839ff205e3cc40ae"
+            }
+          ],
+          "seconds": 1.1054507500011823,
+          "elapsed": 0.08223566599917831,
+          "makespan": 0.05878649999795016,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "f0b6d20023af25a992a99092dafc373f6c3c4008ced312f7d5d07b08c137c81d"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5411,
+        5412
+      ],
+      "order": [
+        "cpu",
+        "parallel",
+        "accelerator",
+        "joint",
+        "learn"
+      ],
+      "runs": {
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5411,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25817033648490906,
+              "loss": 0.1366913616657257,
+              "reload": 0.25817033648490906,
+              "export_sha256": "e44c42dcb0753002546a105fb44fe27de60987a2d4af63963bec8348c8ab38e4"
+            },
+            {
+              "seed": 5412,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3625778555870056,
+              "loss": 0.2714577615261078,
+              "reload": 0.3625778555870056,
+              "export_sha256": "48b28ece2e3118aff1460c4bc09c99ecc95abe3f9858dfe6ddc67e5812104a30"
+            }
+          ],
+          "seconds": 1.1017094580020057,
+          "elapsed": 0.08357591700041667,
+          "makespan": 0.06002291700133355,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "55efe9c3d07b6dc3c5f1e57b2cd904c0511f055dc9d72b6c9295932504dbbd9e"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5411,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25817033648490906,
+              "loss": 0.13669134676456451,
+              "reload": 0.25817030668258667,
+              "export_sha256": "c212025ee7887b16c1fca424388fbb7dcbf6fc00e0d46c50a6ad258e50a2f361"
+            },
+            {
+              "seed": 5412,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3625778555870056,
+              "loss": 0.2714577615261078,
+              "reload": 0.3625778555870056,
+              "export_sha256": "48b28ece2e3118aff1460c4bc09c99ecc95abe3f9858dfe6ddc67e5812104a30"
+            }
+          ],
+          "seconds": 2.276898042000539,
+          "elapsed": 1.1829784579967964,
+          "makespan": 1.1596274159965105,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "a188ac4d6401f92e8eb5dbd63050f863d53e298367dc86730d75abf3ccf6a752"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5411,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25817033648490906,
+              "loss": 0.13669134676456451,
+              "reload": 0.25817030668258667,
+              "export_sha256": "c212025ee7887b16c1fca424388fbb7dcbf6fc00e0d46c50a6ad258e50a2f361"
+            },
+            {
+              "seed": 5412,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3625778555870056,
+              "loss": 0.2714577615261078,
+              "reload": 0.362577885389328,
+              "export_sha256": "59ecd96554bb4a4ff4a4d22fcbfe2b3d8c159a47c747b71d0c6da724784565f4"
+            }
+          ],
+          "seconds": 1.4623715829948196,
+          "elapsed": 0.4326818749977974,
+          "makespan": 0.40553224999894155,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "b0580fbdaa3fe243099a08181bbdf57b385b444468ea60ea2c0add1f6d4f8fe8"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5411,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.95843832817566e-07,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2581702768802643,
+              "loss": 0.1366913616657257,
+              "reload": 0.25817033648490906,
+              "export_sha256": "dd66dd1e655835bea7fdc88422a38831a200ba5f523aa4dfb8890c2ca6e725a4"
+            },
+            {
+              "seed": 5412,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.514949251248183e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.7881393432617188e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3625778555870056,
+              "loss": 0.27145772320883615,
+              "reload": 0.362577885389328,
+              "export_sha256": "84bfd5ac989d3147aac772697b0de16ab91e81860a5d0e904fb7705b1d63e877"
+            }
+          ],
+          "seconds": 4.453041916000075,
+          "elapsed": 3.4052789579945966,
+          "makespan": 3.3810884170015925,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "91bfa5164afc0c18547000fc38ebaa12705e0e8efc91eba4b46189f231f985b0"
+        },
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "confirm",
+            "reason": "gain_margin",
+            "selected": "series",
+            "remaining": 6,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.39364297950305627
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 1,
+                "rejection": "insufficient_samples"
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5411,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25817033648490906,
+              "loss": 0.1366913616657257,
+              "reload": 0.25817033648490906,
+              "export_sha256": "e44c42dcb0753002546a105fb44fe27de60987a2d4af63963bec8348c8ab38e4"
+            },
+            {
+              "seed": 5412,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3625778555870056,
+              "loss": 0.2714577615261078,
+              "reload": 0.3625778555870056,
+              "export_sha256": "48b28ece2e3118aff1460c4bc09c99ecc95abe3f9858dfe6ddc67e5812104a30"
+            }
+          ],
+          "seconds": 1.1132031250017462,
+          "elapsed": 0.08590695800376125,
+          "makespan": 0.0590563329969882,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "476b25cfdc53455199e8e5049d94e186c1f2f849528d12abb340b6a315d5b822"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5413,
+        5414
+      ],
+      "order": [
+        "cpu",
+        "learn",
+        "joint",
+        "accelerator",
+        "parallel"
+      ],
+      "runs": {
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5413,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.33770960569381714,
+              "loss": 0.18183019757270813,
+              "reload": 0.33770960569381714,
+              "export_sha256": "2b92deb968c89d77def05a758340e44c7ce945dfd21d040faaa96a9f5bb4d46a"
+            },
+            {
+              "seed": 5414,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3274558484554291,
+              "loss": 0.28183507919311523,
+              "reload": 0.3274558484554291,
+              "export_sha256": "128a4102df4b0ff0e4a68608d086c46d728e959ca13c35d3a2057f4396d2b242"
+            }
+          ],
+          "seconds": 1.1110400830002618,
+          "elapsed": 0.08278329199674772,
+          "makespan": 0.05911987499712268,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "31c570154d200e58655ca977c5109691a77d0835069de72e1cd849975bdc4bd2"
+        },
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "execute",
+            "reason": "qualified_plan",
+            "selected": "series",
+            "remaining": 5,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.05892141649746918
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 2,
+                "rejection": null
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5413,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.33770960569381714,
+              "loss": 0.18183019757270813,
+              "reload": 0.33770960569381714,
+              "export_sha256": "2b92deb968c89d77def05a758340e44c7ce945dfd21d040faaa96a9f5bb4d46a"
+            },
+            {
+              "seed": 5414,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3274558484554291,
+              "loss": 0.28183507919311523,
+              "reload": 0.3274558484554291,
+              "export_sha256": "128a4102df4b0ff0e4a68608d086c46d728e959ca13c35d3a2057f4396d2b242"
+            }
+          ],
+          "seconds": 1.1479300829960266,
+          "elapsed": 0.08949816700624069,
+          "makespan": 0.06138170899794204,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "74c784210eb15b04430d507911c6f3ee3570063e39cec20cc280377600dfb40a"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5413,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.2772423874096717e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.195638656616211e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.33770960569381714,
+              "loss": 0.18183020608765738,
+              "reload": 0.33770960569381714,
+              "export_sha256": "29bb8c5a7588f3aa7886996871035596d04ebc63d5f085f602b559cf7d758060"
+            },
+            {
+              "seed": 5414,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.7029898513598596e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3274558186531067,
+              "loss": 0.2818351004804884,
+              "reload": 0.3274558186531067,
+              "export_sha256": "1be4ebef3aaad31bf035cb4d38473b640b617a5554e3812002582d644af38f44"
+            }
+          ],
+          "seconds": 4.621335000003455,
+          "elapsed": 3.5800896670043585,
+          "makespan": 3.5560942080046516,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "3842dd6e5018c61f397525dccd32ea5b2e5727c804b09d02f9910b3ebc2648b2"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5413,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3377096354961395,
+              "loss": 0.18183021247386932,
+              "reload": 0.3377096354961395,
+              "export_sha256": "5bcc7daf32fd10e39c1c0e2764fdea128cf0176517a1fb9fa582b86cce263511"
+            },
+            {
+              "seed": 5414,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3274558484554291,
+              "loss": 0.28183507919311523,
+              "reload": 0.3274558186531067,
+              "export_sha256": "78ade7f2a45b111ecbb2fa8cbd02418fe40008bfc662a3a3e90bd64d37db26c4"
+            }
+          ],
+          "seconds": 1.4635562499970547,
+          "elapsed": 0.42207424999651266,
+          "makespan": 0.39835208400472766,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "a65e1cf1b6f574ff4a16809fc12fe223bec19ad66aa4a25f7610795dd4122053"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5413,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3377096354961395,
+              "loss": 0.18183021247386932,
+              "reload": 0.3377096354961395,
+              "export_sha256": "5bcc7daf32fd10e39c1c0e2764fdea128cf0176517a1fb9fa582b86cce263511"
+            },
+            {
+              "seed": 5414,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3274558484554291,
+              "loss": 0.28183507919311523,
+              "reload": 0.3274558484554291,
+              "export_sha256": "128a4102df4b0ff0e4a68608d086c46d728e959ca13c35d3a2057f4396d2b242"
+            }
+          ],
+          "seconds": 2.1925596250002855,
+          "elapsed": 1.1458994999993593,
+          "makespan": 1.1214724170058616,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "cae1e03b9a936bff89b053d46ab9b0f2816a989a1987434cb392362388a797b5"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5415,
+        5416
+      ],
+      "order": [
+        "accelerator",
+        "joint",
+        "learn",
+        "cpu",
+        "parallel"
+      ],
+      "runs": {
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5415,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28429290652275085,
+              "loss": 0.14640496671199799,
+              "reload": 0.2842928469181061,
+              "export_sha256": "5d14b266d77d4f7a61586bf17cb7f5e5aaa0d3207d02ea7c537fd2593d0adb06"
+            },
+            {
+              "seed": 5416,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2519146800041199,
+              "loss": 0.17201115190982819,
+              "reload": 0.2519146800041199,
+              "export_sha256": "99946d419a1038efdd0d61097483023e2d06f5d87ea695b138b2cbdc744a4bb5"
+            }
+          ],
+          "seconds": 1.4497443340005702,
+          "elapsed": 0.4259449169985601,
+          "makespan": 0.4020258329983335,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "ec5ec33afa231189a6cc43a8935a6949a1632278cdee2f5995166c20c5b0513b"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5415,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1495181495568829e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28429290652275085,
+              "loss": 0.14640494755336217,
+              "reload": 0.28429290652275085,
+              "export_sha256": "97903b4247882620ffcc288e5fa462468aed6480854d7164985a44edd4f486b3"
+            },
+            {
+              "seed": 5416,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.727822986553946e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2519146800041199,
+              "loss": 0.1720111540385655,
+              "reload": 0.25191470980644226,
+              "export_sha256": "a7f17ea51bfbaf2ad47381e9df7e8af0d8adebdadca535b740bf1b420aa089b7"
+            }
+          ],
+          "seconds": 4.544301040994469,
+          "elapsed": 3.429500541999005,
+          "makespan": 3.406272208005248,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "1f1588b249fdc6a6dab97ad671a85c1ffce1a6169907f23e52f8891dfe5e4e3d"
+        },
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "execute",
+            "reason": "qualified_plan",
+            "selected": "series",
+            "remaining": 4,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.0590563329969882
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 3,
+                "rejection": null
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5415,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28429287672042847,
+              "loss": 0.14640496671199799,
+              "reload": 0.28429287672042847,
+              "export_sha256": "bc86cbeb1b3e659033f63507683daad03d165878bf56572ec8b937730bf3d98b"
+            },
+            {
+              "seed": 5416,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25191470980644226,
+              "loss": 0.17201118171215057,
+              "reload": 0.25191470980644226,
+              "export_sha256": "ebdfbf409c54376aaf7334d2200fc5bfb95e6f62b85816e6ee494d76d5f104ff"
+            }
+          ],
+          "seconds": 1.168267332999676,
+          "elapsed": 0.08780241700151237,
+          "makespan": 0.05998791699676076,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "361226af49a13d37dbaad0cf2f48230182c40055bcd5c9e8ceb7beb99eff253d"
+        },
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5415,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28429287672042847,
+              "loss": 0.14640496671199799,
+              "reload": 0.28429287672042847,
+              "export_sha256": "bc86cbeb1b3e659033f63507683daad03d165878bf56572ec8b937730bf3d98b"
+            },
+            {
+              "seed": 5416,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25191470980644226,
+              "loss": 0.17201118171215057,
+              "reload": 0.25191470980644226,
+              "export_sha256": "ebdfbf409c54376aaf7334d2200fc5bfb95e6f62b85816e6ee494d76d5f104ff"
+            }
+          ],
+          "seconds": 1.1719896249996964,
+          "elapsed": 0.07868666700233007,
+          "makespan": 0.05539620800118428,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "6a65ec751134f3afa039b09a0b9894f1dff41626c2c2de934e80b855530d0543"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5415,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 8.940696716308594e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.28429290652275085,
+              "loss": 0.14640496671199799,
+              "reload": 0.2842928469181061,
+              "export_sha256": "5d14b266d77d4f7a61586bf17cb7f5e5aaa0d3207d02ea7c537fd2593d0adb06"
+            },
+            {
+              "seed": 5416,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 5.960464477539063e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.25191470980644226,
+              "loss": 0.17201118171215057,
+              "reload": 0.25191470980644226,
+              "export_sha256": "ebdfbf409c54376aaf7334d2200fc5bfb95e6f62b85816e6ee494d76d5f104ff"
+            }
+          ],
+          "seconds": 2.143076291999023,
+          "elapsed": 1.1141418339975644,
+          "makespan": 1.091779417001817,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "36370031357e5e9fc83ee9543221cd489589b8b8ea805f8a9e25c04620d36ed8"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5417,
+        5418
+      ],
+      "order": [
+        "accelerator",
+        "parallel",
+        "cpu",
+        "learn",
+        "joint"
+      ],
+      "runs": {
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5417,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 4.470348358154297e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.564621925354004e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3599115014076233,
+              "loss": 0.18591797351837158,
+              "reload": 0.3599115014076233,
+              "export_sha256": "a408d3eacfec2568e31228372e1dda8701c8a4ba4d2677de70b6ff7e47617ab3"
+            },
+            {
+              "seed": 5418,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 2.384185791015625e-07,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3160194456577301,
+              "loss": 0.2799142301082611,
+              "reload": 0.3160194456577301,
+              "export_sha256": "e37eb87073920e0e028685a967d91eb3a85bcca39316548fb57a6c1649e987a4"
+            }
+          ],
+          "seconds": 1.2602611249967595,
+          "elapsed": 0.3315625839968561,
+          "makespan": 0.3091482910022023,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "953188bcc3b2de59fc5a31ee9af00edc52a00560793fa091d79bd41ca8d0a35c"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5417,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 4.470348358154297e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.564621925354004e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3599115014076233,
+              "loss": 0.18591797351837158,
+              "reload": 0.3599115014076233,
+              "export_sha256": "a408d3eacfec2568e31228372e1dda8701c8a4ba4d2677de70b6ff7e47617ab3"
+            },
+            {
+              "seed": 5418,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3160194456577301,
+              "loss": 0.2799142301082611,
+              "reload": 0.3160194456577301,
+              "export_sha256": "fdb6bc15d27f9f66fe09f20ef792c71363e3805e55abc9b18ec7368b753a89ff"
+            }
+          ],
+          "seconds": 2.1891781669983175,
+          "elapsed": 1.1351794999936828,
+          "makespan": 1.1117193329992006,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "9659016f0a848bdf1d5ffc2e7b0c9c8b38a38195cdc89e084b3b3d1774c57d9f"
+        },
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5417,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 7.450580596923828e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.7881393432617188e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3599115014076233,
+              "loss": 0.1859179437160492,
+              "reload": 0.3599115014076233,
+              "export_sha256": "bd499c4b9f11b4148bf2803dbabe96e54507445be6a86afa39699ed7833fbd05"
+            },
+            {
+              "seed": 5418,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3160194456577301,
+              "loss": 0.2799142301082611,
+              "reload": 0.3160194456577301,
+              "export_sha256": "fdb6bc15d27f9f66fe09f20ef792c71363e3805e55abc9b18ec7368b753a89ff"
+            }
+          ],
+          "seconds": 1.1883791669970378,
+          "elapsed": 0.08387704200140433,
+          "makespan": 0.05985312499979045,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "66b826840d4b5b05e871d104111245c6972a9f791aa5b691a1cf71c81578a171"
+        },
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "execute",
+            "reason": "qualified_plan",
+            "selected": "series",
+            "remaining": 3,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.05952212499687448
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 4,
+                "rejection": null
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5417,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 7.450580596923828e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.7881393432617188e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3599115014076233,
+              "loss": 0.1859179437160492,
+              "reload": 0.3599115014076233,
+              "export_sha256": "bd499c4b9f11b4148bf2803dbabe96e54507445be6a86afa39699ed7833fbd05"
+            },
+            {
+              "seed": 5418,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 5.960464477539063e-08,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3160194456577301,
+              "loss": 0.2799142301082611,
+              "reload": 0.3160194456577301,
+              "export_sha256": "fdb6bc15d27f9f66fe09f20ef792c71363e3805e55abc9b18ec7368b753a89ff"
+            }
+          ],
+          "seconds": 1.1214069580018986,
+          "elapsed": 0.08683924999786541,
+          "makespan": 0.059298000000126194,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "4b22d49615f0f7740a069892590d1bd6662fba7e7ec96338d2f996c47a858535"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5417,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 7.131269999516299e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 4.470348358154297e-08,
+                "max_optimizer_difference": 1.341104507446289e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3599114716053009,
+              "loss": 0.18591795648847306,
+              "reload": 0.3599115014076233,
+              "export_sha256": "96a5400917e9e4fa1b383f37c42e8662201534a8dcf8a264a55b563913e844d3"
+            },
+            {
+              "seed": 5418,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 2.2138868061016836e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 1.2665987014770508e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.3160193860530853,
+              "loss": 0.2799142130783626,
+              "reload": 0.3160194456577301,
+              "export_sha256": "6801f97e87d9eaf461e36518ca84b7800c7827284f4b6379535b27e6dc4f8de9"
+            }
+          ],
+          "seconds": 4.504612958000507,
+          "elapsed": 3.4459979579987703,
+          "makespan": 3.4215795829950366,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "dcb61e58248c0682b9219a27719073cc8f0a60a52492f6d39624ab054421fecd"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5419,
+        5420
+      ],
+      "order": [
+        "learn",
+        "cpu",
+        "parallel",
+        "accelerator",
+        "joint"
+      ],
+      "runs": {
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "execute",
+            "reason": "qualified_plan",
+            "selected": "series",
+            "remaining": 2,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.059298000000126194
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 5,
+                "rejection": null
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5419,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2696559727191925,
+              "loss": 0.14590398967266083,
+              "reload": 0.2696559727191925,
+              "export_sha256": "f7eb4a61847899241b9c8c2b3084583dd9b7eb5f9d2fcf0082941a6cb16b094a"
+            },
+            {
+              "seed": 5420,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 2.9802322387695312e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1175870895385742e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.29977649450302124,
+              "loss": 0.10387768596410751,
+              "reload": 0.29977649450302124,
+              "export_sha256": "82c6f374ebf8b75782e54c9f4abde6c478390416f2f2a779b6e7e6f1cabe6f43"
+            }
+          ],
+          "seconds": 1.1347644170018611,
+          "elapsed": 0.08787424999900395,
+          "makespan": 0.059787749996758066,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "7fc58812d0105f17ad3f9922b6ecff06d7e106a15c031e92cdffe2d002cd7fa0"
+        },
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5419,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 0.0,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2696559727191925,
+              "loss": 0.14590398967266083,
+              "reload": 0.2696559727191925,
+              "export_sha256": "f7eb4a61847899241b9c8c2b3084583dd9b7eb5f9d2fcf0082941a6cb16b094a"
+            },
+            {
+              "seed": 5420,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 2.9802322387695312e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1175870895385742e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.29977649450302124,
+              "loss": 0.10387768596410751,
+              "reload": 0.29977649450302124,
+              "export_sha256": "82c6f374ebf8b75782e54c9f4abde6c478390416f2f2a779b6e7e6f1cabe6f43"
+            }
+          ],
+          "seconds": 1.201302957997541,
+          "elapsed": 0.08332108300237451,
+          "makespan": 0.059207708000030834,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "1c13f6ad9dd8765e4b603d6e16c05698d245ef1f6a30255543ad9ae9f5827e0d"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5419,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2696559429168701,
+              "loss": 0.14590400457382202,
+              "reload": 0.2696559727191925,
+              "export_sha256": "0f6e7a2639f1cba65c8d9ff215eb5f4b458e68a325fd11367d4f86df7d68c024"
+            },
+            {
+              "seed": 5420,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 2.9802322387695312e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1175870895385742e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.29977649450302124,
+              "loss": 0.10387768596410751,
+              "reload": 0.29977649450302124,
+              "export_sha256": "82c6f374ebf8b75782e54c9f4abde6c478390416f2f2a779b6e7e6f1cabe6f43"
+            }
+          ],
+          "seconds": 2.268207416003861,
+          "elapsed": 1.215498249999655,
+          "makespan": 1.1914860420001787,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "074ff57d2026cfdca885923bca0e031107a2f1e9065af8fb021b06b76868ea1c"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5419,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 1.1920928955078125e-07,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2696559429168701,
+              "loss": 0.14590400457382202,
+              "reload": 0.2696559727191925,
+              "export_sha256": "0f6e7a2639f1cba65c8d9ff215eb5f4b458e68a325fd11367d4f86df7d68c024"
+            },
+            {
+              "seed": 5420,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 4.470348358154297e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.29977649450302124,
+              "loss": 0.10387766361236572,
+              "reload": 0.29977649450302124,
+              "export_sha256": "4935d45f2b4c1022ee1cdf1a108a5d57e4c5e8ec3997266c3615b83848e4c974"
+            }
+          ],
+          "seconds": 1.4602093749999767,
+          "elapsed": 0.41596916699927533,
+          "makespan": 0.3916476660015178,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "bdec129b89768e1c21dd6835b3c6f4025258df35ad47d05c33fd40979ee64eec"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5419,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 6.811959407659884e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.2696559727191925,
+              "loss": 0.14590400883129664,
+              "reload": 0.2696560025215149,
+              "export_sha256": "2b86bb6fe6ddbeb4cd149d501e3d07817bc80d494e6dee569943448a6af6d258"
+            },
+            {
+              "seed": 5420,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 6.599085672354121e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 6.705522537231445e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.29977646470069885,
+              "loss": 0.10387767212731498,
+              "reload": 0.29977649450302124,
+              "export_sha256": "d0dc610dbb631b9ab7f1e83b4e0de43200880889db9fccd7da491ddefb1d0062"
+            }
+          ],
+          "seconds": 4.3730400830027065,
+          "elapsed": 3.3742946249985835,
+          "makespan": 3.349838208996516,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "6755dab06250ed93014a59268307317f96c3fbe0c10dedef911a852d92232157"
+        }
+      }
+    },
+    {
+      "seeds": [
+        5421,
+        5422
+      ],
+      "order": [
+        "learn",
+        "joint",
+        "accelerator",
+        "parallel",
+        "cpu"
+      ],
+      "runs": {
+        "learn": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": {
+            "action": "execute",
+            "reason": "qualified_plan",
+            "selected": "series",
+            "remaining": 1,
+            "prices": {
+              "joint": 3.395931875002134,
+              "independent": 1.1283131044983747,
+              "mixed": 1.1283131044983747,
+              "series": 0.059787749996758066
+            },
+            "series": [
+              {
+                "device": "cpu",
+                "n": 5,
+                "rejection": null
+              },
+              {
+                "device": "mps",
+                "n": 2,
+                "rejection": null
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "seed": 5421,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.1850871741771698,
+              "loss": 0.07758958637714386,
+              "reload": 0.1850871741771698,
+              "export_sha256": "03c55390ecfd7985c0d01474a66e30dded78fe2afc5ee473c24786a6d1949f52"
+            },
+            {
+              "seed": 5422,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 4.470348358154297e-08,
+                "validation_difference": 1.4901161193847656e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.22671130299568176,
+              "loss": 0.10829226672649384,
+              "reload": 0.22671130299568176,
+              "export_sha256": "b3830424be324ba27bd3a371ddc27d39e6b7b0e8c5e32484f8dd8ce0cc2b3420"
+            }
+          ],
+          "seconds": 1.1423170420021052,
+          "elapsed": 0.08429933299339609,
+          "makespan": 0.056742084001598414,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "a7ae4d4fc591b6a39a62ba793be3bda2d887b0116c9b0b79d304ab4310f8394a"
+        },
+        "joint": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5421,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 7.663454326678476e-08,
+                "validation_difference": 4.470348358154297e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 1.341104507446289e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.18508712947368622,
+              "loss": 0.07758960979325431,
+              "reload": 0.185087189078331,
+              "export_sha256": "619a2ba21205dfb0151cfb9465a72d3216638aeebc53cfbb5e5d735718612955"
+            },
+            {
+              "seed": 5422,
+              "devices": [
+                "mps",
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 6.918396266986093e-08,
+                "validation_difference": 1.4901161193847656e-08,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.043081283569336e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.22671127319335938,
+              "loss": 0.10829223852072443,
+              "reload": 0.22671130299568176,
+              "export_sha256": "5f82dfd0981420b9a014eb85eda917eefff66084a9b60d584d56e7e1521dc580"
+            }
+          ],
+          "seconds": 4.329555500000424,
+          "elapsed": 3.376579041003424,
+          "makespan": 3.3524508330010576,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "9a1124c6fef609b82ee5be3ccdc78a86da327380de1c59aea97fa58f7a2f5e66"
+        },
+        "accelerator": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5421,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 4.470348358154297e-08,
+                "max_optimizer_difference": 3.129243850708008e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.1850872039794922,
+              "loss": 0.07758962363004684,
+              "reload": 0.1850872039794922,
+              "export_sha256": "d2e96d73c90a0bbed3944dec90d9e474a8e883b263d30c10bdf266b93cad66a0"
+            },
+            {
+              "seed": 5422,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 6.705522537231445e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 1.1920928955078125e-07,
+                "max_optimizer_difference": 1.1920928955078125e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.22671128809452057,
+              "loss": 0.10829222202301025,
+              "reload": 0.22671128809452057,
+              "export_sha256": "1798200f8a1c27948e17e8dbdbf716b69b6dc9812be6d40cb5f2bf1be5d1aaf2"
+            }
+          ],
+          "seconds": 1.2643033339991234,
+          "elapsed": 0.3311605420021806,
+          "makespan": 0.3085670000000391,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "2a2c965459118b0771920d313c8c1418c4657accc126ccbd91dfb6793ded4a5b"
+        },
+        "parallel": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5421,
+              "devices": [
+                "mps"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 2.9802322387695312e-08,
+                "max_state_difference": 4.470348358154297e-08,
+                "max_optimizer_difference": 3.129243850708008e-07,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.1850872039794922,
+              "loss": 0.07758962363004684,
+              "reload": 0.1850872039794922,
+              "export_sha256": "d2e96d73c90a0bbed3944dec90d9e474a8e883b263d30c10bdf266b93cad66a0"
+            },
+            {
+              "seed": 5422,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 4.470348358154297e-08,
+                "validation_difference": 1.4901161193847656e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.22671130299568176,
+              "loss": 0.10829226672649384,
+              "reload": 0.22671130299568176,
+              "export_sha256": "b3830424be324ba27bd3a371ddc27d39e6b7b0e8c5e32484f8dd8ce0cc2b3420"
+            }
+          ],
+          "seconds": 2.0539353329950245,
+          "elapsed": 1.106614707998233,
+          "makespan": 1.0838915829954203,
+          "selected": "assigned",
+          "history": "recorded",
+          "receipt_sha256": "590a90e2eefcf21290afb206accf0e950f95fc836acc9bca14e99a761920fabd"
+        },
+        "cpu": {
+          "workload": "6bbfd2d5343d3bfcaf34aa33d023e17174d8338e7753de2fb08ab72e4ef58089",
+          "version": "0.5.0.dev54",
+          "advice": null,
+          "tasks": [
+            {
+              "seed": 5421,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 8.940696716308594e-08,
+                "validation_difference": 0.0,
+                "max_state_difference": 5.960464477539063e-08,
+                "max_optimizer_difference": 7.450580596923828e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.1850871741771698,
+              "loss": 0.07758958637714386,
+              "reload": 0.1850871741771698,
+              "export_sha256": "03c55390ecfd7985c0d01474a66e30dded78fe2afc5ee473c24786a6d1949f52"
+            },
+            {
+              "seed": 5422,
+              "devices": [
+                "cpu"
+              ],
+              "check": {
+                "quality_ok": true,
+                "steps": 12,
+                "optimizer_steps": 12,
+                "normalization": "samples",
+                "max_loss_difference": 4.470348358154297e-08,
+                "validation_difference": 1.4901161193847656e-08,
+                "max_state_difference": 2.9802322387695312e-08,
+                "max_optimizer_difference": 5.960464477539063e-08,
+                "max_scheduler_difference": null
+              },
+              "validation": 0.22671130299568176,
+              "loss": 0.10829226672649384,
+              "reload": 0.22671130299568176,
+              "export_sha256": "b3830424be324ba27bd3a371ddc27d39e6b7b0e8c5e32484f8dd8ce0cc2b3420"
+            }
+          ],
+          "seconds": 1.017777749999368,
+          "elapsed": 0.07645162499829894,
+          "makespan": 0.05387400000472553,
+          "selected": "series",
+          "history": "recorded",
+          "receipt_sha256": "4a5ba57cf12ad9991a4f6de9a294ad6421383716d5146d3abf946099ad7f3e05"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "submissions": 38,
+    "trainings": 76,
+    "max_gap": 3.129243850708008e-07,
+    "winners": [
+      "cpu",
+      "cpu",
+      "cpu",
+      "cpu",
+      "cpu",
+      "cpu"
+    ],
+    "choices": [
+      [
+        "confirm",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ],
+      [
+        "execute",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ],
+      [
+        "execute",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ],
+      [
+        "execute",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ],
+      [
+        "execute",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ],
+      [
+        "execute",
+        "series",
+        [
+          [
+            "cpu"
+          ],
+          [
+            "cpu"
+          ]
+        ]
+      ]
+    ],
+    "median_gap_pct": 0.3628265114421936,
+    "worst_gap_pct": 12.23639365301652,
+    "vs_fastest_serial_median_pct": 0.3628265114421936,
+    "geometric_gap": {
+      "n": 6,
+      "percent": 0.6741024384373104,
+      "ci95_percent": [
+        -3.644887985317655,
+        5.695838175800422
+      ]
+    },
+    "fastest_total_s": 6.792199040995911,
+    "chosen_total_s": 6.827888958003314,
+    "collection_s": 18.923836666006537,
+    "chosen_including_collection_s": 25.75172562400985
+  },
+  "passed": true,
+  "sha256": "846f08adc3087d8a2ed36d5ffbf9051016c021fe84f3448cc9fd46200bdf7382"
+}

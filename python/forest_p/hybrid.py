@@ -20,7 +20,7 @@ from copy import copy
 from fractions import Fraction
 
 from . import _automatic_training, _gradient_uplink, _host_signal, _uplink_dispatch, _warm_allocation
-from . import _cpu_cap_rate
+from . import _cpu_cap_rate, _history_partition
 from . import _exact_group_gradient, _first_batch_pilot, _group_latency_balance, _host_initial_state, _stream_gradient
 from . import _dual_wide, _wide_gradient, _wide_uplink
 from ._exact_grant import ExactGrant, RECEIVER as _EXACT_RECEIVER, SENDER as _EXACT_SENDER
@@ -28,6 +28,7 @@ from ._group_gradient_prefetch import GroupGradientPrefetch
 from ._group_weight_prefetch import GroupWeightPrefetch, MAX_WINDOW_CHUNKS as _MAX_WEIGHT_WINDOW_CHUNKS
 from ._group_retire import BodyRetirement, control_frames, delete_frames
 from ._optional import require_torch
+from ._training_safety import check_finite_gradients, token_loss, total_tokens, training_mode
 from ._receiver_budget import Read as _ReceiverRead, ReceiverBudget
 from ._startup_link import (
     CAPABILITY as _STARTUP_CODEC, LIMIT as _STARTUP_LIMIT, ConstructorSample, StartupWeightLink,
@@ -57,6 +58,7 @@ _HOST_BLOCK_WEIGHT = "host_block_weight_v1"
 _HOST_INITIAL_BLOCK_WEIGHT = "host_initial_block_weight_v1"
 _HOST_SHARED_BLOCK_WEIGHT = "host_shared_block_weight_v1"
 _ROUTE_FEEDBACK = "route_feedback_v1"
+_TOKEN_SUMS = "token_sums_v1"
 
 
 def _root_pair_weight_offer(groups, layout, state, fp32, raw_bytes, *, approximate_weights, approximate_gradients,
@@ -687,13 +689,18 @@ class HybridTrainer:
     cuda_bulk_gradients lets a CUDA root in a local CUDA/CPU pair upload dense
     FP32 AdamW gradients together. This requires a temporary device buffer and
     falls back to individual copies when the layout or device is ineligible.
+    frozen_base=True verifies identical immutable parameters on every rank
+    before synchronizing only trainable parameters and all buffers. Use an
+    optimizer over trainable parameters only. Never write through .data or
+    untracked external storage. Restart before changing trainability.
     A failed collective is terminal; restart from a checkpoint with a new prefix.
     Configure the shared Store's timeout to bound a disconnected worker's wait.
     """
 
     def __init__(self, model, optimizer, store, *, rank, world_size, device, prefix, dynamic=True, _cluster_nodes=None,
                  _retire_body_owner=None, _native_libuv=False, approximate_weights=False, approximate_gradients=False,
-                 first_batch_calibration=False, cuda_bulk_gradients=False):
+                 first_batch_calibration=False, cuda_bulk_gradients=False, frozen_base=False, _partition_context=None,
+                 _restored_base=None):
         if world_size < 1 or not 0 <= rank < world_size or not prefix:
             raise ValueError("Expected a valid rank, world size and a fresh, nonempty Store prefix")
         self.torch = require_torch()
@@ -720,6 +727,7 @@ class HybridTrainer:
         retirement_offer = (f"{proposed_owner}:{layout_id}" if multinode and type(proposed_owner) is int
                             and 0 < proposed_owner < world_size and nodes[proposed_owner] != nodes[0] else None)
         self._state = [*model.parameters(), *model.buffers()]
+        self._frozen_base = None
         self._trainable = [p for p in model.parameters() if p.requires_grad]
         self._parameter_ids = tuple(id(p) for p in model.parameters())
         self._schema = self._current_schema()
@@ -788,7 +796,8 @@ class HybridTrainer:
         root_pair_offer = (layout_id if gradient_backend is not None and approximate_weights is False
                            and uplink_groups == [[0, 1], [2]] else None)
         root_pair_weight_offer = _root_pair_weight_offer(
-            uplink_groups, layout_id, self._state, self.torch.float32, uplink_bytes,
+            uplink_groups, layout_id, [*self._trainable, *model.buffers()] if frozen_base is True else self._state,
+            self.torch.float32, uplink_bytes,
             approximate_weights=approximate_weights, approximate_gradients=approximate_gradients,
             requires_encoder=rank == 0)
         wide_codec = wide_offer = None
@@ -820,6 +829,19 @@ class HybridTrainer:
         same_node_pair = world_size == 2 and (nodes is None or (
             type(nodes) is tuple and len(nodes) == 2 and all(type(node) is int and node >= 0 for node in nodes)
             and nodes[0] == nodes[1]))
+        # Flat pairs only. Agree in the existing init exchange before either
+        # worker uses the cold-start mailboxes on behalf of a historical hint.
+        hint = None
+        if _partition_context is not None:
+            if not self.dynamic:
+                hint = "fixed_schedule"
+            elif first_batch_calibration or approximate_weights or approximate_gradients:
+                hint = "incompatible_mode"
+            elif world_size != 2 or not nodes:
+                hint = "requires_pair"
+            else:
+                hint = _history_partition.offer(_partition_context.selection, _partition_context.ranks)
+        hint_key = _history_partition.CAPABILITY
         pair_sizes = None
         host_block_offer = shared_block_offer = None
         shared_init_offer = None
@@ -833,6 +855,8 @@ class HybridTrainer:
                 raise ValueError("Rank 0 needs an optimizer for this model")
             if not self._trainable or any(not p.is_floating_point() for p in self._trainable):
                 raise ValueError("Expected real floating-point trainable parameters")
+            if any(self.torch.is_inference(p) for p in self._trainable):
+                raise ValueError("Create trainable parameters outside torch.inference_mode()")
             for t in self._state:
                 if (t.layout != self.torch.strided or t.device.type != self.device.type
                         or (self.device.index is not None and self.device.type != "cpu" and t.device.index != self.device.index)):
@@ -844,12 +868,34 @@ class HybridTrainer:
                       for kind, entries in (("p", model.named_parameters()), ("b", model.named_buffers()))
                       for name, t in entries]
             sig = hashlib.sha256(json.dumps(layout).encode()).hexdigest()
+            if type(frozen_base) is not bool:
+                raise ValueError("frozen_base must be a boolean")
+            if frozen_base:
+                from ._frozen_base import FrozenBase
+                if _restored_base is None:
+                    self._frozen_base = FrozenBase(model, optimizer)
+                else:
+                    # Only the coordinator loaded a checkpoint. Helpers always
+                    # hash their own replicas before joining the collective.
+                    if rank != 0 or type(_restored_base) is not FrozenBase:
+                        raise ValueError("Invalid frozen base restore context")
+                    _restored_base.check_model(model, optimizer)
+                    self._frozen_base = _restored_base
+                self._state = [*self._trainable, *model.buffers()]
+                # Distinct schema also prevents an old coordinator from
+                # sending a full state frame to a compact receiver.
+                sig = "frozen_v1:" + sig
             state_bytes = sum(t.numel() * t.element_size() for t in self._state) if world_size > 1 else 0
             info = dict(layout=sig, dynamic=self.dynamic, device=str(self.device),
                         host_protocol=int(world_size > 2 and state_bytes >= _MIN_HOST_STATE_BYTES))
+            info[_TOKEN_SUMS] = True
+            if isinstance(hint, dict):
+                info[hint_key] = hint
+            if self._frozen_base is not None:
+                info["frozen_v1"] = self._frozen_base.fingerprint
             if same_node_pair and _CHUNK <= state_bytes <= _MAX_PAIR_SLOT_BYTES:
                 # A frozen floating parameter can be enabled after initialization.
-                grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+                grad_bytes = self._gradient_capacity()
                 if grad_bytes <= _MAX_PAIR_SLOT_BYTES:
                     pair_sizes = state_bytes, grad_bytes
                     info[_PAIR_SLOT] = 1
@@ -921,7 +967,7 @@ class HybridTrainer:
                     info["retire_body_v1"] = retirement_offer
                     info["retire_control_v1"] = retirement_offer
             if (info["host_protocol"] and nodes is None) or multinode:
-                max_grad = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+                max_grad = self._gradient_capacity()
                 if max(state_bytes, max_grad) >= _CHUNK and _supports_large_inline(store, self.torch.distributed):
                     if info["host_protocol"]:
                         info["coalesced_frame"] = 1
@@ -966,6 +1012,8 @@ class HybridTrainer:
             return info, b""
 
         def initialize(messages):
+            if len({h.get("frozen_v1") for h, _ in messages}) != 1:
+                raise ValueError("Frozen base mismatch between workers")
             schemas = {(h["layout"], h["dynamic"]) for h, _ in messages}
             if len(schemas) != 1:
                 raise ValueError("Worker model layouts or dispatch modes differ")
@@ -1075,6 +1123,9 @@ class HybridTrainer:
             protected = (compatible and protected_pair
                          and all(h.get("host_unix_v1") == layout_id for h, _ in messages))
             return dict(devices=devices, host_protocol=compatible, ack_protocol=ack_protocol, align_pair=align and local,
+                        **({hint_key: True} if isinstance(hint, dict)
+                           and all(h.get(hint_key) == hint for h, _ in messages) else {}),
+                        **({_TOKEN_SUMS: True} if all(h.get(_TOKEN_SUMS) is True for h, _ in messages) else {}),
                         **({_first_batch_pilot.CAPABILITY: calibration_session} if calibration_session else {}),
                         **({_ROUTE_FEEDBACK: True} if any(kind in ("mps", "cuda") for kind in kinds)
                            and all(h.get(_ROUTE_FEEDBACK) is True for h, _ in messages) else {}),
@@ -1132,6 +1183,10 @@ class HybridTrainer:
 
         with ExitStack() as probe:
             meta = self._exchange("init", describe, initialize)
+        self._token_sums = meta.get(_TOKEN_SUMS) is True
+        if isinstance(hint, dict) and meta.get(hint_key) is not True:
+            hint = "worker_disagreement"
+        self._partition_hint = hint
         self._route_feedback = meta.get(_ROUTE_FEEDBACK) is True
         init_weights, init_sample = self._startup_init_weights, self._startup_sample
         self._startup_init_weights = self._startup_sample = None
@@ -1180,7 +1235,7 @@ class HybridTrainer:
             _, self._pair = _discover_host_memory(store, self.prefix, rank, world_size, *pair_sizes, pair=True)
         if meta.get("host_protocol"):
             weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
-            grad_bytes = sum(p.numel() * 4 for p in model.parameters() if p.is_floating_point())
+            grad_bytes = self._gradient_capacity()
             root_pair = root_pair_offer is not None and meta.get(_ROOT_PAIR_GRADIENTS) == root_pair_offer
             root_pair_weights = (root_pair_weight_offer is not None
                                  and meta.get(_ROOT_PAIR_EXACT_WEIGHT) == root_pair_weight_offer)
@@ -1341,13 +1396,17 @@ class HybridTrainer:
                                   if world_size > 1 else None)
 
     def _update_optimizer(self):
+        # Check after reduction AND the final cast to each parameter's dtype.
+        # A finite loss can have an infinite derivative, or a cast can overflow.
+        check_finite_gradients(self.torch, self._trainable)
         if self._operator_routing is None:
             self.optimizer.step()
         else:
             with _automatic_training.collective_optimizer(self.optimizer):
                 self.optimizer.step()
-        if self.world_size > 1:
-            # Optimizer hooks may replace registered buffers before synchronization.
+        if self.world_size > 1 or self._frozen_base is not None:
+            # Hooks may replace buffers or write to the frozen base. Check
+            # before synchronizing or accepting even the last local update.
             self._refresh()
 
     def _can_use_startup_codec(self):
@@ -1381,6 +1440,10 @@ class HybridTrainer:
         return [(name, t.shape, t.dtype, t.device, t.layout) for entries in
                 (self.model.named_parameters(), self.model.named_buffers()) for name, t in entries]
 
+    def _gradient_capacity(self):
+        params = self._trainable if self._frozen_base is not None else self.model.parameters()
+        return sum(p.numel() * 4 for p in params if p.is_floating_point())
+
     def _refresh(self):
         params = list(self.model.parameters())
         if tuple(map(id, params)) != self._parameter_ids or self._current_schema() != self._schema:
@@ -1388,7 +1451,12 @@ class HybridTrainer:
         self._trainable = [p for p in params if p.requires_grad]
         if any(not p.is_floating_point() for p in self._trainable):
             raise ValueError("Expected real floating-point trainable parameters")
-        self._state = [*params, *self.model.buffers()]  # Modules may replace a buffer during forward.
+        buffers = list(self.model.buffers())  # Modules may replace a buffer during forward.
+        if self._frozen_base is not None:
+            self._frozen_base.check(self.model, params, buffers)
+            self._state = [*self._trainable, *buffers]
+        else:
+            self._state = [*params, *buffers]
         return [p.requires_grad for p in params]
 
     def _weights(self):
@@ -1485,7 +1553,7 @@ class HybridTrainer:
 
     def _prepare_initial_slots(self, meta, *, root_pair=False, root_pair_weights=False):
         weight_bytes = sum(t.numel() * t.element_size() for t in self._state)
-        grad_bytes = sum(p.numel() * 4 for p in self.model.parameters() if p.is_floating_point())
+        grad_bytes = self._gradient_capacity()
         self._groups, self._local = _discover_host_memory(
             self.store, self.prefix, self.rank, self.world_size, weight_bytes, grad_bytes,
             group_fallback=meta.get("group_fallback", False),
@@ -1663,14 +1731,16 @@ class HybridTrainer:
         counts = _allocate(total, self._rates, index)
         return _align_pair(counts, self._rates, self._caps) if self._align_local_pair else counts
 
-    def _first_counts(self, counts, total, cap, index):
+    def _first_counts(self, counts, total, cap, index, *, cold, hint):
         """Use the ordinary step mailboxes so small, large and invalid inputs can rendezvous."""
         base = f"{self.prefix}/{index}"
         offer_key, result_key, ack_key = base + "/rank1", base + "/result", base + "/ack1"
         valid_cap = cap is None or type(cap) is int and cap > 0
         bounded_cap = min(cap, total + 1) if valid_cap and cap is not None else None
         offer = dict(cold_offer=2, total=total, cap=bounded_cap)
-        if not valid_cap:
+        if total < 0:
+            offer["error"] = "global_samples must be a nonnegative integer"
+        elif not valid_cap:
             offer["error"] = "microbatch_size must be a positive integer or None"
         try:
             if self.rank:
@@ -1681,7 +1751,7 @@ class HybridTrainer:
                     raise RuntimeError(decision["error"])
                 # Retire the temporary reply before posting the actual training payload on offer_key.
                 _delete(self.store, result_key, chunks)
-                return decision["counts"]
+                return decision["counts"], decision.get("partition_hint")
 
             peer, _, chunks = _get(self.store, offer_key)
             _delete(self.store, offer_key, chunks)
@@ -1695,10 +1765,14 @@ class HybridTrainer:
                 _delete(self.store, result_key, chunks)
                 self.store.delete_key(ack_key)
                 raise RuntimeError(error)
-            counts = _cold_counts(counts, [bounded_cap, peer["cap"]], self._cold_cpu,
-                                  fill_tail=self._cold_fill_tail)
-            _put(self.store, result_key, {"counts": counts}, b"")
-            return counts
+            caps = [bounded_cap, peer["cap"]]
+            if cold:
+                counts = _cold_counts(counts, caps, self._cold_cpu, fill_tail=self._cold_fill_tail)
+            decision = {}
+            if hint is not None:
+                counts, decision["partition_hint"] = _history_partition.decide(hint, counts, caps, self.devices)
+            _put(self.store, result_key, dict(counts=counts, **decision), b"")
+            return counts, decision.get("partition_hint")
         except Exception:
             self._failed = True
             if self._pair is not None:
@@ -1707,8 +1781,11 @@ class HybridTrainer:
             raise
 
     def step(self, global_samples, compute_loss, *, microbatch_size=None, sequence_length=None,
-             next_sequence_length=None):
+             next_sequence_length=None, normalization="samples"):
         """Run one collective update over disjoint, half-open sample intervals.
+
+        The update enables gradients in its own scope. Construct trainable
+        parameters outside inference mode, or use a TrainingJob factory.
 
         Each rank can cap the samples passed to compute_loss(start, stop) per
         call with a positive microbatch_size. Return the mean per-sample loss
@@ -1716,6 +1793,15 @@ class HybridTrainer:
         before one reduction and optimizer update. None uses the whole local
         allocation. Batch-dependent objectives and running buffers see each
         microbatch separately. Replicas receive rank 0's final buffer values.
+
+        With normalization="tokens", all ranks instead return a pair of
+        (loss_sum, valid_count) for each interval. The loss is a scalar sum
+        over valid targets, and the count is a nonnegative Python integer
+        or scalar integer tensor. The global token count normalizes both loss
+        and gradients. Scheduling still uses sample counts. Return (zero, 0)
+        for a fully masked interval. An all-masked step records valid_tokens=0
+        and loss=None, synchronizes buffers, and skips the optimizer update.
+        The first-batch calibration pilot supports only sample means.
 
         Provide the positive sequence_length for a padded token batch only if
         changing microbatch boundaries preserves the loss, gradients and model
@@ -1742,6 +1828,21 @@ class HybridTrainer:
         """
         if self._failed:
             raise RuntimeError("Hybrid session failed; use a fresh prefix to restart")
+        # A caller can keep an outer autocast scope open across updates.
+        # Nested scopes (even inside an outer disabled scope) can then reuse
+        # casts of parameters from before an optimizer step or replica sync.
+        # Drop stale casts on entry, and leave validation and the caller
+        # fresh weights on every rank, even on a partially failed update.
+        self.torch.clear_autocast_cache()
+        try:
+            with training_mode(self.torch):
+                return self._step(global_samples, compute_loss, microbatch_size, sequence_length,
+                                  next_sequence_length, normalization)
+        finally:
+            self.torch.clear_autocast_cache()
+
+    def _step(self, global_samples, compute_loss, microbatch_size, sequence_length,
+              next_sequence_length, normalization):
         torch = self.torch
         cap_feedback = getattr(self, "_cpu_cap_feedback", None)
         index = len(self._history)
@@ -1749,8 +1850,18 @@ class HybridTrainer:
         valid = (type(global_samples) is int and global_samples >= 0
                  and (pilot_session is None or global_samples <= sys.maxsize))
         counts = self._plan(global_samples, index) if valid else [0] * self.world_size
-        if self._cold_cpu is not None and valid and (global_samples > 64 or self._cold_fill_tail and global_samples > 1):
-            counts = self._first_counts(counts, global_samples, microbatch_size, index)
+        cold = (self._cold_cpu is not None and valid
+                and (global_samples > 64 or self._cold_fill_tail and global_samples > 1))
+        hint = getattr(self, "_partition_hint", None) if index == 0 else None
+        hint_note = None
+        if isinstance(hint, str):
+            hint_note = dict(applied=False, reason=hint)
+            hint = None
+        if cold or hint is not None:
+            counts, outcome = self._first_counts(counts, global_samples if valid else -1,
+                                                  microbatch_size, index, cold=cold, hint=hint)
+            if outcome is not None:
+                hint_note = outcome
         pending = self._pending_warm_allocation
         if pending is not None:
             planned = pending.for_step(index, global_samples, sequence_length, microbatch_size)
@@ -1773,12 +1884,28 @@ class HybridTrainer:
         routing = self._operator_routing
         route_observation = None
         pilot_outcome = None
+        by_token = type(normalization) is str and normalization == "tokens"
+        by_sample = type(normalization) is str and normalization == "samples"
+        valid_tokens = 0
+
+        def objective(first, last):
+            nonlocal valid_tokens
+            loss = compute_loss(first, last)
+            if by_token:
+                loss, count = token_loss(torch, loss)
+                valid_tokens += count
+            elif not isinstance(loss, torch.Tensor) or loss.ndim != 0:
+                raise ValueError("compute_loss must return a scalar tensor")
+            return loss
 
         def compute():
             nonlocal executed_widths, pilot_outcome
             if pilot_session is not None:
+                # Still enter the common preflight on every rank. An absent
+                # length opts the entire group out of the sample-only pilot.
                 pilot_outcome = _first_batch_pilot.run_pilot(
-                    self, tuple(counts), global_samples, compute_loss, microbatch_size, sequence_length,
+                    self, tuple(counts), global_samples, compute_loss, microbatch_size,
+                    sequence_length if by_sample else None,
                     next_sequence_length, session=pilot_session, allocate=_allocate,
                     expected_caps=self._first_batch_calibration_caps,
                 )
@@ -1791,6 +1918,10 @@ class HybridTrainer:
                                               None, None)
                     except Exception as exc:
                         raise RuntimeError(f"First-batch calibration could not prepare rank {self.rank} gradients") from exc
+            if not by_sample and not by_token:
+                raise ValueError("normalization must be 'samples' or 'tokens'")
+            if by_token and not self._token_sums:
+                raise ValueError("Token normalization requires support from all workers")
             if not valid:
                 raise ValueError("global_samples must be a nonnegative integer")
             if microbatch_size is not None and (type(microbatch_size) is not int or microbatch_size < 1):
@@ -1837,9 +1968,7 @@ class HybridTrainer:
                     self._sync()
                     start = time.perf_counter()
                     if microbatch_size is None or microbatch_size >= n:
-                        loss = compute_loss(begin, end)
-                        if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
-                            raise ValueError("compute_loss must return a scalar tensor")
+                        loss = objective(begin, end)
                         if loss.requires_grad:
                             loss.backward()
                         mean_loss = loss.detach()
@@ -1855,12 +1984,11 @@ class HybridTrainer:
                             recording = screen is not None and first < screen_end
                             if recording:
                                 screen.begin((first - begin) // microbatch_size)
-                            loss = compute_loss(first, last)
-                            if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
-                                raise ValueError("compute_loss must return a scalar tensor")
-                            if loss.dtype in (torch.float16, torch.bfloat16):
-                                loss = loss.float()
-                            loss = loss * ((last - first) / n)
+                            loss = objective(first, last)
+                            if by_sample:
+                                if loss.dtype in (torch.float16, torch.bfloat16):
+                                    loss = loss.float()
+                                loss = loss * ((last - first) / n)
                             if loss.requires_grad:
                                 loss.backward()
                             elif recording:
@@ -1891,6 +2019,12 @@ class HybridTrainer:
             nonlocal route_observation
             n = counts[self.rank]
             trainable = self._refresh()
+            # requires_grad_(False) does not clear an earlier microbatch's
+            # gradient. The optimizer would still consume it, even though it
+            # would be excluded from reduction, normalization and validation.
+            if len(self._trainable) != len(trainable) and any(
+                    not active and p.grad is not None for active, p in zip(trainable, self.model.parameters())):
+                raise ValueError("A frozen parameter has a pending gradient. Freeze between training steps.")
             if self._block8_active and not _quantized_weight.parameters_safe_layout(torch, self._state):
                 raise ValueError(_quantized_weight.LAYOUT_ERROR)
             mask = [p.grad is not None for p in self._trainable]
@@ -1904,6 +2038,8 @@ class HybridTrainer:
                           for p in self._trainable if p.grad is not None]
                 payload = self._pack_tensor_bytes(pieces, direct_single=self.device.type == "cpu")
             head = dict(n=n, total=global_samples, loss=value, seconds=elapsed, mask=mask, trainable=trainable)
+            if by_token:
+                head["valid_tokens"] = valid_tokens
             if self._first_batch_calibration_proof is not None:
                 head[_first_batch_pilot.RANGES] = self._first_batch_calibration_proof[self.rank]
             if (self._route_feedback and route_observation is not None and route_window is not None
@@ -1968,15 +2104,27 @@ class HybridTrainer:
                     raise ValueError("Unexpected hybrid gradient layout")
             warm = self._collect_warm_allocation([head.get(warm_key) for head, _ in messages], counts) if (
                 warm_rank is not None) else None
-            mean_loss = _weighted_loss(losses, counts, global_samples)
+            tokens = total_tokens([head for head, _ in messages])
+            # Token callbacks return sums, so each rank contributes its full
+            # numerator, regardless of its assigned number of samples.
+            weights = counts if tokens is None else [1] * self.world_size
+            denominator = global_samples if tokens is None else tokens
+            mean_loss = _weighted_loss(losses, weights, denominator)
             if self.world_size > 1:
-                if self._split_copy is None or not self._install_dense_gradients(messages, counts, global_samples):
-                    self._install_individual_gradients(messages, counts, global_samples)
+                if self._split_copy is None or not self._install_dense_gradients(messages, weights, denominator):
+                    self._install_individual_gradients(messages, weights, denominator)
                 elif self.device.type == "cuda":
                     used_cuda_bulk = True
-            if global_samples:
+            elif tokens:
+                with torch.no_grad():
+                    for p in self._trainable:
+                        if p.grad is not None:
+                            p.grad.div_(tokens)
+            if denominator:
                 self._update_optimizer()
             result = dict(times_s=times, loss=mean_loss)
+            if tokens is not None:
+                result["valid_tokens"] = tokens
             if self._route_feedback:
                 challengers = [i for i, (head, _) in enumerate(messages) if head.get("route_challenger") is True]
                 if challengers:
@@ -2145,11 +2293,20 @@ class HybridTrainer:
                                                        latency_timing, caps, warm, challengers,
                                                        ordinary_dispatch and uplink is None)
         record.update(step=index + 1, allocations=counts, next_allocations=next_counts)
+        if hint_note is not None:
+            record["partition_hint"] = hint_note
         if self._history and counts != self._history[-1]["allocations"]:
             self._changes += 1
         if route_observation is not None:
             routing.commit(*route_observation)
+        if not self._history and getattr(self, "_selection_trace", None) == {}:
+            self._selection_trace.update(allocations=list(record["allocations"]), times_s=list(record["times_s"]))
+            if hint_note is not None:
+                self._selection_trace["partition_applied"] = hint_note["applied"]
         self._history.append(record)
+        completed = getattr(self, "_selection_steps", None)
+        if completed is not None:
+            completed[0] += 1
         if used_cuda_bulk:
             self._cuda_bulk_steps += 1
         return _snapshot(record)
@@ -2256,6 +2413,10 @@ class HybridTrainer:
         result = dict(dynamic=self.dynamic, microbatch_alignment=self._align_local_pair,
                       devices=list(self.devices), samples_by_rank=list(self._totals),
                       steps=len(self._history), dispatch_changes=self._changes, history=_snapshot(self._history))
+        if self._frozen_base is not None:
+            result["frozen_base"] = dict(fingerprint=self._frozen_base.fingerprint,
+                                         omitted_bytes=self._frozen_base.omitted_bytes,
+                                         raw_state_bytes=sum(t.numel() * t.element_size() for t in self._state))
         if self._operator_routing is not None:
             result["operator_routing"] = self._operator_routing.report()
         if self._cuda_bulk_steps is not None:
@@ -2395,6 +2556,7 @@ class HybridTrainer:
                 raise ValueError("Host ranks disagree on first-batch calibration coverage")
         first = messages[0][1][0]
         total, trainable = first["total"], first["trainable"]
+        tokens = total_tokens([head for _, (head, _) in messages])
         records, parts, resets = [], [], []
         for i, (h, data) in messages:
             if h["total"] != total or h["trainable"] != trainable:
@@ -2402,9 +2564,12 @@ class HybridTrainer:
             records.append((i, h["n"], h["loss"], h["seconds"], len(data)))
             if h.get("team_changed"):
                 resets.append(i)
-            parts.append((h["mask"], data, h["n"] / total if total else 0.))
+            scale = 1. if tokens is not None else (h["n"] / total if total else 0.)
+            parts.append((h["mask"], data, scale))
         mask, weighted = self._sum_gradients(parts)
         header = dict(members=records, total=total, trainable=trainable, mask=mask)
+        if tokens is not None:
+            header["valid_tokens"] = tokens
         if ranges is not None:
             header[_first_batch_pilot.RANGES] = ranges
         if self._route_feedback:
@@ -2509,8 +2674,12 @@ class HybridTrainer:
             if streamed is None:
                 parts.append((h["mask"], data, 1.))
         warm = self._collect_warm_allocation(warm_offers, counts) if warm_offers is not None else None
-        mean_loss = _weighted_loss(losses, counts, total)
+        tokens = total_tokens([header for header, _ in reports])
+        denominator = total if tokens is None else tokens
+        mean_loss = _weighted_loss(losses, counts if tokens is None else [1] * self.world_size, denominator)
         mask, flat = streamed if streamed is not None else self._sum_gradients(parts)
+        if tokens:
+            flat.div_(tokens)
         if self._split_copy is None or not self._install_dense_gradients(None, counts, total, merged=(mask, flat)):
             offset = 0
             for p, used in zip(self._trainable, mask):
@@ -2519,7 +2688,7 @@ class HybridTrainer:
                     offset += p.numel()
                 else:
                     p.grad = None
-        if total:
+        if denominator:
             self._update_optimizer()
         weights = self._weights()
         traffic = dict(remote_gradient_payload_bytes=host_bytes,
@@ -2529,6 +2698,8 @@ class HybridTrainer:
         if streamed is not None:
             traffic["streamed_gradient_groups"] = sum(length > 0 for _, length in reports[1:])
         result = dict(times_s=times, loss=mean_loss, transport=traffic)
+        if tokens is not None:
+            result["valid_tokens"] = tokens
         if challengers:
             result["route_challengers"] = challengers
         if self._slow_probe_enabled:
@@ -3219,7 +3390,7 @@ class HybridTrainer:
                             try:
                                 offers = [header["weight_offer"] for header, _ in reports[1:]]
                                 started = time.perf_counter()
-                                has_samples = reports[0][0]["total"] > 0
+                                has_samples = meta.get("valid_tokens", reports[0][0]["total"]) > 0
                                 if isinstance(link, _quantized_weight.QuantizedWeightLink):
                                     # Optimizer hooks may have changed root storage after the collective inputs.
                                     if has_samples and not _quantized_weight.parameters_safe_layout(self.torch, self._state):

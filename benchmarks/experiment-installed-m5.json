@@ -1,0 +1,3109 @@
+{
+  "version": "0.5.0.dev3",
+  "platform": "Apple M5, local MPS and CPU, isolated LoRA environment",
+  "scope": "Two additional pairs with serial MPS controls, two execution orders. No tuning or joint comparisons here. Process startup, validation and teardown included. Repeats also include callback quality checks.",
+  "controls": "benchmarks/experiment-m5.json",
+  "controls_sha256": "96f8cf7ba31fd25ee6940bed98cfbc8e588e9c0f2fca71cb47636ba4568dcf84",
+  "pairs": [
+    {
+      "case_number": 3,
+      "seeds": [
+        52205,
+        52206
+      ],
+      "order": [
+        "concurrent",
+        "serial"
+      ],
+      "placement": "reverse",
+      "elapsed_concurrent_s": 26.185961999999563,
+      "elapsed_mps_s": 33.20865387500089,
+      "saved_percent": 21.14717417163342,
+      "max_abs_difference": 0.00017819459410972627,
+      "failed_attempts": 0,
+      "serial": {
+        "wall_s": 33.20865387500089,
+        "runs": [
+          {
+            "seed": 52205,
+            "device": "accelerator",
+            "start_s": 6.0792001022491604e-05,
+            "end_s": 16.599501042001066,
+            "status": 0,
+            "file": "installed-serial-52205.json",
+            "report": {
+              "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+              "contract": {
+                "alpha": 16,
+                "batch_size": 2,
+                "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                "devices": [
+                  "mps"
+                ],
+                "dtype": "float32",
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "initial_adapter_sha256": "c08804a49d656e7cc897ec38311e50fdffb56ded646bd518cc722b879202dde6",
+                "lora_rank": 8,
+                "lr": 0.0001,
+                "max_length": 64,
+                "mode": "single",
+                "model": "qwen2",
+                "peft": "0.18.1",
+                "seed": 52205,
+                "steps": 32,
+                "targets": [
+                  "q_proj",
+                  "v_proj"
+                ],
+                "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                "trainable_parameters": 540672,
+                "transformers": "4.57.6",
+                "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+              },
+              "history": [
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.490233978667817,
+                  "valid_tokens": 77
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.787633305102323,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.65279541015625,
+                  "valid_tokens": 65
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.84482790389151,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.803525830878586,
+                  "valid_tokens": 61
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0779180353338065,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.337290445963542,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.250148228236607,
+                  "valid_tokens": 112
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.268234461954195,
+                  "valid_tokens": 73
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.463393202773085,
+                  "valid_tokens": 111
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.984936800870028,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.576437080855918,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.107169073981208,
+                  "valid_tokens": 74
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.4679981100148165,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.349275914634147,
+                  "valid_tokens": 82
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0918512517755685,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.584428384270467,
+                  "valid_tokens": 71
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.604598721590909,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.889721032344934,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.245264513739224,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.059104145437047,
+                  "valid_tokens": 69
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.286671764445755,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.375606476314484,
+                  "valid_tokens": 63
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.365256473935884,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.403025599888393,
+                  "valid_tokens": 70
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.334098883434734,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.416911508845187,
+                  "valid_tokens": 87
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.776973179408482,
+                  "valid_tokens": 126
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.089048258463541,
+                  "valid_tokens": 75
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.741034613715278,
+                  "valid_tokens": 117
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.332206062648607,
+                  "valid_tokens": 92
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.079986087859623,
+                  "valid_tokens": 126
+                }
+              ],
+              "optimizer_steps": 32,
+              "physical_hosts_checked": false,
+              "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+              "training_seconds": 6.36154579200047,
+              "transport": "FileStore",
+              "valid_tokens": 2978,
+              "validation_before": 4.8185228271484375,
+              "validation_before_seconds": 0.4274247909997939,
+              "validation_loss": 4.576620686848958,
+              "validation_seconds": 0.3524382079995121,
+              "validation_tokens": 375,
+              "workers": [
+                {
+                  "adapter_sha256": "422c2164f54981c5fb036fd4a0b5c31dfb8717d721af4863700f1d84e26e7d41",
+                  "cpu_threads": 4,
+                  "device": "mps",
+                  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                  "gradient_upload_bytes": null,
+                  "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                  "microbatch_size": 1,
+                  "node_rank": 0,
+                  "rank": 0,
+                  "resumed_from_step": 0,
+                  "samples": [
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2
+                  ],
+                  "starts": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "torch": "2.15.0",
+                  "trainer_init_seconds": 0.7635516669997742,
+                  "trajectory_sha256": "2d5fe52f57f92cda68aa78cf1fbf581b2b1867a661181d4e9526641e5321227b",
+                  "weights_download_bytes": null
+                }
+              ],
+              "wall_seconds": 16.361503792000804
+            }
+          },
+          {
+            "seed": 52206,
+            "device": "accelerator",
+            "start_s": 16.59971158299959,
+            "end_s": 33.20856737500071,
+            "status": 0,
+            "file": "installed-serial-52206.json",
+            "report": {
+              "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+              "contract": {
+                "alpha": 16,
+                "batch_size": 2,
+                "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                "devices": [
+                  "mps"
+                ],
+                "dtype": "float32",
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "initial_adapter_sha256": "fefd56d4adb8fcecf8b537be4d7b1951211bc216d16c7be6d3968ed9c8c5f826",
+                "lora_rank": 8,
+                "lr": 0.0001,
+                "max_length": 64,
+                "mode": "single",
+                "model": "qwen2",
+                "peft": "0.18.1",
+                "seed": 52206,
+                "steps": 32,
+                "targets": [
+                  "q_proj",
+                  "v_proj"
+                ],
+                "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                "trainable_parameters": 540672,
+                "transformers": "4.57.6",
+                "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+              },
+              "history": [
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.490233978667817,
+                  "valid_tokens": 77
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.787374580855918,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.653348482572115,
+                  "valid_tokens": 65
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.843572652564858,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.804377821625256,
+                  "valid_tokens": 61
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.07774658203125,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.3351357199928975,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.249856676374163,
+                  "valid_tokens": 112
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.271802928349743,
+                  "valid_tokens": 73
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.465198413745777,
+                  "valid_tokens": 111
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.982504642370976,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.578699702710177,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.103419948268581,
+                  "valid_tokens": 74
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.470262198612608,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.3408873023056405,
+                  "valid_tokens": 82
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0929632013494315,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.578460693359375,
+                  "valid_tokens": 71
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.598419744318182,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.891927545720881,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.240986791150323,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0556751195935234,
+                  "valid_tokens": 69
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.2799054991524175,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.3749801393539185,
+                  "valid_tokens": 63
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.359180318898168,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.405939156668527,
+                  "valid_tokens": 70
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.338274120229535,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.407378799613865,
+                  "valid_tokens": 87
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.763230096726191,
+                  "valid_tokens": 126
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0898209635416665,
+                  "valid_tokens": 75
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.7428896651308765,
+                  "valid_tokens": 117
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.324775364087976,
+                  "valid_tokens": 92
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.091687399243551,
+                  "valid_tokens": 126
+                }
+              ],
+              "optimizer_steps": 32,
+              "physical_hosts_checked": false,
+              "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+              "training_seconds": 6.357691041999715,
+              "transport": "FileStore",
+              "valid_tokens": 2978,
+              "validation_before": 4.8185228271484375,
+              "validation_before_seconds": 0.42225120900002366,
+              "validation_loss": 4.57212744140625,
+              "validation_seconds": 0.35490008300075715,
+              "validation_tokens": 375,
+              "workers": [
+                {
+                  "adapter_sha256": "5fbfb4598adafdb74cc640822bda9e138fba90a89b215034ebd85fc547343030",
+                  "cpu_threads": 4,
+                  "device": "mps",
+                  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                  "gradient_upload_bytes": null,
+                  "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                  "microbatch_size": 1,
+                  "node_rank": 0,
+                  "rank": 0,
+                  "resumed_from_step": 0,
+                  "samples": [
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2
+                  ],
+                  "starts": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "torch": "2.15.0",
+                  "trainer_init_seconds": 0.7651452500012965,
+                  "trajectory_sha256": "69e7558302afc57f6877fd36b4bfa1685afcc378a496ee9ba1d1bb1392c76f72",
+                  "weights_download_bytes": null
+                }
+              ],
+              "wall_seconds": 16.37183550000009
+            }
+          }
+        ],
+        "checks": [
+          {
+            "quality_ok": true,
+            "errors": [],
+            "max_abs_difference": 0.00017749304058956028
+          },
+          {
+            "quality_ok": true,
+            "errors": [],
+            "max_abs_difference": 0.00017819459410972627
+          }
+        ]
+      },
+      "execution": {
+        "case_number": 3,
+        "seeds": [
+          52205,
+          52206
+        ],
+        "placement": "reverse",
+        "selected": "independent",
+        "quality_ok": true,
+        "makespan_seconds": 26.185961999999563,
+        "retries": 0,
+        "failed_attempts": 0,
+        "failed_tasks": [],
+        "tasks": [
+          {
+            "task": "first",
+            "resources": [
+              "cpu"
+            ],
+            "quality_ok": true,
+            "retries": 0,
+            "start_seconds": 8.424999941780698e-05,
+            "end_seconds": 26.185852832999444,
+            "attempts": [
+              {
+                "attempt": 1,
+                "quality_ok": true,
+                "result": {
+                  "run": {
+                    "seed": 52205,
+                    "device": "cpu",
+                    "start_s": 0.00018404199909127783,
+                    "end_s": 26.18509599999925,
+                    "status": 0,
+                    "file": "planned-1-52205.json",
+                    "report": {
+                      "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+                      "contract": {
+                        "alpha": 16,
+                        "batch_size": 2,
+                        "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                        "devices": [
+                          "cpu"
+                        ],
+                        "dtype": "float32",
+                        "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                        "initial_adapter_sha256": "c08804a49d656e7cc897ec38311e50fdffb56ded646bd518cc722b879202dde6",
+                        "lora_rank": 8,
+                        "lr": 0.0001,
+                        "max_length": 64,
+                        "mode": "single",
+                        "model": "qwen2",
+                        "peft": "0.18.1",
+                        "seed": 52205,
+                        "steps": 32,
+                        "targets": [
+                          "q_proj",
+                          "v_proj"
+                        ],
+                        "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                        "trainable_parameters": 540672,
+                        "transformers": "4.57.6",
+                        "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+                      },
+                      "history": [
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.490097244064529,
+                          "valid_tokens": 77
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.787496111034292,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.65266348031851,
+                          "valid_tokens": 65
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.844708712595813,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.803402259701588,
+                          "valid_tokens": 61
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.077777654474432,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.337140632398201,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.250005449567523,
+                          "valid_tokens": 112
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.2681031945633565,
+                          "valid_tokens": 73
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.46325903540259,
+                          "valid_tokens": 111
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.984813805782434,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.576288543971239,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.1070234968855575,
+                          "valid_tokens": 74
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.4678670948949355,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.349124443240282,
+                          "valid_tokens": 82
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.091715309836648,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.584297287632042,
+                          "valid_tokens": 71
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.6044544566761365,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.889568906841856,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.24511403050916,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.058974998584692,
+                          "valid_tokens": 69
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.286527237802182,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.375463092137897,
+                          "valid_tokens": 63
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.365127037311423,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.402877371651786,
+                          "valid_tokens": 70
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.33397465258573,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.416734015804598,
+                          "valid_tokens": 87
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.776851109095982,
+                          "valid_tokens": 126
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.088931477864583,
+                          "valid_tokens": 75
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.740901066706731,
+                          "valid_tokens": 117
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.332091621730639,
+                          "valid_tokens": 92
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.079869830419147,
+                          "valid_tokens": 126
+                        }
+                      ],
+                      "optimizer_steps": 32,
+                      "physical_hosts_checked": false,
+                      "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+                      "training_seconds": 14.449776957999347,
+                      "transport": "FileStore",
+                      "valid_tokens": 2978,
+                      "validation_before": 4.818392700195313,
+                      "validation_before_seconds": 1.6568051670001296,
+                      "validation_loss": 4.5765087890625,
+                      "validation_seconds": 0.6491252089999762,
+                      "validation_tokens": 375,
+                      "workers": [
+                        {
+                          "adapter_sha256": "a02be6f0bc4d20ee88bff5625d667c61e78a12232c3390bd3843a9aad3b260ff",
+                          "cpu_threads": 4,
+                          "device": "cpu",
+                          "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                          "gradient_upload_bytes": null,
+                          "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                          "microbatch_size": 1,
+                          "node_rank": 0,
+                          "rank": 0,
+                          "resumed_from_step": 0,
+                          "samples": [
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2
+                          ],
+                          "starts": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "torch": "2.15.0",
+                          "trainer_init_seconds": 0.6679973749996861,
+                          "trajectory_sha256": "f06a3e3af31e50f7ba24a39324fd91ac820004341221b5bbf1276bc264f71e02",
+                          "weights_download_bytes": null
+                        }
+                      ],
+                      "wall_seconds": 25.934281207999447
+                    }
+                  },
+                  "quality_ok": true,
+                  "errors": [],
+                  "max_abs_difference": 0.00017749304058956028
+                },
+                "failure": null,
+                "error_type": null,
+                "start_seconds": 8.424999941780698e-05,
+                "end_seconds": 26.185852832999444,
+                "elapsed_seconds": 26.185768583000026
+              }
+            ]
+          },
+          {
+            "task": "second",
+            "resources": [
+              "mps"
+            ],
+            "quality_ok": true,
+            "retries": 0,
+            "start_seconds": 0.0001980420001927996,
+            "end_seconds": 19.203111708000506,
+            "attempts": [
+              {
+                "attempt": 1,
+                "quality_ok": true,
+                "result": {
+                  "run": {
+                    "seed": 52206,
+                    "device": "accelerator",
+                    "start_s": 0.0002828329998010304,
+                    "end_s": 19.201955999998972,
+                    "status": 0,
+                    "file": "planned-1-52206.json",
+                    "report": {
+                      "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+                      "contract": {
+                        "alpha": 16,
+                        "batch_size": 2,
+                        "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                        "devices": [
+                          "mps"
+                        ],
+                        "dtype": "float32",
+                        "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                        "initial_adapter_sha256": "fefd56d4adb8fcecf8b537be4d7b1951211bc216d16c7be6d3968ed9c8c5f826",
+                        "lora_rank": 8,
+                        "lr": 0.0001,
+                        "max_length": 64,
+                        "mode": "single",
+                        "model": "qwen2",
+                        "peft": "0.18.1",
+                        "seed": 52206,
+                        "steps": 32,
+                        "targets": [
+                          "q_proj",
+                          "v_proj"
+                        ],
+                        "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                        "trainable_parameters": 540672,
+                        "transformers": "4.57.6",
+                        "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+                      },
+                      "history": [
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.490233978667817,
+                          "valid_tokens": 77
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.787374580855918,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.653348482572115,
+                          "valid_tokens": 65
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.843572652564858,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.804377821625256,
+                          "valid_tokens": 61
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.07774658203125,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.3351357199928975,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.249856676374163,
+                          "valid_tokens": 112
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.271802928349743,
+                          "valid_tokens": 73
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.465198413745777,
+                          "valid_tokens": 111
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.982504642370976,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.578699702710177,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.103419948268581,
+                          "valid_tokens": 74
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.470262198612608,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.3408873023056405,
+                          "valid_tokens": 82
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.0929632013494315,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.578460693359375,
+                          "valid_tokens": 71
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.598419744318182,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.891927545720881,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.240986791150323,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.0556751195935234,
+                          "valid_tokens": 69
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.2799054991524175,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.3749801393539185,
+                          "valid_tokens": 63
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.359180318898168,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.405939156668527,
+                          "valid_tokens": 70
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.338274120229535,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.407378799613865,
+                          "valid_tokens": 87
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.763230096726191,
+                          "valid_tokens": 126
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.0898209635416665,
+                          "valid_tokens": 75
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.7428896651308765,
+                          "valid_tokens": 117
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.324775364087976,
+                          "valid_tokens": 92
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.091687399243551,
+                          "valid_tokens": 126
+                        }
+                      ],
+                      "optimizer_steps": 32,
+                      "physical_hosts_checked": false,
+                      "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+                      "training_seconds": 7.1355412080010865,
+                      "transport": "FileStore",
+                      "valid_tokens": 2978,
+                      "validation_before": 4.8185228271484375,
+                      "validation_before_seconds": 0.4958987079990038,
+                      "validation_loss": 4.57212744140625,
+                      "validation_seconds": 0.3967557500000112,
+                      "validation_tokens": 375,
+                      "workers": [
+                        {
+                          "adapter_sha256": "5fbfb4598adafdb74cc640822bda9e138fba90a89b215034ebd85fc547343030",
+                          "cpu_threads": 4,
+                          "device": "mps",
+                          "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                          "gradient_upload_bytes": null,
+                          "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                          "microbatch_size": 1,
+                          "node_rank": 0,
+                          "rank": 0,
+                          "resumed_from_step": 0,
+                          "samples": [
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2
+                          ],
+                          "starts": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "torch": "2.15.0",
+                          "trainer_init_seconds": 0.8564215420010441,
+                          "trajectory_sha256": "69e7558302afc57f6877fd36b4bfa1685afcc378a496ee9ba1d1bb1392c76f72",
+                          "weights_download_bytes": null
+                        }
+                      ],
+                      "wall_seconds": 18.80894979200093
+                    }
+                  },
+                  "quality_ok": true,
+                  "errors": [],
+                  "max_abs_difference": 0.00017819459410972627
+                },
+                "failure": null,
+                "error_type": null,
+                "start_seconds": 0.0001980420001927996,
+                "end_seconds": 19.203111708000506,
+                "elapsed_seconds": 19.202913666000313
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_number": 2,
+      "seeds": [
+        52203,
+        52204
+      ],
+      "order": [
+        "serial",
+        "concurrent"
+      ],
+      "placement": "reverse",
+      "elapsed_concurrent_s": 26.14277579100053,
+      "elapsed_mps_s": 33.19323395799984,
+      "saved_percent": 21.24064854879887,
+      "max_abs_difference": 0.00019047178071129878,
+      "failed_attempts": 0,
+      "serial": {
+        "wall_s": 33.19323395799984,
+        "runs": [
+          {
+            "seed": 52203,
+            "device": "accelerator",
+            "start_s": 7.512499905715231e-05,
+            "end_s": 16.681812875000105,
+            "status": 0,
+            "file": "installed-serial-52203.json",
+            "report": {
+              "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+              "contract": {
+                "alpha": 16,
+                "batch_size": 2,
+                "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                "devices": [
+                  "mps"
+                ],
+                "dtype": "float32",
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "initial_adapter_sha256": "2f909f19d301c104458471966cb6efe8cfd0c2c4cea9f8dc617c5456a5cb1b36",
+                "lora_rank": 8,
+                "lr": 0.0001,
+                "max_length": 64,
+                "mode": "single",
+                "model": "qwen2",
+                "peft": "0.18.1",
+                "seed": 52203,
+                "steps": 32,
+                "targets": [
+                  "q_proj",
+                  "v_proj"
+                ],
+                "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                "trainable_parameters": 540672,
+                "transformers": "4.57.6",
+                "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+              },
+              "history": [
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.490233978667817,
+                  "valid_tokens": 77
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.787065084001659,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.652782264122596,
+                  "valid_tokens": 65
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.846002542747642,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.803301701780225,
+                  "valid_tokens": 61
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.07703690962358,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.334949840198863,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.252250671386719,
+                  "valid_tokens": 112
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.266838178242723,
+                  "valid_tokens": 73
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.465156074042793,
+                  "valid_tokens": 111
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.986804384173769,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.580067322317478,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.102903211438978,
+                  "valid_tokens": 74
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.471301900929418,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.3434865067644814,
+                  "valid_tokens": 82
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.093585759943182,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.580686757262324,
+                  "valid_tokens": 71
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.603383567116477,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.889845876982718,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.246657272865033,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.055539338485055,
+                  "valid_tokens": 69
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.2812494241966395,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.369027758401538,
+                  "valid_tokens": 63
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.364045767948546,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.399008614676339,
+                  "valid_tokens": 70
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.334784853774889,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.4125345164331895,
+                  "valid_tokens": 87
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.768959166511657,
+                  "valid_tokens": 126
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.085354410807292,
+                  "valid_tokens": 75
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.741923014322917,
+                  "valid_tokens": 117
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.336611872134001,
+                  "valid_tokens": 92
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.090175083705357,
+                  "valid_tokens": 126
+                }
+              ],
+              "optimizer_steps": 32,
+              "physical_hosts_checked": false,
+              "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+              "training_seconds": 6.354460040998674,
+              "transport": "FileStore",
+              "valid_tokens": 2978,
+              "validation_before": 4.8185228271484375,
+              "validation_before_seconds": 0.41881970900067245,
+              "validation_loss": 4.570152221679687,
+              "validation_seconds": 0.351749875000678,
+              "validation_tokens": 375,
+              "workers": [
+                {
+                  "adapter_sha256": "33767476e6b1d7e0ffafc063090a58a374be19659d1cdc6992e64d1781f4d509",
+                  "cpu_threads": 4,
+                  "device": "mps",
+                  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                  "gradient_upload_bytes": null,
+                  "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                  "microbatch_size": 1,
+                  "node_rank": 0,
+                  "rank": 0,
+                  "resumed_from_step": 0,
+                  "samples": [
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2
+                  ],
+                  "starts": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "torch": "2.15.0",
+                  "trainer_init_seconds": 0.7694890839993604,
+                  "trajectory_sha256": "277e54d6f4cd64bfd3133436dd5a6655a79b36d0b8c983ae4be1cc6814d88a7a",
+                  "weights_download_bytes": null
+                }
+              ],
+              "wall_seconds": 16.445571917000052
+            }
+          },
+          {
+            "seed": 52204,
+            "device": "accelerator",
+            "start_s": 16.682020958000066,
+            "end_s": 33.19313987499845,
+            "status": 0,
+            "file": "installed-serial-52204.json",
+            "report": {
+              "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+              "contract": {
+                "alpha": 16,
+                "batch_size": 2,
+                "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                "devices": [
+                  "mps"
+                ],
+                "dtype": "float32",
+                "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                "initial_adapter_sha256": "4c20a6c4c553d0684d61bf4f9b984c5f2ff07f155556f5d70368e4a92e0b4ecb",
+                "lora_rank": 8,
+                "lr": 0.0001,
+                "max_length": 64,
+                "mode": "single",
+                "model": "qwen2",
+                "peft": "0.18.1",
+                "seed": 52204,
+                "steps": 32,
+                "targets": [
+                  "q_proj",
+                  "v_proj"
+                ],
+                "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                "trainable_parameters": 540672,
+                "transformers": "4.57.6",
+                "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+              },
+              "history": [
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.490233978667817,
+                  "valid_tokens": 77
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.786647020188053,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.652727332481971,
+                  "valid_tokens": 65
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.8436002911261795,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.803352731173156,
+                  "valid_tokens": 61
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.075244140625,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.329961603338068,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.249269212995257,
+                  "valid_tokens": 112
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.265581522902397,
+                  "valid_tokens": 73
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.462026235219595,
+                  "valid_tokens": 111
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.982734448982008,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.580996893148507,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0981156632706925,
+                  "valid_tokens": 74
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.470108558391702,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.339326439834222,
+                  "valid_tokens": 82
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.089723899147727,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.574703592649648,
+                  "valid_tokens": 71
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.597354958274147,
+                  "valid_tokens": 110
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.886790882457387,
+                  "valid_tokens": 66
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.238267043541217,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.0519541864809785,
+                  "valid_tokens": 69
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.281326006043632,
+                  "valid_tokens": 106
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.368910047743055,
+                  "valid_tokens": 63
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.3626293313914335,
+                  "valid_tokens": 116
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.400307355608259,
+                  "valid_tokens": 70
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.332258646467091,
+                  "valid_tokens": 113
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.409210205078125,
+                  "valid_tokens": 87
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.759314158606151,
+                  "valid_tokens": 126
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.087019856770834,
+                  "valid_tokens": 75
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.736779367821848,
+                  "valid_tokens": 117
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 5.330506034519361,
+                  "valid_tokens": 92
+                },
+                {
+                  "allocations": [
+                    2
+                  ],
+                  "loss": 4.083589584108383,
+                  "valid_tokens": 126
+                }
+              ],
+              "optimizer_steps": 32,
+              "physical_hosts_checked": false,
+              "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+              "training_seconds": 6.359136040999147,
+              "transport": "FileStore",
+              "valid_tokens": 2978,
+              "validation_before": 4.8185228271484375,
+              "validation_before_seconds": 0.4199967499989725,
+              "validation_loss": 4.566620768229167,
+              "validation_seconds": 0.35087066599953687,
+              "validation_tokens": 375,
+              "workers": [
+                {
+                  "adapter_sha256": "595da7862b9eef10e1a11998d1a340428543d2bfc847e019ed1c673b23970aa7",
+                  "cpu_threads": 4,
+                  "device": "mps",
+                  "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                  "gradient_upload_bytes": null,
+                  "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                  "microbatch_size": 1,
+                  "node_rank": 0,
+                  "rank": 0,
+                  "resumed_from_step": 0,
+                  "samples": [
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2,
+                    2
+                  ],
+                  "starts": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "torch": "2.15.0",
+                  "trainer_init_seconds": 0.7733517500000744,
+                  "trajectory_sha256": "affa819f8372b73d5057d84971456e69f0d3d0fb8980848c98ac489338d32732",
+                  "weights_download_bytes": null
+                }
+              ],
+              "wall_seconds": 16.27460812499885
+            }
+          }
+        ],
+        "checks": [
+          {
+            "quality_ok": true,
+            "errors": [],
+            "max_abs_difference": 0.00019047178071129878
+          },
+          {
+            "quality_ok": true,
+            "errors": [],
+            "max_abs_difference": 0.00017959770114917006
+          }
+        ]
+      },
+      "execution": {
+        "case_number": 2,
+        "seeds": [
+          52203,
+          52204
+        ],
+        "placement": "reverse",
+        "selected": "independent",
+        "quality_ok": true,
+        "makespan_seconds": 26.14277579100053,
+        "retries": 0,
+        "failed_attempts": 0,
+        "failed_tasks": [],
+        "tasks": [
+          {
+            "task": "first",
+            "resources": [
+              "cpu"
+            ],
+            "quality_ok": true,
+            "retries": 0,
+            "start_seconds": 9.487500028626528e-05,
+            "end_seconds": 26.142636124999626,
+            "attempts": [
+              {
+                "attempt": 1,
+                "quality_ok": true,
+                "result": {
+                  "run": {
+                    "seed": 52203,
+                    "device": "cpu",
+                    "start_s": 0.0001923750005516922,
+                    "end_s": 26.14168533299926,
+                    "status": 0,
+                    "file": "planned-1-52203.json",
+                    "report": {
+                      "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+                      "contract": {
+                        "alpha": 16,
+                        "batch_size": 2,
+                        "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                        "devices": [
+                          "cpu"
+                        ],
+                        "dtype": "float32",
+                        "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                        "initial_adapter_sha256": "2f909f19d301c104458471966cb6efe8cfd0c2c4cea9f8dc617c5456a5cb1b36",
+                        "lora_rank": 8,
+                        "lr": 0.0001,
+                        "max_length": 64,
+                        "mode": "single",
+                        "model": "qwen2",
+                        "peft": "0.18.1",
+                        "seed": 52203,
+                        "steps": 32,
+                        "targets": [
+                          "q_proj",
+                          "v_proj"
+                        ],
+                        "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                        "trainable_parameters": 540672,
+                        "transformers": "4.57.6",
+                        "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+                      },
+                      "history": [
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.490097244064529,
+                          "valid_tokens": 77
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.786931130738385,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.6526517427884615,
+                          "valid_tokens": 65
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.845885078862028,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.803177630315061,
+                          "valid_tokens": 61
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.076901522549716,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.334803725733901,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.252105167933872,
+                          "valid_tokens": 112
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.266701894263699,
+                          "valid_tokens": 73
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.465009809614302,
+                          "valid_tokens": 111
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.9866943359375,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.579925807176438,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.102753510346284,
+                          "valid_tokens": 74
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.471164045662715,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.343331685880336,
+                          "valid_tokens": 82
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.093447043678977,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.580552651848592,
+                          "valid_tokens": 71
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.6032326438210225,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.889695601029829,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.246511525121228,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.05540576879529,
+                          "valid_tokens": 69
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.2810979879127355,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.368880014570933,
+                          "valid_tokens": 63
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.363908438846983,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.398861258370536,
+                          "valid_tokens": 70
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.334647659706858,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.412344044652478,
+                          "valid_tokens": 87
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.768825954861111,
+                          "valid_tokens": 126
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.085217692057292,
+                          "valid_tokens": 75
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.7417785122863245,
+                          "valid_tokens": 117
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.336482835852581,
+                          "valid_tokens": 92
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.090033152746776,
+                          "valid_tokens": 126
+                        }
+                      ],
+                      "optimizer_steps": 32,
+                      "physical_hosts_checked": false,
+                      "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+                      "training_seconds": 14.467253082999378,
+                      "transport": "FileStore",
+                      "valid_tokens": 2978,
+                      "validation_before": 4.818392700195313,
+                      "validation_before_seconds": 1.5955162919999566,
+                      "validation_loss": 4.570037312825521,
+                      "validation_seconds": 0.6490318750002189,
+                      "validation_tokens": 375,
+                      "workers": [
+                        {
+                          "adapter_sha256": "515c9d88c906997098f3b6b4c9e0961a68526f8d0495ac7dca36b6e9f9e58b2d",
+                          "cpu_threads": 4,
+                          "device": "cpu",
+                          "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                          "gradient_upload_bytes": null,
+                          "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                          "microbatch_size": 1,
+                          "node_rank": 0,
+                          "rank": 0,
+                          "resumed_from_step": 0,
+                          "samples": [
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2
+                          ],
+                          "starts": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "torch": "2.15.0",
+                          "trainer_init_seconds": 0.6656574170010572,
+                          "trajectory_sha256": "2d716ed0d26e9addfffa00c13db82aa21ec4b85b84c90b64ba5799f6504a53bf",
+                          "weights_download_bytes": null
+                        }
+                      ],
+                      "wall_seconds": 25.886858666999615
+                    }
+                  },
+                  "quality_ok": true,
+                  "errors": [],
+                  "max_abs_difference": 0.00019047178071129878
+                },
+                "failure": null,
+                "error_type": null,
+                "start_seconds": 9.487500028626528e-05,
+                "end_seconds": 26.142636124999626,
+                "elapsed_seconds": 26.14254124999934
+              }
+            ]
+          },
+          {
+            "task": "second",
+            "resources": [
+              "mps"
+            ],
+            "quality_ok": true,
+            "retries": 0,
+            "start_seconds": 0.00020895800116704777,
+            "end_seconds": 19.027876083000592,
+            "attempts": [
+              {
+                "attempt": 1,
+                "quality_ok": true,
+                "result": {
+                  "run": {
+                    "seed": 52204,
+                    "device": "accelerator",
+                    "start_s": 0.00029120799990778323,
+                    "end_s": 19.02677816600044,
+                    "status": 0,
+                    "file": "planned-1-52204.json",
+                    "report": {
+                      "byte_scope": "Peer Store values during optimizer steps, including frame metadata. Excludes initialization, control traffic outside step frames and network headers. Null means unobserved. No physical bandwidth estimate.",
+                      "contract": {
+                        "alpha": 16,
+                        "batch_size": 2,
+                        "config_sha256": "6026a03cb42253ddc61c2deb10c96cbe6e4f945e3ace473ae5aa7bbb1f298e2e",
+                        "devices": [
+                          "mps"
+                        ],
+                        "dtype": "float32",
+                        "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                        "initial_adapter_sha256": "4c20a6c4c553d0684d61bf4f9b984c5f2ff07f155556f5d70368e4a92e0b4ecb",
+                        "lora_rank": 8,
+                        "lr": 0.0001,
+                        "max_length": 64,
+                        "mode": "single",
+                        "model": "qwen2",
+                        "peft": "0.18.1",
+                        "seed": 52204,
+                        "steps": 32,
+                        "targets": [
+                          "q_proj",
+                          "v_proj"
+                        ],
+                        "train_sha256": "b9f827dcebac48103fbaed99af0773e408155769dfb12be1e6dffd6bad5eb5e3",
+                        "trainable_parameters": 540672,
+                        "transformers": "4.57.6",
+                        "validation_sha256": "3c56b3856e3d809d74bb03d2be08e1ae9fe19fae7f1b28a68f4ae76de54a5657"
+                      },
+                      "history": [
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.490233978667817,
+                          "valid_tokens": 77
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.786647020188053,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.652727332481971,
+                          "valid_tokens": 65
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.8436002911261795,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.803352731173156,
+                          "valid_tokens": 61
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.075244140625,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.329961603338068,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.249269212995257,
+                          "valid_tokens": 112
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.265581522902397,
+                          "valid_tokens": 73
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.462026235219595,
+                          "valid_tokens": 111
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.982734448982008,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.580996893148507,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.0981156632706925,
+                          "valid_tokens": 74
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.470108558391702,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.339326439834222,
+                          "valid_tokens": 82
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.089723899147727,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.574703592649648,
+                          "valid_tokens": 71
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.597354958274147,
+                          "valid_tokens": 110
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.886790882457387,
+                          "valid_tokens": 66
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.238267043541217,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.0519541864809785,
+                          "valid_tokens": 69
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.281326006043632,
+                          "valid_tokens": 106
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.368910047743055,
+                          "valid_tokens": 63
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.3626293313914335,
+                          "valid_tokens": 116
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.400307355608259,
+                          "valid_tokens": 70
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.332258646467091,
+                          "valid_tokens": 113
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.409210205078125,
+                          "valid_tokens": 87
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.759314158606151,
+                          "valid_tokens": 126
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.087019856770834,
+                          "valid_tokens": 75
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.736779367821848,
+                          "valid_tokens": 117
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 5.330506034519361,
+                          "valid_tokens": 92
+                        },
+                        {
+                          "allocations": [
+                            2
+                          ],
+                          "loss": 4.083589584108383,
+                          "valid_tokens": 126
+                        }
+                      ],
+                      "optimizer_steps": 32,
+                      "physical_hosts_checked": false,
+                      "time_scope": "Rank 0 training includes updates and synchronization. Wall time includes launch, waiting for peers, model setup, hashing, validation and worker exit, excluding interpreter startup and final output publication.",
+                      "training_seconds": 7.121903582999948,
+                      "transport": "FileStore",
+                      "valid_tokens": 2978,
+                      "validation_before": 4.8185228271484375,
+                      "validation_before_seconds": 0.4839154999990569,
+                      "validation_loss": 4.566620768229167,
+                      "validation_seconds": 0.3933298339998146,
+                      "validation_tokens": 375,
+                      "workers": [
+                        {
+                          "adapter_sha256": "595da7862b9eef10e1a11998d1a340428543d2bfc847e019ed1c673b23970aa7",
+                          "cpu_threads": 4,
+                          "device": "mps",
+                          "frozen_sha256": "0be773f4aa0cf165f804851f41c0444a1f7bdbe849c6cff75121c54e85c2db2d",
+                          "gradient_upload_bytes": null,
+                          "host_sha256": "581b68e6693cdb8d08123d0f847dcfd41b292b58e145d57d44d83c8fe18ae794",
+                          "microbatch_size": 1,
+                          "node_rank": 0,
+                          "rank": 0,
+                          "resumed_from_step": 0,
+                          "samples": [
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2
+                          ],
+                          "starts": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "torch": "2.15.0",
+                          "trainer_init_seconds": 0.8548580840015347,
+                          "trajectory_sha256": "affa819f8372b73d5057d84971456e69f0d3d0fb8980848c98ac489338d32732",
+                          "weights_download_bytes": null
+                        }
+                      ],
+                      "wall_seconds": 18.646314042000085
+                    }
+                  },
+                  "quality_ok": true,
+                  "errors": [],
+                  "max_abs_difference": 0.00017959770114917006
+                },
+                "failure": null,
+                "error_type": null,
+                "start_seconds": 0.00020895800116704777,
+                "end_seconds": 19.027876083000592,
+                "elapsed_seconds": 19.027667124999425
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

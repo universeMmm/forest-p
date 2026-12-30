@@ -1,0 +1,75 @@
+{
+  "cpu": {
+    "kind": "checkpoint-writer-v1",
+    "device": "cpu",
+    "torch": "2.15.0",
+    "writer_rejected": true,
+    "owner_killed": true,
+    "checkpoint_preserved": true,
+    "resumed_from_step": 3,
+    "executed_steps": 3,
+    "optimizer_steps": 6,
+    "scheduler_steps": 6,
+    "exact": [
+      "model",
+      "optimizer",
+      "scheduler",
+      "rng"
+    ],
+    "compared_steps": [
+      3,
+      6
+    ],
+    "rng_streams": [
+      "cpu",
+      "numpy",
+      "python"
+    ],
+    "losses": [
+      0.23380155861377716,
+      6.068222522735596,
+      1.0916212797164917,
+      5.781805038452148,
+      1.4069069623947144,
+      1.7552579641342163
+    ],
+    "validation_loss": 0.3714480400085449
+  },
+  "mps": {
+    "kind": "checkpoint-writer-v1",
+    "device": "mps",
+    "torch": "2.15.0",
+    "writer_rejected": true,
+    "owner_killed": true,
+    "checkpoint_preserved": true,
+    "resumed_from_step": 3,
+    "executed_steps": 3,
+    "optimizer_steps": 6,
+    "scheduler_steps": 6,
+    "exact": [
+      "model",
+      "optimizer",
+      "scheduler",
+      "rng"
+    ],
+    "compared_steps": [
+      3,
+      6
+    ],
+    "rng_streams": [
+      "accelerator",
+      "cpu",
+      "numpy",
+      "python"
+    ],
+    "losses": [
+      0.6125715374946594,
+      3.180163860321045,
+      1.0279816389083862,
+      3.544480085372925,
+      1.7704813480377197,
+      1.9867730140686035
+    ],
+    "validation_loss": 0.3105381429195404
+  }
+}

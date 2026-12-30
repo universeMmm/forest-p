@@ -23,6 +23,7 @@ class DecoderCudaMemoryTests(unittest.TestCase):
         trainer = Mock(prefix="test", _groups=[], _batch_weight_chunks=False,
                        _warm_allocation_rank=None, _warm_allocation_mixed_caps=None)
         trainer._wide_uplink = None
+        trainer.report.return_value = {"operator_routing": {"device": device, "workloads": []}}
         store = Mock()
         events = []
         store.set.side_effect = lambda key, value: events.append(key)
@@ -50,6 +51,7 @@ class DecoderCudaMemoryTests(unittest.TestCase):
             cli.worker(args)
         key, value = store.set.call_args.args
         self.assertEqual(key, "worker/1")
+        self.assertEqual(json.loads(value)["operator_routing"], trainer.report.return_value["operator_routing"])
         return json.loads(value), events[events.index("sync"):], api.cuda
 
     def test_cuda_peak_window_and_device(self):

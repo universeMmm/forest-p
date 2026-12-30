@@ -245,8 +245,12 @@ class LocalRendezvousTests(unittest.TestCase):
             finally:
                 (root / "release").touch()
                 if launcher.poll() is None:
+                    # On a startup timeout, let the comparison supervisor
+                    # reap torchrun's separate process group before exiting.
+                    # Its own escalation deadline is 35 seconds.
+                    launcher.send_signal(signal.SIGINT)
                     try:
-                        launcher.wait(timeout=5)
+                        launcher.wait(timeout=40)
                     except subprocess.TimeoutExpired:
                         launcher.kill()
                         launcher.wait()
@@ -285,7 +289,15 @@ worker = root / "worker.py"
 original = compare.launcher_command
 
 def fixture_command(nproc, launcher, host):
-    return [*original(nproc, launcher, host)[:-2], str(worker), str(root)]
+    # The elastic agent resolves the machine name for event metadata,
+    # even with --local-addr. Isolate this DNS lookup in the supervisor
+    # only. Run the real torchrun module and both unmodified processes.
+    cmd = original(nproc, launcher, host)
+    assert cmd[1:3] == ["-m", "torch.distributed.run"]
+    bootstrap = ("import runpy, socket, sys; "
+                 "socket.getfqdn = lambda name='': 'localhost'; "
+                 "runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)")
+    return [cmd[0], "-c", bootstrap, *cmd[2:-2], str(worker), str(root)]
 
 compare.launcher_command = fixture_command
 args = SimpleNamespace(output=root, launcher="torchrun", device="cpu", data=worker,

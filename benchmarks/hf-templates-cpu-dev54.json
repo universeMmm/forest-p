@@ -1,0 +1,603 @@
+{
+  "protocol": "hf-templates-v1",
+  "device": "cpu",
+  "lora": true,
+  "versions": {
+    "forest-p": "0.5.0.dev54",
+    "torch": "2.15.0",
+    "numpy": "2.5.5",
+    "transformers": "4.57.6",
+    "peft": "0.18.1",
+    "safetensors": "0.8.0",
+    "psutil": "7.2.2"
+  },
+  "wheel_sha256": "67dff7a18f0dcb9632dac96b7d8e927272747e155fbe3fe345106cc348c0d496",
+  "trials": [
+    {
+      "model": "bert",
+      "recipe_sha256": "0687fb1069f7978c2a16967bf8ab7c92e7a06bdc01996a464d7ddfc01296f00e",
+      "stages": {
+        "full": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 2.384185793236071e-08,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.7695128917694092e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 13,
+          "validation": 0.6801890730857849,
+          "source": "manual",
+          "export": {
+            "format": "state_dict",
+            "sha256": "d894ef874fd7bc0703cc6bc60e6813e7f8bba880295a53b5d00c60a0946bae54",
+            "bytes": 54808,
+            "tensors": 25
+          }
+        },
+        "prefix": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 2,
+            "optimizer_steps": 1,
+            "normalization": "tokens",
+            "max_loss_difference": 1.1920928910669204e-08,
+            "validation_difference": 0.0,
+            "max_state_difference": 9.313225746154785e-10,
+            "max_optimizer_difference": 1.4901161193847656e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 5,
+          "validation": 0.6831391453742981,
+          "source": "manual",
+          "export": null
+        },
+        "resume": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 2,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 2.384185793236071e-08,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.7695128917694092e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 13,
+          "validation": 0.6801890730857849,
+          "source": "checkpoint",
+          "export": {
+            "format": "state_dict",
+            "sha256": "d894ef874fd7bc0703cc6bc60e6813e7f8bba880295a53b5d00c60a0946bae54",
+            "bytes": 54808,
+            "tensors": 25
+          }
+        }
+      },
+      "seconds": {
+        "init": 2.896538334003708,
+        "full": 9.163268707998213,
+        "prefix": 4.490197250001074,
+        "preview": 3.595893541998521,
+        "resume": 4.5872622080059955,
+        "report_full": 3.442832125001587,
+        "report_resume": 3.360305583999434,
+        "reload_and_compare": 4.191864332999103
+      },
+      "reload": {
+        "validation": [
+          0.6801890730857849,
+          0.6801890730857849
+        ],
+        "fingerprints": {
+          "scheduler": [
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+          ],
+          "nonpersistent": [
+            "a538db2033db5c57f4025aa8df619ba2dcc4160d5aa03b8877a9ecfc5e30bdac",
+            "a538db2033db5c57f4025aa8df619ba2dcc4160d5aa03b8877a9ecfc5e30bdac"
+          ],
+          "config": [
+            "ecc91d721fba10fd26ad58fb967d22afbcd6abc87cbb1b24b6d79a796a371643",
+            "ecc91d721fba10fd26ad58fb967d22afbcd6abc87cbb1b24b6d79a796a371643"
+          ],
+          "rng": [
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301",
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301"
+          ],
+          "model": [
+            "7923f2797a01fcfdcbd607f4c337659dd658bb5bc64b15b35deaac5a87acac38",
+            "7923f2797a01fcfdcbd607f4c337659dd658bb5bc64b15b35deaac5a87acac38"
+          ],
+          "optimizer": [
+            "8122bc209e979ea0135296b16e9b9a066fcf1b572f735389a4de9796f252e09b",
+            "8122bc209e979ea0135296b16e9b9a066fcf1b572f735389a4de9796f252e09b"
+          ],
+          "loss": [
+            "b29543e81bb0ee65f72af554aa5002b415cc8170b3a319593e4c70414605ebb8",
+            "b29543e81bb0ee65f72af554aa5002b415cc8170b3a319593e4c70414605ebb8"
+          ],
+          "export": [
+            "7923f2797a01fcfdcbd607f4c337659dd658bb5bc64b15b35deaac5a87acac38",
+            "7923f2797a01fcfdcbd607f4c337659dd658bb5bc64b15b35deaac5a87acac38"
+          ]
+        },
+        "differences": {
+          "model": 0.0,
+          "optimizer": 0.0,
+          "loss": 0.0,
+          "export": 0.0
+        },
+        "same_counts": true
+      },
+      "remaining": {
+        "steps": 2,
+        "distinct": 2,
+        "counts": [
+          1,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "model": "gpt2",
+      "recipe_sha256": "092ba7f0f661c53f0eaa412019b4895850b1835f7a467180b402d751f9f5b4d9",
+      "stages": {
+        "full": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 1.7029898513598596e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.7881393432617188e-07,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.3786799907684326,
+          "source": "manual",
+          "export": {
+            "format": "state_dict",
+            "sha256": "4455d01ec83db39803a5b0c28d6757644a261c9ff8d81a8d081b9b569cde516d",
+            "bytes": 63155,
+            "tensors": 17
+          }
+        },
+        "prefix": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 2,
+            "optimizer_steps": 1,
+            "normalization": "tokens",
+            "max_loss_difference": 0.0,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 4.842877388000488e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 16,
+          "validation": 3.5054385662078857,
+          "source": "manual",
+          "export": null
+        },
+        "resume": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 2,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 1.7029898513598596e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.7881393432617188e-07,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.3786799907684326,
+          "source": "checkpoint",
+          "export": {
+            "format": "state_dict",
+            "sha256": "4455d01ec83db39803a5b0c28d6757644a261c9ff8d81a8d081b9b569cde516d",
+            "bytes": 63155,
+            "tensors": 17
+          }
+        }
+      },
+      "seconds": {
+        "init": 3.6822542080044514,
+        "full": 9.663633167001535,
+        "prefix": 4.71300195799995,
+        "preview": 3.4964637079974636,
+        "resume": 4.607805958003155,
+        "report_full": 3.544206792001205,
+        "report_resume": 3.3829889170010574,
+        "reload_and_compare": 0.02884316699783085
+      },
+      "reload": {
+        "validation": [
+          3.3786799907684326,
+          3.3786799907684326
+        ],
+        "fingerprints": {
+          "scheduler": [
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+          ],
+          "nonpersistent": [
+            "1191955419a12b5eda41ae7831b70270f2512a9c02a912eb0b800378828bfd2c",
+            "1191955419a12b5eda41ae7831b70270f2512a9c02a912eb0b800378828bfd2c"
+          ],
+          "config": [
+            "1f0218f4cf06056bab2c65b0a38b1b2afa39460c40909ec3a9dbfc3bcbfe1af7",
+            "1f0218f4cf06056bab2c65b0a38b1b2afa39460c40909ec3a9dbfc3bcbfe1af7"
+          ],
+          "rng": [
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301",
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301"
+          ],
+          "model": [
+            "74d910ed6f37f6ecd705ec130f1feecfcf976790827000b55645cb4fcf17aca4",
+            "74d910ed6f37f6ecd705ec130f1feecfcf976790827000b55645cb4fcf17aca4"
+          ],
+          "optimizer": [
+            "d692241d5dcee11c21d88bf03266bc3e33329d4ee10cde87a59c882fe9c75d43",
+            "d692241d5dcee11c21d88bf03266bc3e33329d4ee10cde87a59c882fe9c75d43"
+          ],
+          "loss": [
+            "f6a2b4ad03a07568ac87654e0ce05f6e353339d8980ed3b8d58759e770817581",
+            "f6a2b4ad03a07568ac87654e0ce05f6e353339d8980ed3b8d58759e770817581"
+          ],
+          "export": [
+            "74d910ed6f37f6ecd705ec130f1feecfcf976790827000b55645cb4fcf17aca4",
+            "74d910ed6f37f6ecd705ec130f1feecfcf976790827000b55645cb4fcf17aca4"
+          ]
+        },
+        "differences": {
+          "model": 0.0,
+          "optimizer": 0.0,
+          "loss": 0.0,
+          "export": 0.0
+        },
+        "same_counts": true
+      },
+      "remaining": {
+        "steps": 2,
+        "distinct": 2,
+        "counts": [
+          1,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "model": "qwen2",
+      "recipe_sha256": "ce52fe90d53ab7f58bc0cbec98cbe615a61e0720bc59b0c3a6697fb96fca1477",
+      "stages": {
+        "full": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 5.790165493735344e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.1920928955078125e-07,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.343395471572876,
+          "source": "manual",
+          "export": {
+            "format": "state_dict",
+            "sha256": "2de093efb271b44daa5958d896cb5b292d89f3fa918a63a4024e94150472dc83",
+            "bytes": 51446,
+            "tensors": 15
+          }
+        },
+        "prefix": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 2,
+            "optimizer_steps": 1,
+            "normalization": "tokens",
+            "max_loss_difference": 2.384185791015625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 5.960464477539063e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 16,
+          "validation": 3.4882688522338867,
+          "source": "manual",
+          "export": null
+        },
+        "resume": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 2,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 5.790165493735344e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.725290298461914e-09,
+            "max_optimizer_difference": 1.1920928955078125e-07,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.343395471572876,
+          "source": "checkpoint",
+          "export": {
+            "format": "state_dict",
+            "sha256": "2de093efb271b44daa5958d896cb5b292d89f3fa918a63a4024e94150472dc83",
+            "bytes": 51446,
+            "tensors": 15
+          }
+        }
+      },
+      "seconds": {
+        "init": 3.5618465410007047,
+        "full": 4.754684958003054,
+        "prefix": 4.597022458001447,
+        "preview": 3.549648624997644,
+        "resume": 9.530463374998362,
+        "report_full": 3.2223240830062423,
+        "report_resume": 3.558694375002233,
+        "reload_and_compare": 0.022955583001021296
+      },
+      "reload": {
+        "validation": [
+          3.343395471572876,
+          3.343395471572876
+        ],
+        "fingerprints": {
+          "scheduler": [
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+          ],
+          "nonpersistent": [
+            "a1b5876e6317950dfddfc2951dd87d56bf370c6f440fa3fa3eb64c9fb95a94ae",
+            "a1b5876e6317950dfddfc2951dd87d56bf370c6f440fa3fa3eb64c9fb95a94ae"
+          ],
+          "config": [
+            "f2e9f20371a18ba05af1c5bdd7c3adeb1c11cdd7157bc98d91c7fe0076e9634d",
+            "f2e9f20371a18ba05af1c5bdd7c3adeb1c11cdd7157bc98d91c7fe0076e9634d"
+          ],
+          "rng": [
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301",
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301"
+          ],
+          "model": [
+            "4e9f42b1640c5da9f479c84e20a52260880612355442cb33eb4c55868f2ad5ec",
+            "4e9f42b1640c5da9f479c84e20a52260880612355442cb33eb4c55868f2ad5ec"
+          ],
+          "optimizer": [
+            "e01ea16d0239ec5b892cb98f75b3fc2c5bbaaa6d5b583bf2240efef8ce8d56e9",
+            "e01ea16d0239ec5b892cb98f75b3fc2c5bbaaa6d5b583bf2240efef8ce8d56e9"
+          ],
+          "loss": [
+            "f113f677b1ecfa5b912aa4b76b0e7c56883739f1c61713fe8eaeaa0e6df2cf19",
+            "f113f677b1ecfa5b912aa4b76b0e7c56883739f1c61713fe8eaeaa0e6df2cf19"
+          ],
+          "export": [
+            "4e9f42b1640c5da9f479c84e20a52260880612355442cb33eb4c55868f2ad5ec",
+            "4e9f42b1640c5da9f479c84e20a52260880612355442cb33eb4c55868f2ad5ec"
+          ]
+        },
+        "differences": {
+          "model": 0.0,
+          "optimizer": 0.0,
+          "loss": 0.0,
+          "export": 0.0
+        },
+        "same_counts": true
+      },
+      "remaining": {
+        "steps": 2,
+        "distinct": 2,
+        "counts": [
+          1,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "model": "qwen2-lora",
+      "recipe_sha256": "bc5e68cc29551357e0684c7d74a44535e5d9df39918f38ec60a6a279feb786bd",
+      "stages": {
+        "full": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 3.3378601083100534e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 6.984919309616089e-10,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.5199453830718994,
+          "source": "manual",
+          "export": {
+            "format": "peft_qv",
+            "tensor_count": 4,
+            "parameter_count": 896,
+            "bytes": 4120,
+            "sha256": "dba488b8abf7ee3b6e92f0022b3af07564cff5147d51a1419c8d73fa1f89896a",
+            "config_sha256": "410262a61464adce47aafbbc901c7ba252b21b0a4bf169e3a6a706f274a1f83a"
+          }
+        },
+        "prefix": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 0,
+          "check": {
+            "quality_ok": true,
+            "steps": 2,
+            "optimizer_steps": 1,
+            "normalization": "tokens",
+            "max_loss_difference": 2.384185791015625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 3.4924596548080444e-10,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 16,
+          "validation": 3.5199058055877686,
+          "source": "manual",
+          "export": null
+        },
+        "resume": {
+          "device": [
+            "cpu"
+          ],
+          "cursor": 2,
+          "check": {
+            "quality_ok": true,
+            "steps": 4,
+            "optimizer_steps": 3,
+            "normalization": "tokens",
+            "max_loss_difference": 3.3378601083100534e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 6.984919309616089e-10,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "tokens": 62,
+          "validation": 3.5199453830718994,
+          "source": "checkpoint",
+          "export": {
+            "format": "peft_qv",
+            "tensor_count": 4,
+            "parameter_count": 896,
+            "bytes": 4120,
+            "sha256": "dba488b8abf7ee3b6e92f0022b3af07564cff5147d51a1419c8d73fa1f89896a",
+            "config_sha256": "410262a61464adce47aafbbc901c7ba252b21b0a4bf169e3a6a706f274a1f83a"
+          }
+        }
+      },
+      "seconds": {
+        "init": 8.436603249996551,
+        "full": 9.199344499997096,
+        "prefix": 8.961958915999276,
+        "preview": 2.9973119999995106,
+        "resume": 4.247549665997212,
+        "report_full": 3.1952096669992898,
+        "report_resume": 9.004699208002421,
+        "reload_and_compare": 0.18598725000629202
+      },
+      "reload": {
+        "validation": [
+          3.5199453830718994,
+          3.5199453830718994
+        ],
+        "fingerprints": {
+          "scheduler": [
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+          ],
+          "nonpersistent": [
+            "9e1a2079f328e698c07eb5e1b4f7b951bdc30e8b2f8a6f3a1f2c3ea650632cf6",
+            "9e1a2079f328e698c07eb5e1b4f7b951bdc30e8b2f8a6f3a1f2c3ea650632cf6"
+          ],
+          "config": [
+            "70ac0f056604b47a2ecb8e4986c72c711c873bbfd5483f292bd91a352bf90f6b",
+            "70ac0f056604b47a2ecb8e4986c72c711c873bbfd5483f292bd91a352bf90f6b"
+          ],
+          "rng": [
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301",
+            "e5d867154cdaee54dbae738d7bf4659810b3b18114e23375bcd446236a118301"
+          ],
+          "model": [
+            "b8c3c704148064ad87adc52adec1d6c792a623b4050a413ca487ab803f59a029",
+            "b8c3c704148064ad87adc52adec1d6c792a623b4050a413ca487ab803f59a029"
+          ],
+          "optimizer": [
+            "284edcf7bd3f6865cb9dc2aea243e0c04f2dcde7510bf540a9233af6b9afac77",
+            "284edcf7bd3f6865cb9dc2aea243e0c04f2dcde7510bf540a9233af6b9afac77"
+          ],
+          "loss": [
+            "6de443a662b5bb6049e0d52cd232cdc56b95c33a8b397da086be3925068fcc5f",
+            "6de443a662b5bb6049e0d52cd232cdc56b95c33a8b397da086be3925068fcc5f"
+          ],
+          "export": [
+            "4f1330a2b10f0be4c61630f25caf42ac55a14c8fe3ebd18e62ab8cbd01e88547",
+            "4f1330a2b10f0be4c61630f25caf42ac55a14c8fe3ebd18e62ab8cbd01e88547"
+          ]
+        },
+        "differences": {
+          "model": 0.0,
+          "optimizer": 0.0,
+          "loss": 0.0,
+          "export": 0.0
+        },
+        "same_counts": true
+      },
+      "remaining": {
+        "steps": 2,
+        "distinct": 2,
+        "counts": [
+          1,
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "passed": true,
+  "sha256": "a89aee3b5b8cf5a41305419ed20a39a95cd068c3a36ccd5d2837f9f806746512"
+}

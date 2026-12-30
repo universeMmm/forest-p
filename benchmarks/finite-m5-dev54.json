@@ -1,0 +1,3782 @@
+{
+  "protocol": "finite-v1",
+  "sources": {
+    "validate_finite_plan.py": "1af2fea7e2dbc3c07677eb800f5915a58886e50b358ce40e403a1dcef3204944",
+    "finite_decoder.py": "61bf6a4b64f3bacdb9c425e94f008ed318afdfd8bb45db9c48e014803b3aee36",
+    "variable_decoder.py": "71399b0eec2aa2ca9ed3ef7240fe9f8c2a64b97499d5b8ff96ad9ad69e759c20"
+  },
+  "controls": [
+    {
+      "seed": 54001,
+      "arm": "cpu",
+      "device": "cpu",
+      "check": {
+        "quality_ok": true,
+        "steps": 12,
+        "optimizer_steps": 12,
+        "normalization": "tokens",
+        "max_loss_difference": 1.2796907755685538e-06,
+        "validation_difference": 0.0,
+        "max_state_difference": 2.384185791015625e-07,
+        "max_optimizer_difference": 5.21540641784668e-08,
+        "max_scheduler_difference": null
+      },
+      "decision": {
+        "source": "manual",
+        "selection_seconds": 0.006274957995628938,
+        "candidates": 0,
+        "schedule": {
+          "covered": true,
+          "distinct": 3,
+          "indices": [
+            0,
+            1,
+            5,
+            6
+          ],
+          "classes": [
+            0,
+            0,
+            1,
+            2
+          ],
+          "counts": [
+            6,
+            3,
+            3
+          ]
+        },
+        "fallback": null,
+        "history": {
+          "status": "recorded",
+          "reason": "committed",
+          "full_calibration": false
+        }
+      },
+      "validation": 4.516549110412598,
+      "losses": [
+        4.939120483398438,
+        4.9496624286358175,
+        4.8913116455078125,
+        5.0464068997290825,
+        5.127707481384277,
+        4.92535146889976,
+        4.890285739650974,
+        4.747628348214286,
+        4.7455270235655735,
+        4.71721663936492,
+        4.68299067415149,
+        4.598088973607773
+      ],
+      "counts": [
+        70,
+        65,
+        60,
+        62,
+        64,
+        626,
+        308,
+        70,
+        305,
+        620,
+        302,
+        624
+      ],
+      "versions": {
+        "engine": "0.5.0.dev54",
+        "torch": "2.15.0"
+      },
+      "seconds": 1.3323432079996564
+    },
+    {
+      "seed": 54001,
+      "arm": "mps",
+      "device": "mps",
+      "check": {
+        "quality_ok": true,
+        "steps": 12,
+        "optimizer_steps": 12,
+        "normalization": "tokens",
+        "max_loss_difference": 8.896897778498669e-07,
+        "validation_difference": 0.0,
+        "max_state_difference": 2.384185791015625e-07,
+        "max_optimizer_difference": 4.470348358154297e-08,
+        "max_scheduler_difference": null
+      },
+      "decision": {
+        "source": "manual",
+        "selection_seconds": 0.007177790997957345,
+        "candidates": 0,
+        "schedule": {
+          "covered": true,
+          "distinct": 3,
+          "indices": [
+            0,
+            1,
+            5,
+            6
+          ],
+          "classes": [
+            0,
+            0,
+            1,
+            2
+          ],
+          "counts": [
+            6,
+            3,
+            3
+          ]
+        },
+        "fallback": null,
+        "history": {
+          "status": "recorded",
+          "reason": "committed",
+          "full_calibration": false
+        }
+      },
+      "validation": 4.516549110412598,
+      "losses": [
+        4.939120483398438,
+        4.949662898137019,
+        4.8913116455078125,
+        5.046407391948085,
+        5.127707481384277,
+        4.925351078898762,
+        4.890285739650974,
+        4.747628784179687,
+        4.7455270235655735,
+        4.717216245589718,
+        4.68299067415149,
+        4.5980885823567705
+      ],
+      "counts": [
+        70,
+        65,
+        60,
+        62,
+        64,
+        626,
+        308,
+        70,
+        305,
+        620,
+        302,
+        624
+      ],
+      "versions": {
+        "engine": "0.5.0.dev54",
+        "torch": "2.15.0"
+      },
+      "seconds": 1.6934574580009212
+    },
+    {
+      "seed": 54002,
+      "arm": "mps",
+      "device": "mps",
+      "check": {
+        "quality_ok": true,
+        "steps": 12,
+        "optimizer_steps": 12,
+        "normalization": "tokens",
+        "max_loss_difference": 5.194935175367732e-07,
+        "validation_difference": 9.5367431640625e-07,
+        "max_state_difference": 1.1920928955078125e-07,
+        "max_optimizer_difference": 3.725290298461914e-08,
+        "max_scheduler_difference": null
+      },
+      "decision": {
+        "source": "manual",
+        "selection_seconds": 0.007192875003966037,
+        "candidates": 0,
+        "schedule": {
+          "covered": true,
+          "distinct": 3,
+          "indices": [
+            0,
+            1,
+            5,
+            6
+          ],
+          "classes": [
+            0,
+            0,
+            1,
+            2
+          ],
+          "counts": [
+            6,
+            3,
+            3
+          ]
+        },
+        "fallback": null,
+        "history": {
+          "status": "recorded",
+          "reason": "committed",
+          "full_calibration": false
+        }
+      },
+      "validation": 4.543229579925537,
+      "losses": [
+        5.166524832589285,
+        4.995676832932692,
+        4.986617024739584,
+        5.016706897366431,
+        5.049340724945068,
+        4.932371096870008,
+        4.898361007888596,
+        4.928433663504464,
+        4.7549884733606556,
+        4.730886939264113,
+        4.673334184861341,
+        4.608551025390625
+      ],
+      "counts": [
+        70,
+        65,
+        60,
+        62,
+        64,
+        626,
+        308,
+        70,
+        305,
+        620,
+        302,
+        624
+      ],
+      "versions": {
+        "engine": "0.5.0.dev54",
+        "torch": "2.15.0"
+      },
+      "seconds": 1.7282431659987196
+    },
+    {
+      "seed": 54002,
+      "arm": "cpu",
+      "device": "cpu",
+      "check": {
+        "quality_ok": true,
+        "steps": 12,
+        "optimizer_steps": 12,
+        "normalization": "tokens",
+        "max_loss_difference": 7.906267720514393e-07,
+        "validation_difference": 9.5367431640625e-07,
+        "max_state_difference": 1.1920928955078125e-07,
+        "max_optimizer_difference": 3.725290298461914e-08,
+        "max_scheduler_difference": null
+      },
+      "decision": {
+        "source": "manual",
+        "selection_seconds": 0.007095749999280088,
+        "candidates": 0,
+        "schedule": {
+          "covered": true,
+          "distinct": 3,
+          "indices": [
+            0,
+            1,
+            5,
+            6
+          ],
+          "classes": [
+            0,
+            0,
+            1,
+            2
+          ],
+          "counts": [
+            6,
+            3,
+            3
+          ]
+        },
+        "fallback": null,
+        "history": {
+          "status": "recorded",
+          "reason": "committed",
+          "full_calibration": false
+        }
+      },
+      "validation": 4.543229579925537,
+      "losses": [
+        5.166524832589285,
+        4.995676363431491,
+        4.986616516113282,
+        5.016706897366431,
+        5.049340724945068,
+        4.9323714868710065,
+        4.898361404220779,
+        4.928433663504464,
+        4.754988873591189,
+        4.730887726814516,
+        4.673334184861341,
+        4.608551025390625
+      ],
+      "counts": [
+        70,
+        65,
+        60,
+        62,
+        64,
+        626,
+        308,
+        70,
+        305,
+        620,
+        302,
+        624
+      ],
+      "versions": {
+        "engine": "0.5.0.dev54",
+        "torch": "2.15.0"
+      },
+      "seconds": 1.3692040829992038
+    }
+  ],
+  "blocks": [
+    {
+      "seed": 54101,
+      "order": [
+        "torch-cpu",
+        "cpu",
+        "zero",
+        "interval",
+        "probe",
+        "mps",
+        "torch-mps"
+      ],
+      "runs": {
+        "torch-cpu": {
+          "seed": 54101,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.508908748626709,
+          "losses": [
+            5.041355133056641,
+            4.972497940063477,
+            4.917600154876709,
+            4.931026458740234,
+            4.977053642272949,
+            4.880839824676514,
+            4.821903228759766,
+            4.760271072387695,
+            4.692314624786377,
+            4.679922103881836,
+            4.630282878875732,
+            4.544790267944336
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4090295839996543
+        },
+        "cpu": {
+          "seed": 54101,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 1.0217939108159158e-06,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00026316600269638,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508908748626709,
+          "losses": [
+            5.041355678013393,
+            4.97249755859375,
+            4.917600504557291,
+            4.931026335685484,
+            4.977053642272949,
+            4.880840264951078,
+            4.821903773716518,
+            4.76027090890067,
+            4.692314773309426,
+            4.679922190020161,
+            4.630282976769454,
+            4.544790414663462
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.3819058339940966
+        },
+        "zero": {
+          "seed": 54101,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 8.038112095931638e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.000246584000706207,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508909225463867,
+          "losses": [
+            5.041354806082589,
+            4.97249755859375,
+            4.917599487304687,
+            4.931026335685484,
+            4.977053642272949,
+            4.88083987495008,
+            4.821903377384334,
+            4.76027090890067,
+            4.692314773309426,
+            4.679922583795363,
+            4.630282976769454,
+            4.544789632161458
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.708570624999993
+        },
+        "interval": {
+          "seed": 54101,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 1.0217939108159158e-06,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007972375002282206,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.508908748626709,
+          "losses": [
+            5.041355678013393,
+            4.97249755859375,
+            4.917600504557291,
+            4.931026335685484,
+            4.977053642272949,
+            4.880840264951078,
+            4.821903773716518,
+            4.76027090890067,
+            4.692314773309426,
+            4.679922190020161,
+            4.630282976769454,
+            4.544790414663462
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.3541651249979623
+        },
+        "probe": {
+          "seed": 54101,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 1.0217939108159158e-06,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.307772833002673,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508908748626709,
+          "losses": [
+            5.041355678013393,
+            4.97249755859375,
+            4.917600504557291,
+            4.931026335685484,
+            4.977053642272949,
+            4.880840264951078,
+            4.821903773716518,
+            4.76027090890067,
+            4.692314773309426,
+            4.679922190020161,
+            4.630282976769454,
+            4.544790414663462
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.6512313330022153
+        },
+        "mps": {
+          "seed": 54101,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 8.038112095931638e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00023141699784900993,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508909225463867,
+          "losses": [
+            5.041354806082589,
+            4.97249755859375,
+            4.917599487304687,
+            4.931026335685484,
+            4.977053642272949,
+            4.88083987495008,
+            4.821903377384334,
+            4.76027090890067,
+            4.692314773309426,
+            4.679922583795363,
+            4.630282976769454,
+            4.544789632161458
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.6264395840044017
+        },
+        "torch-mps": {
+          "seed": 54101,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.508908748626709,
+          "losses": [
+            5.041355133056641,
+            4.972497463226318,
+            4.917600154876709,
+            4.931026458740234,
+            4.977053642272949,
+            4.880839824676514,
+            4.821903228759766,
+            4.760271072387695,
+            4.692315101623535,
+            4.679922103881836,
+            4.630282878875732,
+            4.544789791107178
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4929699589993106
+        }
+      }
+    },
+    {
+      "seed": 54102,
+      "order": [
+        "torch-mps",
+        "mps",
+        "probe",
+        "interval",
+        "zero",
+        "cpu",
+        "torch-cpu"
+      ],
+      "runs": {
+        "torch-mps": {
+          "seed": 54102,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820823669434,
+            5.001162052154541,
+            4.9041266441345215,
+            5.003843307495117,
+            4.990820407867432,
+            4.890555381774902,
+            4.832366466522217,
+            4.851651668548584,
+            4.730865955352783,
+            4.693169593811035,
+            4.6679277420043945,
+            4.572515964508057
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4275803330019698
+        },
+        "mps": {
+          "seed": 54102,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.383645333978393e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00026691699895309284,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820905412946,
+            5.0011624849759615,
+            4.904126485188802,
+            5.003843245967742,
+            4.990819931030273,
+            4.890555579822284,
+            4.832366547027192,
+            4.851651436941964,
+            4.730865778688525,
+            4.693169969128024,
+            4.6679275209540565,
+            4.5725160256410255
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5023513330015703
+        },
+        "probe": {
+          "seed": 54102,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.27164466599788284,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820905412946,
+            5.0011624849759615,
+            4.904126485188802,
+            5.003843245967742,
+            4.99082088470459,
+            4.890555579822284,
+            4.832366547027192,
+            4.851651436941964,
+            4.730865778688525,
+            4.693169969128024,
+            4.6679275209540565,
+            4.5725160256410255
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4941093329980504
+        },
+        "interval": {
+          "seed": 54102,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007495917001506314,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [
+                0.10351895799976774
+              ],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820905412946,
+            5.0011624849759615,
+            4.904126485188802,
+            5.003843245967742,
+            4.99082088470459,
+            4.890555579822284,
+            4.832366547027192,
+            4.851651436941964,
+            4.730865778688525,
+            4.693169969128024,
+            4.6679275209540565,
+            4.5725160256410255
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.233377874996222
+        },
+        "zero": {
+          "seed": 54102,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.383645333978393e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.0002226249998784624,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820905412946,
+            5.0011624849759615,
+            4.904126485188802,
+            5.003843245967742,
+            4.990819931030273,
+            4.890555579822284,
+            4.832366547027192,
+            4.851651436941964,
+            4.730865778688525,
+            4.693169969128024,
+            4.6679275209540565,
+            4.5725160256410255
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5209028750032303
+        },
+        "cpu": {
+          "seed": 54102,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00023320800391957164,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820905412946,
+            5.0011624849759615,
+            4.904126485188802,
+            5.003843245967742,
+            4.99082088470459,
+            4.890555579822284,
+            4.832366547027192,
+            4.851651436941964,
+            4.730865778688525,
+            4.693169969128024,
+            4.6679275209540565,
+            4.5725160256410255
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.284735625005851
+        },
+        "torch-cpu": {
+          "seed": 54102,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.518431663513184,
+          "losses": [
+            5.129820823669434,
+            5.001162052154541,
+            4.9041266441345215,
+            5.003843784332275,
+            4.990820407867432,
+            4.8905558586120605,
+            4.832365989685059,
+            4.851651668548584,
+            4.730865955352783,
+            4.693170070648193,
+            4.6679277420043945,
+            4.572515964508057
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2505931659979979
+        }
+      }
+    },
+    {
+      "seed": 54103,
+      "order": [
+        "zero",
+        "interval",
+        "probe",
+        "mps",
+        "torch-mps",
+        "torch-cpu",
+        "cpu"
+      ],
+      "runs": {
+        "zero": {
+          "seed": 54103,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.08105168606221e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.00021491600637091324,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.509568691253662,
+          "losses": [
+            5.0476919991629465,
+            4.934999436598558,
+            5.088539123535156,
+            4.886697092363911,
+            4.983936309814453,
+            4.894371349590655,
+            4.824959891183036,
+            4.766900198800223,
+            4.724039046490779,
+            4.698846238659274,
+            4.641427753776904,
+            4.563408093574719
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.491475458999048
+        },
+        "interval": {
+          "seed": 54103,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.0833570176585e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007922625001810957,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [
+                0.10351895799976774,
+                0.08793229200091446
+              ],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.509568214416504,
+          "losses": [
+            5.0476919991629465,
+            4.934999436598558,
+            5.088539632161458,
+            4.886697092363911,
+            4.983936309814453,
+            4.894371739591653,
+            4.824959891183036,
+            4.766900198800223,
+            4.7240386462602455,
+            4.698846238659274,
+            4.641427753776904,
+            4.563408093574719
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.24180004200025
+        },
+        "probe": {
+          "seed": 54103,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.0833570176585e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.2738701670023147,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.509568214416504,
+          "losses": [
+            5.0476919991629465,
+            4.934999436598558,
+            5.088539632161458,
+            4.886697092363911,
+            4.983936309814453,
+            4.894371739591653,
+            4.824959891183036,
+            4.766900198800223,
+            4.7240386462602455,
+            4.698846238659274,
+            4.641427753776904,
+            4.563408093574719
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5434890000033192
+        },
+        "mps": {
+          "seed": 54103,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.08105168606221e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00020779199985554442,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.509568691253662,
+          "losses": [
+            5.0476919991629465,
+            4.934999436598558,
+            5.088539123535156,
+            4.886697092363911,
+            4.983936309814453,
+            4.894371349590655,
+            4.824959891183036,
+            4.766900198800223,
+            4.724039046490779,
+            4.698846238659274,
+            4.641427753776904,
+            4.563408093574719
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.6027257920068223
+        },
+        "torch-mps": {
+          "seed": 54103,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.509568691253662,
+          "losses": [
+            5.047691822052002,
+            4.934998989105225,
+            5.0885396003723145,
+            4.886696815490723,
+            4.983936309814453,
+            4.894371509552002,
+            4.824959754943848,
+            4.766900062561035,
+            4.724038600921631,
+            4.698846340179443,
+            4.641427516937256,
+            4.563407897949219
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4482700420048786
+        },
+        "torch-cpu": {
+          "seed": 54103,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.509568214416504,
+          "losses": [
+            5.047691822052002,
+            4.934999465942383,
+            5.088539123535156,
+            4.886697292327881,
+            4.983936309814453,
+            4.894371509552002,
+            4.824959754943848,
+            4.766900062561035,
+            4.724038600921631,
+            4.698846817016602,
+            4.641427993774414,
+            4.563408851623535
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.3144867499941029
+        },
+        "cpu": {
+          "seed": 54103,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.0833570176585e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00021962500613881275,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.509568214416504,
+          "losses": [
+            5.0476919991629465,
+            4.934999436598558,
+            5.088539632161458,
+            4.886697092363911,
+            4.983936309814453,
+            4.894371739591653,
+            4.824959891183036,
+            4.766900198800223,
+            4.7240386462602455,
+            4.698846238659274,
+            4.641427753776904,
+            4.563408093574719
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2097687080022297
+        }
+      }
+    },
+    {
+      "seed": 54104,
+      "order": [
+        "cpu",
+        "torch-cpu",
+        "torch-mps",
+        "mps",
+        "probe",
+        "interval",
+        "zero"
+      ],
+      "runs": {
+        "cpu": {
+          "seed": 54104,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00021012499928474426,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508749961853027,
+          "losses": [
+            5.074067905970982,
+            4.975587815504808,
+            4.989994812011719,
+            4.959869384765625,
+            4.994961261749268,
+            4.891110161242013,
+            4.822910061130276,
+            4.806882149832589,
+            4.704075947745902,
+            4.684002488659274,
+            4.659980016038907,
+            4.562555557642227
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2135759579978185
+        },
+        "torch-cpu": {
+          "seed": 54104,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.508749961853027,
+          "losses": [
+            5.074068069458008,
+            4.975588798522949,
+            4.98999547958374,
+            4.959869384765625,
+            4.994960784912109,
+            4.891109943389893,
+            4.822909832000732,
+            4.806882381439209,
+            4.704075813293457,
+            4.68400239944458,
+            4.659979820251465,
+            4.56255578994751
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2443698330025654
+        },
+        "torch-mps": {
+          "seed": 54104,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.508749485015869,
+          "losses": [
+            5.074067115783691,
+            4.975588321685791,
+            4.989994525909424,
+            4.959869384765625,
+            4.994961261749268,
+            4.891109943389893,
+            4.822909832000732,
+            4.806882381439209,
+            4.704075813293457,
+            4.68400239944458,
+            4.659979343414307,
+            4.56255578994751
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.3756601249988307
+        },
+        "mps": {
+          "seed": 54104,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 6.993611654237952e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00027725000109057873,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508749485015869,
+          "losses": [
+            5.074067034040179,
+            4.975587815504808,
+            4.989994303385417,
+            4.959869384765625,
+            4.994960784912109,
+            4.891109771241014,
+            4.822910061130276,
+            4.806882149832589,
+            4.704075947745902,
+            4.684002488659274,
+            4.659980016038907,
+            4.562555557642227
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5840212080001947
+        },
+        "probe": {
+          "seed": 54104,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.2770900420000544,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508749961853027,
+          "losses": [
+            5.074067905970982,
+            4.975587815504808,
+            4.989994812011719,
+            4.959869384765625,
+            4.994961261749268,
+            4.891110161242013,
+            4.822910061130276,
+            4.806882149832589,
+            4.704075947745902,
+            4.684002488659274,
+            4.659980016038907,
+            4.562555557642227
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4870317919994704
+        },
+        "interval": {
+          "seed": 54104,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007328916995902546,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [
+                0.08793229200091446,
+                0.0901552499999525
+              ],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.508749961853027,
+          "losses": [
+            5.074067905970982,
+            4.975587815504808,
+            4.989994812011719,
+            4.959869384765625,
+            4.994961261749268,
+            4.891110161242013,
+            4.822910061130276,
+            4.806882149832589,
+            4.704075947745902,
+            4.684002488659274,
+            4.659980016038907,
+            4.562555557642227
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2109228750050534
+        },
+        "zero": {
+          "seed": 54104,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 6.993611654237952e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.00021508300415007398,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.508749485015869,
+          "losses": [
+            5.074067034040179,
+            4.975587815504808,
+            4.989994303385417,
+            4.959869384765625,
+            4.994960784912109,
+            4.891109771241014,
+            4.822910061130276,
+            4.806882149832589,
+            4.704075947745902,
+            4.684002488659274,
+            4.659980016038907,
+            4.562555557642227
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5808655000000726
+        }
+      }
+    },
+    {
+      "seed": 54105,
+      "order": [
+        "probe",
+        "mps",
+        "torch-mps",
+        "torch-cpu",
+        "cpu",
+        "zero",
+        "interval"
+      ],
+      "runs": {
+        "probe": {
+          "seed": 54105,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 6.113296899812326e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.27612374999444,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982578822545,
+            5.077885084885818,
+            5.054216512044271,
+            5.038952242943548,
+            4.859251976013184,
+            4.8821463782947285,
+            4.857468245865463,
+            4.848467145647321,
+            4.708203125,
+            4.674923607610887,
+            4.6399350197899425,
+            4.557771340394631
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5603502499943716
+        },
+        "mps": {
+          "seed": 54105,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 1.366933187085806e-06,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00022649999300483614,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982142857143,
+            5.077885554387019,
+            5.054215494791666,
+            5.038952242943548,
+            4.859251976013184,
+            4.8821463782947285,
+            4.857467849533279,
+            4.848467145647321,
+            4.708202324538934,
+            4.674924001386088,
+            4.639934615583609,
+            4.557771340394631
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.6088854589979746
+        },
+        "torch-mps": {
+          "seed": 54105,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982265472412,
+            5.077885627746582,
+            5.054215908050537,
+            5.038952827453613,
+            4.859252452850342,
+            4.88214635848999,
+            4.8574676513671875,
+            4.8484673500061035,
+            4.708202362060547,
+            4.674923419952393,
+            4.63993501663208,
+            4.557770729064941
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4340348339974298
+        },
+        "torch-cpu": {
+          "seed": 54105,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982265472412,
+            5.077885150909424,
+            5.054216384887695,
+            5.038952350616455,
+            4.859252452850342,
+            4.882145881652832,
+            4.8574676513671875,
+            4.8484673500061035,
+            4.708203315734863,
+            4.674923896789551,
+            4.63993501663208,
+            4.5577712059021
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2410076249943813
+        },
+        "cpu": {
+          "seed": 54105,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 6.113296899812326e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00024516700068488717,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982578822545,
+            5.077885084885818,
+            5.054216512044271,
+            5.038952242943548,
+            4.859251976013184,
+            4.8821463782947285,
+            4.857468245865463,
+            4.848467145647321,
+            4.708203125,
+            4.674923607610887,
+            4.6399350197899425,
+            4.557771340394631
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.225615667004604
+        },
+        "zero": {
+          "seed": 54105,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 1.366933187085806e-06,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.00021374999778345227,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982142857143,
+            5.077885554387019,
+            5.054215494791666,
+            5.038952242943548,
+            4.859251976013184,
+            4.8821463782947285,
+            4.857467849533279,
+            4.848467145647321,
+            4.708202324538934,
+            4.674924001386088,
+            4.639934615583609,
+            4.557771340394631
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.4850244160043076
+        },
+        "interval": {
+          "seed": 54105,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 6.113296899812326e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007515167002566159,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [
+                0.0901552499999525,
+                0.08940241699747276
+              ],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.496593475341797,
+          "losses": [
+            5.145982578822545,
+            5.077885084885818,
+            5.054216512044271,
+            5.038952242943548,
+            4.859251976013184,
+            4.8821463782947285,
+            4.857468245865463,
+            4.848467145647321,
+            4.708203125,
+            4.674923607610887,
+            4.6399350197899425,
+            4.557771340394631
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2962444169970695
+        }
+      }
+    },
+    {
+      "seed": 54106,
+      "order": [
+        "interval",
+        "zero",
+        "cpu",
+        "torch-cpu",
+        "torch-mps",
+        "mps",
+        "probe"
+      ],
+      "runs": {
+        "interval": {
+          "seed": 54106,
+          "arm": "interval",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.991030960217358e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.007346667000092566,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": {
+              "requested": "interval",
+              "default_ranks": [
+                0
+              ],
+              "controls": [
+                {
+                  "ranks": [
+                    0
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.46366308349752217,
+                  "mad_seconds": 0.006664291500783293,
+                  "last_seconds": [
+                    0.4569987919967389,
+                    0.47032737499830546
+                  ],
+                  "min_seconds": 0.4569987919967389,
+                  "max_seconds": 0.47032737499830546
+                },
+                {
+                  "ranks": [
+                    1
+                  ],
+                  "runs": 2,
+                  "median_seconds": 0.10233887549838983,
+                  "mad_seconds": 2.258350286865607e-05,
+                  "last_seconds": [
+                    0.10231629199552117,
+                    0.10236145900125848
+                  ],
+                  "min_seconds": 0.10231629199552117,
+                  "max_seconds": 0.10236145900125848
+                }
+              ],
+              "root_cost_seconds": 0.0,
+              "candidate_ranks": [
+                1
+              ],
+              "competing_ranks": [
+                0
+              ],
+              "saving_seconds": 0.3546373329954804,
+              "required_seconds": 0.022849939599836944,
+              "recent_fallback_seconds": [
+                0.08940241699747276,
+                0.08889749999798369
+              ],
+              "selected_ranks": [
+                1
+              ],
+              "reason": "separated_controls"
+            },
+            "history": {
+              "status": "recorded",
+              "reason": "committed",
+              "full_calibration": false
+            }
+          },
+          "validation": 4.531795501708984,
+          "losses": [
+            5.041468157087054,
+            5.019948167067308,
+            5.168097941080729,
+            4.9817647626323085,
+            5.022911071777344,
+            4.907324842751597,
+            4.849915343445617,
+            4.845270647321429,
+            4.7404621061731556,
+            4.706401603452621,
+            4.640568815319743,
+            4.575909736828926
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2805993750007474
+        },
+        "zero": {
+          "seed": 54106,
+          "arm": "zero",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.972189978109554e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "budget",
+            "selection_seconds": 0.0002582079978310503,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.531795024871826,
+          "losses": [
+            5.041468157087054,
+            5.0199476975661055,
+            5.168097432454427,
+            4.98176525485131,
+            5.022911071777344,
+            4.907324842751597,
+            4.8499157397778,
+            4.845270647321429,
+            4.740461705942623,
+            4.706401209677419,
+            4.640568411113411,
+            4.575909345577925
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5828469580010278
+        },
+        "cpu": {
+          "seed": 54106,
+          "arm": "cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.991030960217358e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00025720799749251455,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.531795501708984,
+          "losses": [
+            5.041468157087054,
+            5.019948167067308,
+            5.168097941080729,
+            4.9817647626323085,
+            5.022911071777344,
+            4.907324842751597,
+            4.849915343445617,
+            4.845270647321429,
+            4.7404621061731556,
+            4.706401603452621,
+            4.640568815319743,
+            4.575909736828926
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2696569580002688
+        },
+        "torch-cpu": {
+          "seed": 54106,
+          "arm": "torch-cpu",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 9.5367431640625e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 0.0,
+            "max_optimizer_difference": 0.0,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.531795024871826,
+          "losses": [
+            5.041468143463135,
+            5.0199480056762695,
+            5.168097972869873,
+            4.981765270233154,
+            5.022911071777344,
+            4.907325267791748,
+            4.849915504455566,
+            4.84527063369751,
+            4.740462303161621,
+            4.706401824951172,
+            4.64056921005249,
+            4.57590913772583
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.2763858329999493
+        },
+        "torch-mps": {
+          "seed": 54106,
+          "arm": "torch-mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 4.76837158203125e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 2.9802322387695312e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "torch",
+            "selection_seconds": 0.0,
+            "candidates": 0
+          },
+          "validation": 4.531795024871826,
+          "losses": [
+            5.041468143463135,
+            5.0199480056762695,
+            5.168097496032715,
+            4.981765270233154,
+            5.022911071777344,
+            4.90732479095459,
+            4.849915981292725,
+            4.84527063369751,
+            4.740461826324463,
+            4.706401348114014,
+            4.640568256378174,
+            4.57590913772583
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.3624237920012092
+        },
+        "mps": {
+          "seed": 54106,
+          "arm": "mps",
+          "device": "mps",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.972189978109554e-07,
+            "validation_difference": 0.0,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 4.470348358154297e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "manual",
+            "selection_seconds": 0.00020162500004516914,
+            "candidates": 0,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.531795024871826,
+          "losses": [
+            5.041468157087054,
+            5.0199476975661055,
+            5.168097432454427,
+            4.98176525485131,
+            5.022911071777344,
+            4.907324842751597,
+            4.8499157397778,
+            4.845270647321429,
+            4.740461705942623,
+            4.706401209677419,
+            4.640568411113411,
+            4.575909345577925
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5482697910047136
+        },
+        "probe": {
+          "seed": 54106,
+          "arm": "probe",
+          "device": "cpu",
+          "check": {
+            "quality_ok": true,
+            "steps": 12,
+            "optimizer_steps": 12,
+            "normalization": "tokens",
+            "max_loss_difference": 5.991030960217358e-07,
+            "validation_difference": 4.76837158203125e-07,
+            "max_state_difference": 1.1920928955078125e-07,
+            "max_optimizer_difference": 3.725290298461914e-08,
+            "max_scheduler_difference": null
+          },
+          "decision": {
+            "source": "measured",
+            "selection_seconds": 0.27303466699959245,
+            "candidates": 2,
+            "schedule": {
+              "covered": true,
+              "distinct": 3,
+              "indices": [
+                0,
+                1,
+                5,
+                6
+              ],
+              "classes": [
+                0,
+                0,
+                1,
+                2
+              ],
+              "counts": [
+                6,
+                3,
+                3
+              ]
+            },
+            "fallback": null,
+            "history": null
+          },
+          "validation": 4.531795501708984,
+          "losses": [
+            5.041468157087054,
+            5.019948167067308,
+            5.168097941080729,
+            4.9817647626323085,
+            5.022911071777344,
+            4.907324842751597,
+            4.849915343445617,
+            4.845270647321429,
+            4.7404621061731556,
+            4.706401603452621,
+            4.640568815319743,
+            4.575909736828926
+          ],
+          "counts": [
+            70,
+            65,
+            60,
+            62,
+            64,
+            626,
+            308,
+            70,
+            305,
+            620,
+            302,
+            624
+          ],
+          "versions": {
+            "engine": "0.5.0.dev54",
+            "torch": "2.15.0"
+          },
+          "seconds": 1.5399899580006604
+        }
+      }
+    }
+  ],
+  "summary": {
+    "versions": {
+      "engine": "0.5.0.dev54",
+      "torch": "2.15.0"
+    },
+    "runs": 46,
+    "acquisition_seconds": 6.123247914998501,
+    "best_fixed_total": 7.551116290997015,
+    "interval_total": 7.6171097089973046,
+    "interval_with_acquisition": 13.740357623995806,
+    "overhead_percent": {
+      "zero": {
+        "median": 23.462358236821967,
+        "worst": 30.265064133951334
+      },
+      "interval": {
+        "median": 0.32161173036085455,
+        "worst": 5.762715987882383
+      },
+      "probe": {
+        "median": 21.91243853324302,
+        "worst": 27.58546239406239
+      }
+    },
+    "max_validation_gap": 4.76837158203125e-07
+  }
+}

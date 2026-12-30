@@ -14,13 +14,18 @@ fn strings(v: &V) -> impl Iterator<Item = &str> {
     v.as_array().unwrap().iter().map(|v| v.as_str().unwrap())
 }
 fn fixture(name: &str) -> V {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/fixtures");
+    // Cargo runs unit tests from the package root. Resolve fixtures there
+    // even when the test executable was cached in a different checkout.
+    let root = std::path::Path::new("docs/fixtures");
     assert!(
         std::path::Path::new(name)
             .file_name()
             .is_some_and(|f| f == name)
     );
-    serde_json::from_slice(&std::fs::read(root.join(name)).unwrap()).unwrap()
+    let path = root.join(name);
+    let data = std::fs::read(&path)
+        .unwrap_or_else(|error| panic!("Cannot read {}: {error}", path.display()));
+    serde_json::from_slice(&data).unwrap()
 }
 fn bytes(s: &str) -> Vec<u8> {
     assert!(s.len().is_multiple_of(2));
